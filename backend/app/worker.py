@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from pathlib import Path
@@ -12,16 +13,27 @@ from app.services import ingest
 from app.services.chunking import chunk_pages
 from app.services.storage import get_storage
 from arq.connections import RedisSettings
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 STATUSES = ["uploaded", "parsing", "ocr", "chunking", "embedding", "ready"]
 
 
+async def _publish(doc_id: str, status: str, progress: int):
+    try:
+        redis = Redis.from_url(settings.redis_url)
+        await redis.publish(f"doc:{doc_id}:events", json.dumps({"status": status, "progress": progress}))
+        await redis.aclose()
+    except Exception:
+        pass
+
+
 async def _set_status(db: AsyncSession, doc: Document, status: str, error: str | None = None):
     doc.status = status
     doc.error = error
     await db.commit()
+    await _publish(doc.id, status, STATUSES.index(status) * 20 if status in STATUSES else 0)
 
 
 async def process_document(ctx, document_id: str):

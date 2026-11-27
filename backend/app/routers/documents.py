@@ -5,16 +5,22 @@ from pathlib import Path
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Document
+from app.models import DocPage, Document
 from app.services.ingest import sha256, validate_upload
 from app.services.storage import get_storage
 from app.worker import WorkerSettings
 from arq import create_pool
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+async def _redis() -> Redis:
+    return Redis.from_url(WorkerSettings.redis_settings.dsn)
 
 
 @router.post("")
@@ -48,8 +54,8 @@ async def upload_documents(
         )
         db.add(doc)
         await db.commit()
-        redis = await create_pool(WorkerSettings.redis_settings)
-        await redis.enqueue_job("process_document", doc.id)
+        pool = await create_pool(WorkerSettings.redis_settings)
+        await pool.enqueue_job("process_document", doc.id)
         created.append({"id": doc.id, "name": doc.name, "status": doc.status})
     return created
 
@@ -75,6 +81,57 @@ async def get_document(document_id: str, user_id: str = Depends(get_current_user
         raise HTTPException(status_code=404, detail="Document not found")
     return {"id": doc.id, "name": doc.name, "status": doc.status, "error": doc.error,
             "page_count": doc.page_count, "chunk_count": doc.chunk_count}
+
+
+@router.get("/{document_id}/file")
+async def get_file(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Document).where(Document.id == document_id, Document.user_id == user_id))
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    data = await get_storage().get(doc.storage_key)
+    from fastapi.responses import Response
+    return Response(content=data, media_type=doc.mime_type)
+
+
+@router.get("/{document_id}/pages")
+async def get_pages(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
+    )
+    pages = result.scalars().all()
+    return [{"page_no": p.page_no, "width": p.width, "height": p.height,
+             "text": p.text, "char_count": p.char_count, "is_scanned": p.is_scanned} for p in pages]
+
+
+@router.get("/{document_id}/events")
+async def document_events(document_id: str, user_id: str = Depends(get_current_user)):
+    async def stream():
+        redis = await _redis()
+        channel = f"doc:{document_id}:events"
+        pubsub = redis.pubsub()
+        await pubsub.subscribe(channel)
+        try:
+            async for message in pubsub.listen():
+                if message["type"] == "message":
+                    yield f"data: {message['data']}\n\n"
+        finally:
+            await pubsub.unsubscribe(channel)
+
+    return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@router.post("/{document_id}/reprocess")
+async def reprocess(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(Document).where(Document.id == document_id, Document.user_id == user_id))
+    doc = result.scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    doc.status, doc.error = "uploaded", None
+    await db.commit()
+    pool = await create_pool(WorkerSettings.redis_settings)
+    await pool.enqueue_job("process_document", doc.id)
+    return {"ok": True}
 
 
 @router.delete("/{document_id}")

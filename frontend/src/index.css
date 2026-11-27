@@ -17,3 +17,4 @@
 
 * { border-radius: 0; }
 body { font-family: 'Space Grotesk', system-ui, sans-serif; }
+.hard-shadow { box-shadow: 3px 3px 0 #111; }

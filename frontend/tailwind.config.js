@@ -21,6 +21,7 @@ export default {
         'hard-lg': '8px 8px 0 #111',
       },
       borderRadius: { DEFAULT: '0px' },
+      borderWidth: { 3: '3px' },
     },
   },
   plugins: [],
