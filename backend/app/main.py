@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from app.config import settings
-from app.routers import auth, chat, documents
+from app.routers import auth, chat, documents, extractions, summaries
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -28,6 +28,8 @@ app.add_middleware(
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
+app.include_router(summaries.router, prefix="/api/v1")
+app.include_router(extractions.router, prefix="/api/v1")
 
 
 @app.get("/healthz")
