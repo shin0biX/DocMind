@@ -1,0 +1,30 @@
+{"question": "What is the invoice number?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "INV-2026-0417", "type": "lookup"}
+{"question": "What is the total amount?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "$10,355.00", "type": "lookup"}
+{"question": "Who is the vendor?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "ACME Supplies Ltd", "type": "lookup"}
+{"question": "What is the due date?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "2026-04-30", "type": "lookup"}
+{"question": "What is the subtotal?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "$9,500.00", "type": "lookup"}
+{"question": "What is the tax?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "$855.00", "type": "lookup"}
+{"question": "What currency is used?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "USD", "type": "lookup"}
+{"question": "What is the issue date?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "2026-04-01", "type": "lookup"}
+{"question": "How many widgets were ordered?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "10", "type": "table"}
+{"question": "What is the price per widget?", "document": "invoice.pdf", "gold_pages": [1], "gold_answer": "$950.00", "type": "table"}
+{"question": "What is the termination notice period?", "document": "msa.pdf", "gold_pages": [6], "gold_answer": "30 days", "type": "lookup"}
+{"question": "What agreement is this document?", "document": "msa.pdf", "gold_pages": [1], "gold_answer": "Master Services Agreement", "type": "lookup"}
+{"question": "What section covers payment?", "document": "msa.pdf", "gold_pages": [1, 2, 3], "gold_answer": "Section relating to payment", "type": "multi-page"}
+{"question": "Does the agreement mention confidentiality?", "document": "msa.pdf", "gold_pages": [1, 2, 3], "gold_answer": "Yes", "type": "multi-page"}
+{"question": "What does Section 1.1 say?", "document": "msa.pdf", "gold_pages": [1], "gold_answer": "The parties agree to the terms", "type": "lookup"}
+{"question": "What does Section 6.1 say?", "document": "msa.pdf", "gold_pages": [6], "gold_answer": "The parties agree to the terms", "type": "lookup"}
+{"question": "What is the liability cap?", "document": "msa.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "Who is the governing law authority?", "document": "msa.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "What is the effective date?", "document": "msa.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "Is there an auto-renewal clause?", "document": "msa.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "What is the report title?", "document": "report.pdf", "gold_pages": [1], "gold_answer": "Technical Report 2026", "type": "lookup"}
+{"question": "What throughput was measured on page 2?", "document": "report.pdf", "gold_pages": [2], "gold_answer": "107 req/s", "type": "lookup"}
+{"question": "What is the p95 latency on page 3?", "document": "report.pdf", "gold_pages": [3], "gold_answer": "23 ms", "type": "lookup"}
+{"question": "What throughput was measured on page 5?", "document": "report.pdf", "gold_pages": [5], "gold_answer": "128 req/s", "type": "lookup"}
+{"question": "List findings from multiple pages about latency.", "document": "report.pdf", "gold_pages": [2, 3, 4], "gold_answer": "p95 latency 22-24 ms", "type": "multi-page"}
+{"question": "What was the error rate?", "document": "report.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "Which vendor performed the testing?", "document": "report.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "What is the customer name?", "document": "invoice.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "What is the payment terms net days?", "document": "msa.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
+{"question": "What is the report publication date?", "document": "report.pdf", "gold_pages": [], "gold_answer": "not stated", "type": "unanswerable"}
