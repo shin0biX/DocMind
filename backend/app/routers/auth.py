@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from app.db import get_db
+from app.models import User
+from app.security import create_access_token, create_refresh_token, hash_password, verify_password
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.config import settings
-from app.db import get_db
-from app.models import User
-from app.security import create_access_token, create_refresh_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -52,7 +50,7 @@ async def guest(response: Response, db: AsyncSession = Depends(get_db)):
     user = User(
         id=str(uuid4()),
         is_guest=True,
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+        expires_at=datetime.now(UTC) + timedelta(hours=24),
     )
     db.add(user)
     await db.commit()

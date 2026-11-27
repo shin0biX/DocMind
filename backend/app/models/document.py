@@ -1,9 +1,8 @@
 from __future__ import annotations
 
+from app.models.base import Base, TimestampMixin, UUIDMixin
 from sqlalchemy import Boolean, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
-
-from app.models.base import Base, TimestampMixin, UUIDMixin
 
 
 class Document(UUIDMixin, TimestampMixin, Base):

@@ -48,7 +48,6 @@ def _split_sentences(text: str) -> list[str]:
 
 def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int = OVERLAP_TOKENS) -> list[Chunk]:
     """Structure-aware chunking. Splits on paragraphs then sentences, never mid-sentence."""
-    enc = _encoder()
     chunks: list[Chunk] = []
     buf: list[str] = []
     buf_tokens = 0

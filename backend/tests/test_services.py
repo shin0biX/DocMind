@@ -1,5 +1,5 @@
 from app.services.chunking import PageText, chunk_pages
-from app.services.citations import grounding, parse_headline, parse_markers, split_sentences
+from app.services.citations import grounding, parse_headline, parse_markers
 from app.services.rerank import mmr, reciprocal_rank_fusion
 
 

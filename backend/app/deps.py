@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from fastapi import Depends, Header, HTTPException
-
 from app.db import get_db
 from app.security import decode_token
+from fastapi import Header, HTTPException
 
 
 async def get_current_user(authorization: str | None = Header(None)) -> str:
@@ -17,4 +16,4 @@ async def get_current_user(authorization: str | None = Header(None)) -> str:
     return payload["sub"]
 
 
-__all__ = ["get_db", "get_current_user"]
+__all__ = ["get_current_user", "get_db"]

@@ -5,7 +5,6 @@ from pathlib import Path
 
 from app.config import settings
 from app.services.chunking import PageText
-from app.services.storage import get_storage
 
 ALLOWED = {
     "application/pdf": ".pdf",

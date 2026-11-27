@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
 
     @model_validator(mode="after")
-    def _check_s3(self) -> "Settings":
+    def _check_s3(self) -> Settings:
         if self.storage_backend == "s3" and not self.s3_bucket:
             raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3")
         return self
