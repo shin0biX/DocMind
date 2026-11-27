@@ -1,0 +1,19 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bone: #EFEBE0;
+  --bone-dark: #E3DED0;
+  --grid: #D2CCBB;
+  --surface: #FBF9F3;
+  --paper: #FFFEFA;
+  --ink: #111111;
+  --muted: #55514A;
+  --evidence: #F6E21A;
+  --evidence-warm: #FBF2A0;
+  --action: #2D3BFF;
+}
+
+* { border-radius: 0; }
+body { font-family: 'Space Grotesk', system-ui, sans-serif; }
