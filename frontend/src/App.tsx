@@ -1,77 +1,99 @@
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from './lib/api';
 import { useAppStore } from './app/store';
+import PageMap from './features/pagemap/PageMap';
+import Viewer from './features/viewer/Viewer';
+import Ask from './features/ask/Ask';
 
-interface Doc { id: string; name: string; status: string; page_count: number | null; chunk_count: number; is_demo: boolean }
+interface Doc { id: string; name: string; status: string; page_count: number | null }
+interface Page { page_no: number; text: string; width: number | null; height: number | null }
 
-const STATUS_LABEL: Record<string, string> = {
-  uploaded: 'UPLOADED', parsing: 'PARSING', ocr: 'OCR', chunking: 'CHUNKING',
-  embedding: 'EMBEDDING', ready: 'READY', failed: 'FAILED',
-};
+function fetchSSE(body: unknown, handlers: Record<string, (d: any) => void>, signal?: AbortSignal) {
+  const token = localStorage.getItem('dm_access');
+  return fetch('/api/v1/chat', {
+    method: 'POST', signal,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  }).then(async (res) => {
+    const reader = res.body?.getReader();
+    if (!reader) return;
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split('\n\n');
+      buf = parts.pop() ?? '';
+      for (const part of parts) {
+        const event = part.match(/event: (\w+)/)?.[1];
+        const dataLine = part.match(/data: (.+)/)?.[1];
+        if (event && dataLine && handlers[event]) handlers[event](JSON.parse(dataLine));
+      }
+    }
+  });
+}
 
-function Library() {
-  const qc = useQueryClient();
-  const setActive = useAppStore((s) => s.setActiveDocument);
-  const active = useAppStore((s) => s.activeDocumentId);
-  const [drag, setDrag] = useState(false);
+function Workbench() {
+  const activeId = useAppStore((s) => s.activeDocumentId);
+  const [page, setPage] = useState(1);
+  const [heat, setHeat] = useState<Record<string, number>>({});
+  const [streaming, setStreaming] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [headline, setHeadline] = useState('');
+  const [citations, setCitations] = useState<any[]>([]);
+  const [grounding, setGrounding] = useState<any>(null);
+  const [usage, setUsage] = useState<any>(null);
+  const ctrl = useRef<AbortController | null>(null);
 
-  const { data: docs = [] } = useQuery<Doc[]>({ queryKey: ['docs'], queryFn: () => api<Doc[]>('/documents') });
-  const upload = useMutation({
-    mutationFn: async (files: FileList) => {
-      const form = new FormData();
-      Array.from(files).forEach((f) => form.append('files', f));
-      const token = localStorage.getItem('dm_access');
-      const res = await fetch('/api/v1/documents', {
-        method: 'POST',
-        body: form,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error('Upload failed');
-      return res.json();
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['docs'] }),
+  const { data: docs = [] } = useQuery<Doc[]>({ queryKey: ['docs'], queryFn: () => api('/documents') });
+  const doc = docs.find((d) => d.id === activeId);
+  const { data: pages = [] } = useQuery<Page[]>({
+    queryKey: ['pages', activeId], queryFn: () => api(`/documents/${activeId}/pages`), enabled: !!activeId,
   });
 
+  useEffect(() => { if (!activeId && docs.length) useAppStore.getState().setActiveDocument(docs[0].id); }, [docs, activeId]);
+
+  const ask = (question: string) => {
+    if (!activeId) return;
+    setAnswer(''); setHeadline(''); setCitations([]); setGrounding(null); setUsage(null); setHeat({});
+    setStreaming(true);
+    ctrl.current = new AbortController();
+    fetchSSE({ document_ids: [activeId], question }, {
+      status: () => {},
+      heat: (d) => setHeat(d.page_heat),
+      token: (d) => setAnswer((a) => a + d.text),
+      citations: (d) => { setCitations(d.citations); setGrounding(d.grounding); },
+      usage: (d) => { setUsage(d); setHeadline(d.headline ?? ''); },
+      done: () => setStreaming(false),
+    }, ctrl.current.signal).finally(() => setStreaming(false));
+  };
+
   return (
-    <div className="min-h-screen bg-bone text-ink font-sans" onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-      onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); upload.mutate(e.dataTransfer.files); }}>
-      <header className="bg-ink text-bone h-14 flex items-center px-6 justify-between">
+    <div className="min-h-screen bg-bone text-ink font-sans flex flex-col">
+      <header className="bg-ink text-bone h-14 flex items-center px-6 justify-between shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-5 h-5 bg-evidence" />
           <span className="font-bold tracking-tight">DOCMIND</span>
+          <span className="font-mono text-xs text-bone/70 ml-4">{doc?.name ?? 'NO DOCUMENT'} · {doc?.page_count ?? 0} PP</span>
         </div>
-        <div className="font-mono text-xs uppercase tracking-widest">CASE FILE WORKBENCH</div>
+        <div className="flex items-center gap-4 font-mono text-xs uppercase tracking-widest">
+          <button onClick={() => useAppStore.getState().setActiveDocument(null)}>LIBRARY</button>
+          <span>${usage?.cost_usd ?? '—'}</span>
+          <span>⌘K</span>
+        </div>
       </header>
 
-      {drag && <div className="fixed inset-0 z-50 border-4 border-dashed border-action bg-bone/90 flex items-center justify-center">
-        <p className="font-mono text-2xl tracking-widest">DROP TO UPLOAD</p>
-      </div>}
-
-      <main className="p-8 max-w-5xl mx-auto">
-        <h1 className="text-5xl font-bold tracking-tight mb-2">Library</h1>
-        <p className="font-mono text-xs uppercase tracking-widest text-muted mb-8">upload documents · ask questions · cite evidence</p>
-
-        <label className="block border-3 border-ink bg-paper p-8 mb-8 cursor-pointer hard-shadow">
-          <input type="file" multiple className="hidden" onChange={(e) => e.target.files && upload.mutate(e.target.files)} />
-          <span className="font-mono text-sm uppercase tracking-widest">+ DROP FILES OR CLICK TO BROWSE</span>
-        </label>
-
-        <div className="space-y-3">
-          {docs.map((doc) => (
-            <button key={doc.id} onClick={() => setActive(doc.id)}
-              className={`w-full flex items-center justify-between border-3 border-ink bg-paper p-4 text-left ${active === doc.id ? 'hard-shadow' : ''}`}>
-              <div>
-                <p className="font-semibold">{doc.name}</p>
-                <p className="font-mono text-xs text-muted uppercase">{doc.page_count ?? '—'} PP · {doc.chunk_count} CHUNKS</p>
-              </div>
-              <span className={`font-mono text-xs px-2 py-1 border-2 border-ink ${doc.status === 'ready' ? 'bg-evidence' : 'bg-bone'}`}>
-                {STATUS_LABEL[doc.status] ?? doc.status.toUpperCase()}
-              </span>
-            </button>
-          ))}
-          {docs.length === 0 && <div className="border-3 border-dashed border-ink p-8 text-center font-mono text-sm text-muted">NO DOCUMENTS — UPLOAD ONE ABOVE</div>}
+      <main className="flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden">
+        <div className="p-6 overflow-auto border-r-3 border-ink">
+          <PageMap pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
+          <Viewer pages={pages} current={page} onNavigate={setPage} />
+        </div>
+        <div className="bg-surface overflow-hidden">
+          <Ask onSubmit={ask} streaming={streaming} answer={answer} headline={headline}
+            citations={citations} grounding={grounding} usage={usage} />
         </div>
       </main>
     </div>
@@ -81,5 +103,5 @@ function Library() {
 const queryClient = new QueryClient();
 
 export default function App() {
-  return <QueryClientProvider client={queryClient}><Library /></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><Workbench /></QueryClientProvider>;
 }

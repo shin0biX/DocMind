@@ -1,38 +1,81 @@
 import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from './lib/api';
 import { useAppStore } from './app/store';
-const STATUS_LABEL = {
-    uploaded: 'UPLOADED', parsing: 'PARSING', ocr: 'OCR', chunking: 'CHUNKING',
-    embedding: 'EMBEDDING', ready: 'READY', failed: 'FAILED',
-};
-function Library() {
-    const qc = useQueryClient();
-    const setActive = useAppStore((s) => s.setActiveDocument);
-    const active = useAppStore((s) => s.activeDocumentId);
-    const [drag, setDrag] = useState(false);
-    const { data: docs = [] } = useQuery({ queryKey: ['docs'], queryFn: () => api('/documents') });
-    const upload = useMutation({
-        mutationFn: async (files) => {
-            const form = new FormData();
-            Array.from(files).forEach((f) => form.append('files', f));
-            const token = localStorage.getItem('dm_access');
-            const res = await fetch('/api/v1/documents', {
-                method: 'POST',
-                body: form,
-                headers: token ? { Authorization: `Bearer ${token}` } : {},
-            });
-            if (!res.ok)
-                throw new Error('Upload failed');
-            return res.json();
-        },
-        onSuccess: () => qc.invalidateQueries({ queryKey: ['docs'] }),
+import PageMap from './features/pagemap/PageMap';
+import Viewer from './features/viewer/Viewer';
+import Ask from './features/ask/Ask';
+function fetchSSE(body, handlers, signal) {
+    const token = localStorage.getItem('dm_access');
+    return fetch('/api/v1/chat', {
+        method: 'POST', signal,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body),
+    }).then(async (res) => {
+        const reader = res.body?.getReader();
+        if (!reader)
+            return;
+        const dec = new TextDecoder();
+        let buf = '';
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done)
+                break;
+            buf += dec.decode(value, { stream: true });
+            const parts = buf.split('\n\n');
+            buf = parts.pop() ?? '';
+            for (const part of parts) {
+                const event = part.match(/event: (\w+)/)?.[1];
+                const dataLine = part.match(/data: (.+)/)?.[1];
+                if (event && dataLine && handlers[event])
+                    handlers[event](JSON.parse(dataLine));
+            }
+        }
     });
-    return (_jsxs("div", { className: "min-h-screen bg-bone text-ink font-sans", onDragOver: (e) => { e.preventDefault(); setDrag(true); }, onDragLeave: () => setDrag(false), onDrop: (e) => { e.preventDefault(); setDrag(false); upload.mutate(e.dataTransfer.files); }, children: [_jsxs("header", { className: "bg-ink text-bone h-14 flex items-center px-6 justify-between", children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("div", { className: "w-5 h-5 bg-evidence" }), _jsx("span", { className: "font-bold tracking-tight", children: "DOCMIND" })] }), _jsx("div", { className: "font-mono text-xs uppercase tracking-widest", children: "CASE FILE WORKBENCH" })] }), drag && _jsx("div", { className: "fixed inset-0 z-50 border-4 border-dashed border-action bg-bone/90 flex items-center justify-center", children: _jsx("p", { className: "font-mono text-2xl tracking-widest", children: "DROP TO UPLOAD" }) }), _jsxs("main", { className: "p-8 max-w-5xl mx-auto", children: [_jsx("h1", { className: "text-5xl font-bold tracking-tight mb-2", children: "Library" }), _jsx("p", { className: "font-mono text-xs uppercase tracking-widest text-muted mb-8", children: "upload documents \u00B7 ask questions \u00B7 cite evidence" }), _jsxs("label", { className: "block border-3 border-ink bg-paper p-8 mb-8 cursor-pointer hard-shadow", children: [_jsx("input", { type: "file", multiple: true, className: "hidden", onChange: (e) => e.target.files && upload.mutate(e.target.files) }), _jsx("span", { className: "font-mono text-sm uppercase tracking-widest", children: "+ DROP FILES OR CLICK TO BROWSE" })] }), _jsxs("div", { className: "space-y-3", children: [docs.map((doc) => (_jsxs("button", { onClick: () => setActive(doc.id), className: `w-full flex items-center justify-between border-3 border-ink bg-paper p-4 text-left ${active === doc.id ? 'hard-shadow' : ''}`, children: [_jsxs("div", { children: [_jsx("p", { className: "font-semibold", children: doc.name }), _jsxs("p", { className: "font-mono text-xs text-muted uppercase", children: [doc.page_count ?? '—', " PP \u00B7 ", doc.chunk_count, " CHUNKS"] })] }), _jsx("span", { className: `font-mono text-xs px-2 py-1 border-2 border-ink ${doc.status === 'ready' ? 'bg-evidence' : 'bg-bone'}`, children: STATUS_LABEL[doc.status] ?? doc.status.toUpperCase() })] }, doc.id))), docs.length === 0 && _jsx("div", { className: "border-3 border-dashed border-ink p-8 text-center font-mono text-sm text-muted", children: "NO DOCUMENTS \u2014 UPLOAD ONE ABOVE" })] })] })] }));
+}
+function Workbench() {
+    const activeId = useAppStore((s) => s.activeDocumentId);
+    const [page, setPage] = useState(1);
+    const [heat, setHeat] = useState({});
+    const [streaming, setStreaming] = useState(false);
+    const [answer, setAnswer] = useState('');
+    const [headline, setHeadline] = useState('');
+    const [citations, setCitations] = useState([]);
+    const [grounding, setGrounding] = useState(null);
+    const [usage, setUsage] = useState(null);
+    const ctrl = useRef(null);
+    const { data: docs = [] } = useQuery({ queryKey: ['docs'], queryFn: () => api('/documents') });
+    const doc = docs.find((d) => d.id === activeId);
+    const { data: pages = [] } = useQuery({
+        queryKey: ['pages', activeId], queryFn: () => api(`/documents/${activeId}/pages`), enabled: !!activeId,
+    });
+    useEffect(() => { if (!activeId && docs.length)
+        useAppStore.getState().setActiveDocument(docs[0].id); }, [docs, activeId]);
+    const ask = (question) => {
+        if (!activeId)
+            return;
+        setAnswer('');
+        setHeadline('');
+        setCitations([]);
+        setGrounding(null);
+        setUsage(null);
+        setHeat({});
+        setStreaming(true);
+        ctrl.current = new AbortController();
+        fetchSSE({ document_ids: [activeId], question }, {
+            status: () => { },
+            heat: (d) => setHeat(d.page_heat),
+            token: (d) => setAnswer((a) => a + d.text),
+            citations: (d) => { setCitations(d.citations); setGrounding(d.grounding); },
+            usage: (d) => { setUsage(d); setHeadline(d.headline ?? ''); },
+            done: () => setStreaming(false),
+        }, ctrl.current.signal).finally(() => setStreaming(false));
+    };
+    return (_jsxs("div", { className: "min-h-screen bg-bone text-ink font-sans flex flex-col", children: [_jsxs("header", { className: "bg-ink text-bone h-14 flex items-center px-6 justify-between shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("div", { className: "w-5 h-5 bg-evidence" }), _jsx("span", { className: "font-bold tracking-tight", children: "DOCMIND" }), _jsxs("span", { className: "font-mono text-xs text-bone/70 ml-4", children: [doc?.name ?? 'NO DOCUMENT', " \u00B7 ", doc?.page_count ?? 0, " PP"] })] }), _jsxs("div", { className: "flex items-center gap-4 font-mono text-xs uppercase tracking-widest", children: [_jsx("button", { onClick: () => useAppStore.getState().setActiveDocument(null), children: "LIBRARY" }), _jsxs("span", { children: ["$", usage?.cost_usd ?? '—'] }), _jsx("span", { children: "\u2318K" })] })] }), _jsxs("main", { className: "flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden", children: [_jsxs("div", { className: "p-6 overflow-auto border-r-3 border-ink", children: [_jsx(PageMap, { pageCount: doc?.page_count ?? 0, heat: heat, currentPage: page, onSelect: setPage }), _jsx(Viewer, { pages: pages, current: page, onNavigate: setPage })] }), _jsx("div", { className: "bg-surface overflow-hidden", children: _jsx(Ask, { onSubmit: ask, streaming: streaming, answer: answer, headline: headline, citations: citations, grounding: grounding, usage: usage }) })] })] }));
 }
 const queryClient = new QueryClient();
 export default function App() {
-    return _jsx(QueryClientProvider, { client: queryClient, children: _jsx(Library, {}) });
+    return _jsx(QueryClientProvider, { client: queryClient, children: _jsx(Workbench, {}) });
 }

@@ -22,6 +22,7 @@ export default {
       },
       borderRadius: { DEFAULT: '0px' },
       borderWidth: { 3: '3px' },
+      gridTemplateColumns: { 16: 'repeat(16, minmax(0, 1fr))', 8: 'repeat(8, minmax(0, 1fr))', 24: 'repeat(24, minmax(0, 1fr))' },
     },
   },
   plugins: [],
