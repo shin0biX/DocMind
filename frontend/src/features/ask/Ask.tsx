@@ -9,16 +9,17 @@ interface Props {
   citations: Citation[];
   grounding: { supported: number; total: number } | null;
   usage: { tokens: number; cost_usd: number | null; latency_ms: number } | null;
+  pinnedQuestion?: string;
 }
 
-export default function Ask({ onSubmit, streaming, answer, headline, citations, grounding, usage }: Props) {
+export default function Ask({ onSubmit, streaming, answer, headline, citations, grounding, usage, pinnedQuestion }: Props) {
   const [question, setQuestion] = useState('');
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-auto p-6">
         <p className="font-mono text-xs uppercase tracking-widest text-muted mb-4">QUERY · ASK THIS DOCUMENT</p>
-        {question && <p className="text-2xl font-bold mb-6"><span className="text-action">&gt;</span> {question}</p>}
+        {(question || pinnedQuestion) && <p className="text-2xl font-bold mb-6"><span className="text-action">&gt;</span> {question || pinnedQuestion}</p>}
         {answer && (
           <div className="mb-6">
             <h2 className="text-[60px] leading-none font-bold tracking-tight mb-4">{headline}</h2>
