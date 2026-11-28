@@ -6,6 +6,9 @@ import { useAppStore } from './app/store';
 import PageMap from './features/pagemap/PageMap';
 import Viewer from './features/viewer/Viewer';
 import Ask from './features/ask/Ask';
+import Summary from './features/summary/Summary';
+import Extract from './features/extract/Extract';
+import ApiDrawer from './features/api-drawer/ApiDrawer';
 
 interface Doc { id: string; name: string; status: string; page_count: number | null }
 interface Page { page_no: number; text: string; width: number | null; height: number | null }
@@ -38,6 +41,8 @@ function fetchSSE(body: unknown, handlers: Record<string, (d: any) => void>, sig
 
 function Workbench() {
   const activeId = useAppStore((s) => s.activeDocumentId);
+  const [tab, setTab] = useState<'ask' | 'summary' | 'extract'>('ask');
+  const [apiOpen, setApiOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [heat, setHeat] = useState<Record<string, number>>({});
   const [streaming, setStreaming] = useState(false);
@@ -81,6 +86,7 @@ function Workbench() {
         </div>
         <div className="flex items-center gap-4 font-mono text-xs uppercase tracking-widest">
           <button onClick={() => useAppStore.getState().setActiveDocument(null)}>LIBRARY</button>
+          <button onClick={() => setApiOpen(true)}>API</button>
           <span>${usage?.cost_usd ?? '—'}</span>
           <span>⌘K</span>
         </div>
@@ -91,11 +97,24 @@ function Workbench() {
           <PageMap pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
           <Viewer pages={pages} current={page} onNavigate={setPage} />
         </div>
-        <div className="bg-surface overflow-hidden">
-          <Ask onSubmit={ask} streaming={streaming} answer={answer} headline={headline}
-            citations={citations} grounding={grounding} usage={usage} />
+        <div className="bg-surface overflow-hidden flex flex-col">
+          <div className="flex border-b-3 border-ink shrink-0">
+            {(['ask', 'summary', 'extract'] as const).map((t) => (
+              <button key={t} onClick={() => setTab(t)}
+                className={`flex-1 px-4 py-3 font-mono text-xs uppercase tracking-widest min-h-[44px] ${tab === t ? 'bg-ink text-bone' : 'bg-surface'}`}>
+                {t}
+              </button>
+            ))}
+          </div>
+          <div className="flex-1 overflow-hidden">
+            {tab === 'ask' && <Ask onSubmit={ask} streaming={streaming} answer={answer} headline={headline}
+              citations={citations} grounding={grounding} usage={usage} />}
+            {tab === 'summary' && <Summary documentId={activeId} />}
+            {tab === 'extract' && <Extract documentId={activeId} />}
+          </div>
         </div>
       </main>
+      <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
     </div>
   );
 }

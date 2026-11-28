@@ -7,6 +7,9 @@ import { useAppStore } from './app/store';
 import PageMap from './features/pagemap/PageMap';
 import Viewer from './features/viewer/Viewer';
 import Ask from './features/ask/Ask';
+import Summary from './features/summary/Summary';
+import Extract from './features/extract/Extract';
+import ApiDrawer from './features/api-drawer/ApiDrawer';
 function fetchSSE(body, handlers, signal) {
     const token = localStorage.getItem('dm_access');
     return fetch('/api/v1/chat', {
@@ -37,6 +40,8 @@ function fetchSSE(body, handlers, signal) {
 }
 function Workbench() {
     const activeId = useAppStore((s) => s.activeDocumentId);
+    const [tab, setTab] = useState('ask');
+    const [apiOpen, setApiOpen] = useState(false);
     const [page, setPage] = useState(1);
     const [heat, setHeat] = useState({});
     const [streaming, setStreaming] = useState(false);
@@ -73,7 +78,7 @@ function Workbench() {
             done: () => setStreaming(false),
         }, ctrl.current.signal).finally(() => setStreaming(false));
     };
-    return (_jsxs("div", { className: "min-h-screen bg-bone text-ink font-sans flex flex-col", children: [_jsxs("header", { className: "bg-ink text-bone h-14 flex items-center px-6 justify-between shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("div", { className: "w-5 h-5 bg-evidence" }), _jsx("span", { className: "font-bold tracking-tight", children: "DOCMIND" }), _jsxs("span", { className: "font-mono text-xs text-bone/70 ml-4", children: [doc?.name ?? 'NO DOCUMENT', " \u00B7 ", doc?.page_count ?? 0, " PP"] })] }), _jsxs("div", { className: "flex items-center gap-4 font-mono text-xs uppercase tracking-widest", children: [_jsx("button", { onClick: () => useAppStore.getState().setActiveDocument(null), children: "LIBRARY" }), _jsxs("span", { children: ["$", usage?.cost_usd ?? '—'] }), _jsx("span", { children: "\u2318K" })] })] }), _jsxs("main", { className: "flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden", children: [_jsxs("div", { className: "p-6 overflow-auto border-r-3 border-ink", children: [_jsx(PageMap, { pageCount: doc?.page_count ?? 0, heat: heat, currentPage: page, onSelect: setPage }), _jsx(Viewer, { pages: pages, current: page, onNavigate: setPage })] }), _jsx("div", { className: "bg-surface overflow-hidden", children: _jsx(Ask, { onSubmit: ask, streaming: streaming, answer: answer, headline: headline, citations: citations, grounding: grounding, usage: usage }) })] })] }));
+    return (_jsxs("div", { className: "min-h-screen bg-bone text-ink font-sans flex flex-col", children: [_jsxs("header", { className: "bg-ink text-bone h-14 flex items-center px-6 justify-between shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("div", { className: "w-5 h-5 bg-evidence" }), _jsx("span", { className: "font-bold tracking-tight", children: "DOCMIND" }), _jsxs("span", { className: "font-mono text-xs text-bone/70 ml-4", children: [doc?.name ?? 'NO DOCUMENT', " \u00B7 ", doc?.page_count ?? 0, " PP"] })] }), _jsxs("div", { className: "flex items-center gap-4 font-mono text-xs uppercase tracking-widest", children: [_jsx("button", { onClick: () => useAppStore.getState().setActiveDocument(null), children: "LIBRARY" }), _jsx("button", { onClick: () => setApiOpen(true), children: "API" }), _jsxs("span", { children: ["$", usage?.cost_usd ?? '—'] }), _jsx("span", { children: "\u2318K" })] })] }), _jsxs("main", { className: "flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden", children: [_jsxs("div", { className: "p-6 overflow-auto border-r-3 border-ink", children: [_jsx(PageMap, { pageCount: doc?.page_count ?? 0, heat: heat, currentPage: page, onSelect: setPage }), _jsx(Viewer, { pages: pages, current: page, onNavigate: setPage })] }), _jsxs("div", { className: "bg-surface overflow-hidden flex flex-col", children: [_jsx("div", { className: "flex border-b-3 border-ink shrink-0", children: ['ask', 'summary', 'extract'].map((t) => (_jsx("button", { onClick: () => setTab(t), className: `flex-1 px-4 py-3 font-mono text-xs uppercase tracking-widest min-h-[44px] ${tab === t ? 'bg-ink text-bone' : 'bg-surface'}`, children: t }, t))) }), _jsxs("div", { className: "flex-1 overflow-hidden", children: [tab === 'ask' && _jsx(Ask, { onSubmit: ask, streaming: streaming, answer: answer, headline: headline, citations: citations, grounding: grounding, usage: usage }), tab === 'summary' && _jsx(Summary, { documentId: activeId }), tab === 'extract' && _jsx(Extract, { documentId: activeId })] })] })] }), _jsx(ApiDrawer, { open: apiOpen, onClose: () => setApiOpen(false) })] }));
 }
 const queryClient = new QueryClient();
 export default function App() {
