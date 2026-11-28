@@ -3,7 +3,16 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from app.config import settings
-from app.routers import auth, chat, documents, extractions, summaries
+from app.routers import (
+    api_keys,
+    auth,
+    chat,
+    conversations,
+    documents,
+    extractions,
+    summaries,
+    usage,
+)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -30,6 +39,9 @@ app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
 app.include_router(summaries.router, prefix="/api/v1")
 app.include_router(extractions.router, prefix="/api/v1")
+app.include_router(conversations.router, prefix="/api/v1")
+app.include_router(api_keys.router, prefix="/api/v1")
+app.include_router(usage.router, prefix="/api/v1")
 
 
 @app.get("/healthz")
