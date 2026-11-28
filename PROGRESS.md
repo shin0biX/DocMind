@@ -12,7 +12,7 @@
 - `pytest`: 9 passed
 - `npm run build`: success
 - `/healthz`, `/readyz`: verified live via uvicorn
-- Playwright e2e: test written (requires browser install to run)
+- Playwright e2e: 1 passed (demo replay, Page Map lit tile, grounded claim chip)
 
 ## Known limits
 - No Docker or Postgres server locally → `make up` and DB integration tests run in CI only.
