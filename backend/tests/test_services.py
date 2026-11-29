@@ -3,6 +3,7 @@ from app.services.citations import grounding, parse_headline, parse_markers
 from app.services.general import is_greeting
 from app.services.ingest import needs_ocr
 from app.services.rerank import mmr, reciprocal_rank_fusion
+from app.services.retrieval import as_vector, should_abstain
 from app.services.routing import obvious_route
 
 
@@ -30,6 +31,7 @@ def test_parse_headline():
     headline, body = parse_headline("HEADLINE: $1.2M\n\nThe revenue grew [1].")
     assert headline == "$1.2M"
     assert "revenue grew" in body
+    assert parse_headline("HEADLINE: $48,500 [1]\n\nTotal.")[0] == "$48,500"
 
 
 def test_greeting_detection():
@@ -67,8 +69,57 @@ def test_needs_ocr_detects_text_and_image_only_pdfs(tmp_path):
     assert needs_ocr(str(scanned_pdf)) is True
 
 
+def test_as_vector_parses_pgvector_values():
+    assert as_vector("[0.5,-0.25,1]") == [0.5, -0.25, 1.0]
+    assert as_vector([1, 2]) == [1.0, 2.0]
+    assert as_vector(None) == []
+
+
+def test_should_abstain_rules():
+    assert should_abstain([], 0.0, "fake") is True
+    assert should_abstain([], 0.03, "local") is True
+    assert should_abstain([], 0.5, "local") is False
+    assert should_abstain([], 0.1, "openai") is True
+    assert should_abstain(["c1"], 0.0, "openai") is False
+
+
+def test_local_embeddings_put_related_text_closer():
+    import asyncio
+
+    from app.providers.embeddings.local import LocalEmbeddingProvider
+
+    async def embed():
+        return await LocalEmbeddingProvider(dimension=256).embed([
+            "the invoice total is one thousand dollars",
+            "invoice total due is one thousand dollars",
+            "the weather in paris is sunny today",
+        ])
+
+    a, b, c = asyncio.run(embed())
+    dot = lambda x, y: sum(i * j for i, j in zip(x, y))
+    assert dot(a, b) > dot(a, c)
+    assert dot(a, b) > 0.5
+
+
 def test_chunking_splits_on_paragraphs():
     pages = [PageText(page_no=1, text="First para. Second sentence.\n\nSecond para here.")]
     chunks = chunk_pages(pages, target=6, overlap=1)
     assert len(chunks) >= 2
     assert all(c.text for c in chunks)
+
+
+def test_chunking_tracks_sections_and_pages():
+    pages = [
+        PageText(page_no=1, text="## Budget\n\nTotal is 100.\n\n## Risks\n\nThe risk is fraud."),
+        PageText(page_no=2, text="## Support\n\nEmail ops."),
+    ]
+    chunks = chunk_pages(pages, target=500, overlap=10)
+    assert [c.section_title for c in chunks] == ["Budget", "Risks", "Support"]
+    assert [c.page_start for c in chunks] == [1, 1, 2]
+    assert all(c.text for c in chunks)
+
+
+def test_grounding_ignores_marker_only_fragments():
+    answer = "HEADLINE: 100\n\nTotal is 100. [1]"
+    supported, total = grounding(answer, {1})
+    assert (supported, total) == (1, 1)

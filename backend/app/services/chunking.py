@@ -30,11 +30,18 @@ class Chunk:
     bboxes: list
 
 
+_encoder_cache = {}
+
+
 def _encoder():
+    if "enc" in _encoder_cache:
+        return _encoder_cache["enc"]
     try:
-        return tiktoken.get_encoding("cl100k_base")
+        enc = tiktoken.get_encoding("cl100k_base")
     except Exception:
-        return None
+        enc = None
+    _encoder_cache["enc"] = enc
+    return enc
 
 
 def count_tokens(text: str) -> int:
@@ -47,45 +54,65 @@ def _split_sentences(text: str) -> list[str]:
 
 
 def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int = OVERLAP_TOKENS) -> list[Chunk]:
-    """Structure-aware chunking. Splits on paragraphs then sentences, never mid-sentence."""
+    """Structure-aware chunking. Splits on paragraphs then sentences, never mid-sentence.
+
+    Headings start a new chunk so each chunk carries the section it belongs to and
+    retrieval can cite the right section.
+    """
     chunks: list[Chunk] = []
     buf: list[str] = []
-    buf_tokens = 0
-    current_section: str | None = None
+    tokens = 0
+    section: str | None = None
+    buf_pages: set[int] = set()
+
+    def emit(add_overlap: bool) -> None:
+        nonlocal buf, tokens, buf_pages
+        if not buf:
+            return
+        text = " ".join(buf)
+        chunks.append(Chunk(
+            text=text,
+            token_count=count_tokens(text),
+            page_start=min(buf_pages) if buf_pages else 1,
+            page_end=max(buf_pages) if buf_pages else 1,
+            char_start=0,
+            char_end=len(text),
+            section_title=section,
+            bboxes=[],
+        ))
+        if not add_overlap:
+            buf, tokens, buf_pages = [], 0, set()
+            return
+        kept: list[str] = []
+        kept_tokens = 0
+        for sentence in reversed(buf):
+            n = count_tokens(sentence)
+            if kept_tokens + n > overlap:
+                break
+            kept.insert(0, sentence)
+            kept_tokens += n
+        buf, tokens = kept, kept_tokens
+        if not kept:
+            buf_pages = set()
 
     for page in pages:
         paragraphs = [p.strip() for p in page.text.split("\n\n") if p.strip()]
         for para in paragraphs:
             if para.startswith("#"):
-                current_section = para.lstrip("#").strip()
-            sentences = _split_sentences(para)
-            for sentence in sentences:
+                emit(add_overlap=False)
+                section = para.lstrip("#").strip() or section
+                buf = [para]
+                tokens = count_tokens(para)
+                buf_pages = {page.page_no}
+                continue
+            for sentence in _split_sentences(para):
                 n = count_tokens(sentence)
-                if buf_tokens + n > target and buf:
-                    text = " ".join(buf)
-                    chunks.append(Chunk(
-                        text=text, token_count=buf_tokens, page_start=page.page_no,
-                        page_end=page.page_no, char_start=0, char_end=len(text),
-                        section_title=current_section, bboxes=[],
-                    ))
-                    # overlap: keep last sentences up to overlap tokens
-                    kept: list[str] = []
-                    kept_tokens = 0
-                    for s in reversed(buf):
-                        sn = count_tokens(s)
-                        if kept_tokens + sn > overlap:
-                            break
-                        kept.insert(0, s)
-                        kept_tokens += sn
-                    buf = kept
-                    buf_tokens = kept_tokens
+                if tokens + n > target and buf:
+                    emit(add_overlap=True)
+                    if not buf:
+                        buf_pages = set()
                 buf.append(sentence)
-                buf_tokens += n
-    if buf:
-        text = " ".join(buf)
-        chunks.append(Chunk(
-            text=text, token_count=buf_tokens, page_start=pages[-1].page_no if pages else 1,
-            page_end=pages[-1].page_no if pages else 1, char_start=0, char_end=len(text),
-            section_title=current_section, bboxes=[],
-        ))
+                tokens += n
+                buf_pages.add(page.page_no)
+    emit(add_overlap=False)
     return chunks

@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     chat_allow_general: bool = True
     summary_context_tokens: int = 60000
     llm_timeout_seconds: int = 90
+    llm_first_token_seconds: int = 30
+    llm_idle_seconds: int = 45
 
     max_upload_mb: int = 25
     max_pages: int = 300

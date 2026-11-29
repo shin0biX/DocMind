@@ -62,7 +62,8 @@ export default function Ask({ onSubmit, streaming, answer, headline, citations, 
 
       <form onSubmit={(e) => { e.preventDefault(); if (question.trim()) { onSubmit(question); setQuestion(''); } }}
         className="border-t-3 border-ink bg-ink p-4">
-        <label htmlFor="ask" className="block font-mono text-xs uppercase tracking-widest text-bone mb-2">ASK THIS DOCUMENT</label>
+        <label htmlFor="ask" className="block font-mono text-xs uppercase tracking-widest text-bone mb-1">ASK THIS DOCUMENT — OR ANYTHING</label>
+        <p className="font-mono text-[10px] text-bone/60 mb-2">DOCUMENT QUESTIONS RETURN CITATIONS · GENERAL QUESTIONS ARE ANSWERED DIRECTLY</p>
         <div className="flex">
           <input id="ask" value={question} onChange={(e) => setQuestion(e.target.value)}
             className="flex-1 bg-ink text-bone border-2 border-bone px-3 py-2 font-mono outline-none min-h-[44px]" />

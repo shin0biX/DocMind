@@ -1,4 +1,12 @@
+// Refresh with the httpOnly refresh cookie so the same user (and their documents)
+// survive access-token expiry. Only fall back to a brand-new guest with no session.
 async function refreshGuestToken(): Promise<string> {
+  const refreshed = await fetch('/api/v1/auth/refresh', { method: 'POST' });
+  if (refreshed.ok) {
+    const data = await refreshed.json() as { access_token: string };
+    localStorage.setItem('dm_access', data.access_token);
+    return data.access_token;
+  }
   const res = await fetch('/api/v1/auth/guest', { method: 'POST' });
   if (!res.ok) throw new Error('Guest session failed');
   const data = await res.json() as { access_token: string };

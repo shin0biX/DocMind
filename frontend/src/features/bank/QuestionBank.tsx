@@ -21,12 +21,14 @@ export default function QuestionBank({ documentId }: Props) {
     }
   };
 
+  const processing = banks.some((b) => b.status === 'processing');
+
   useEffect(() => {
     void load();
-    if (!banks.some((b) => b.status === 'processing')) return;
+    if (!processing) return;
     const timer = window.setInterval(() => void load(), 1500);
     return () => window.clearInterval(timer);
-  }, [documentId, banks]);
+  }, [documentId, processing]);
 
   async function upload(files: File[]) {
     if (!documentId || !files.length) return;

@@ -5,8 +5,14 @@ from uuid import uuid4
 
 from app.db import get_db
 from app.models import User
-from app.security import create_access_token, create_refresh_token, hash_password, verify_password
-from fastapi import APIRouter, Depends, HTTPException, Response
+from app.security import (
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    hash_password,
+    verify_password,
+)
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -59,8 +65,29 @@ async def guest(response: Response, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/refresh")
-async def refresh():
-    raise HTTPException(status_code=501, detail="Use /login or /guest to obtain a token")
+async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    token = request.cookies.get("refresh_token")
+    if not token:
+        raise HTTPException(status_code=401, detail="No refresh session")
+    try:
+        payload = decode_token(token)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    if payload.get("type") != "refresh":
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    user = await db.get(User, payload["sub"])
+    if not user:
+        raise HTTPException(status_code=401, detail="Unknown session")
+    if user.is_guest and user.expires_at is not None:
+        expires_at = user.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
+        if expires_at < datetime.now(UTC):
+            raise HTTPException(status_code=401, detail="Guest session expired")
+    response.set_cookie(
+        "refresh_token", create_refresh_token(user.id), httponly=True, samesite="lax"
+    )
+    return {"access_token": create_access_token(user.id)}
 
 
 @router.post("/logout")

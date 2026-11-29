@@ -134,7 +134,7 @@ function Workbench() {
     setStreaming(true);
     const controller = new AbortController();
     ctrl.current = controller;
-    askTimer.current = window.setTimeout(() => controller.abort('timeout'), 100_000);
+    askTimer.current = window.setTimeout(() => controller.abort('timeout'), 300_000);
     fetchSSE({
       document_ids: [activeId],
       question,

@@ -1,9 +1,11 @@
+import '../../lib/polyfills';
 import { useEffect, useRef, useState } from 'react';
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist';
-import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import PdfWorker from '../../lib/pdf-worker?worker';
 import { refreshGuestToken } from '../../lib/api';
 
-GlobalWorkerOptions.workerSrc = workerSrc;
+// Use a worker that installs the ECMAScript shims pdf.js needs before booting.
+GlobalWorkerOptions.workerPort = new PdfWorker();
 
 interface Page {
   page_no: number;
@@ -56,7 +58,12 @@ export default function Viewer({ documentId, pages, current, onNavigate }: Props
         if (cancelled) return;
         setPdf(loaded);
         setIsPdf(true);
-      } catch {
+      } catch (err) {
+        const detail = err as { name?: string; message?: string; details?: string; stack?: string };
+        console.error('pdf load failed', JSON.stringify({
+          name: detail?.name, message: detail?.message, details: detail?.details,
+          stack: detail?.stack?.slice(0, 500),
+        }));
         if (!cancelled) setError('PDF UNAVAILABLE');
       }
     })();
@@ -85,7 +92,9 @@ export default function Viewer({ documentId, pages, current, onNavigate }: Props
         const task = page.render({ canvas, canvasContext: context, viewport });
         renderTask = task;
         await task.promise;
-      } catch {
+      } catch (err) {
+        const detail = err as { name?: string; message?: string; details?: string };
+        console.error('pdf render failed', String(err), detail?.name, JSON.stringify(Object.keys(detail ?? {})));
         if (!cancelled) setError('PAGE UNAVAILABLE');
       }
     })();

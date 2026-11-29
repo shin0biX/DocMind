@@ -81,7 +81,7 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
             onClick={() => inputRef.current?.click()}
             className="bg-action text-white border-2 border-ink px-5 font-mono text-xs font-bold min-h-[44px] shadow-[3px_3px_0_#111]"
           >
-            UPLOAD PDF
+            UPLOAD FILE
           </button>
         </div>
 

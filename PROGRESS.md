@@ -9,7 +9,7 @@
 
 ## Verification
 - `ruff check backend`: clean
-- `pytest`: 17 passed
+- `pytest`: 24 passed
 - `npm run build`: success
 - `/healthz`, `/readyz`: verified live via uvicorn
 - Playwright e2e: 6 passed (demo replay, Page Map lit tile, grounded claim chip; stale-token recovery and PDF upload/open; original PDF canvas viewer; delete with confirmation; summary survives tab switches; question bank)
@@ -18,6 +18,17 @@
 - Live question bank test: uploaded questions and generated questions both produced cited answers.
 - Chat, summary and extraction calls now time out at `LLM_TIMEOUT_SECONDS` and emit a client-visible error instead of hanging.
 - Intent routing verified live: "who are you" answered normally with no PDF text; "what is the invoice total" still returned a cited PDF answer.
+- Live DOCX round trip: upload → `ready` with 6 section-aligned chunks → "What is the total budget for Project Atlas?" returned `$48,500` with a citation on the **Budget** section and grounding 1/1.
+- Live general-knowledge answer with the same document selected: "What is the capital of Japan?" answered "Tokyo" with no citation and no document text in the prompt.
+- Live abstention behaviour: an unanswerable question returned "Not stated" instead of inventing a value.
+- Tenancy verified live: a second guest received 404 for another guest's document and for chat against it.
+- Retrieval now joins documents so demo documents are readable, and `MIN_SIMILARITY`/lexical abstention is enforced.
+- `EMBEDDING_PROVIDER=local` (offline feature hashing) is the default; existing chunks were re-embedded with `scripts/reembed.py`.
+- PDF viewer fixed live: the browser previously showed `PDF UNAVAILABLE` because pdf.js 6 calls ES2025 builtins missing in Chromium 130. A wrapper worker with shims now renders page 1 (`Canvas "PDF page 1"`) with no console errors.
+- Ask timeouts hardened: first-token/idle deadlines with one retry replaced the hard 90s total timeout, and the browser abort moved to 300s. A live question answered in ~5-7s.
+- Beyond-document behaviour verified live: with a document selected, "What is the capital of France?" answered "Paris" without citations, while "What is the total budget for Project Atlas?" returned `$48,500` with a Budget citation and 1/1 grounding.
+- Abstention tested live: unrelated questions against a 7-page PDF now return no chunks instead of six weak matches.
+- `POST /auth/refresh` keeps the same guest identity across access-token expiry; verified same `sub`, and 401 without a refresh cookie.
 
 ## Known limits
 - Docker is unavailable locally; the stack runs with local PostgreSQL 18, Redis, and Ollama. `make up` remains the Compose deployment path.

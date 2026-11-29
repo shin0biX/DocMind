@@ -97,17 +97,46 @@ def ocr_pdf(path: str) -> str:
     return output
 
 
+def _docx_blocks(doc):
+    """Yield paragraphs and tables in document order (python-docx separates them)."""
+    from docx.oxml.ns import qn
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    for child in doc.element.body.iterchildren():
+        if child.tag == qn("w:p"):
+            yield Paragraph(child, doc)
+        elif child.tag == qn("w:tbl"):
+            yield Table(child, doc)
+
+
 def parse_docx(path: str) -> list[PageText]:
     from docx import Document
+    from docx.table import Table
 
     doc = Document(path)
-    blocks = []
-    for p in doc.paragraphs:
-        if p.text.strip():
-            blocks.append(p.text.strip())
-    for table in doc.tables:
-        rows = [" | ".join(c.text for c in row.cells) for row in table.rows]
-        blocks.append("\n".join(rows))
+    blocks: list[str] = []
+    for block in _docx_blocks(doc):
+        if isinstance(block, Table):
+            rows = [
+                "| " + " | ".join(" ".join(c.text.split()) for c in row.cells) + " |"
+                for row in block.rows
+            ]
+            if len(rows) > 1:
+                separator = "| " + " | ".join("---" for _ in block.columns) + " |"
+                rows.insert(1, separator)
+            if rows:
+                blocks.append("\n".join(rows))
+            continue
+        text = block.text.strip()
+        if not text:
+            continue
+        style = (block.style.name or "").lower() if block.style is not None else ""
+        if style.startswith("heading") or style == "title":
+            # Mark headings so the chunker records them as section titles.
+            blocks.append(f"## {text}")
+        else:
+            blocks.append(text)
     text = "\n\n".join(blocks)
     return virtual_pages(text)
 

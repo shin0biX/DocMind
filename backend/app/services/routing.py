@@ -29,6 +29,34 @@ def obvious_route(question: str) -> str | None:
     return None
 
 
+async def can_answer_without_documents(question: str, history: list[dict] | None = None) -> bool:
+    """After retrieval found nothing, decide whether general knowledge can answer instead."""
+    if not settings.chat_allow_general:
+        return False
+    provider = get_llm_provider()
+    messages: list[dict] = [{
+        "role": "system",
+        "content": (
+            "The uploaded document had no passage relevant to the user's question. Decide whether "
+            "the question can be answered from general knowledge (for example capitals, "
+            "definitions, math, programming, well-known facts) by returning source='general', or "
+            "whether it only makes sense from the document (for example its totals, parties, or "
+            "clauses) by returning source='document'. Return JSON with only the key 'source'."
+        ),
+    }]
+    for turn in (history or [])[-2:]:
+        messages.append({"role": turn["role"], "content": turn["content"]})
+    messages.append({"role": "user", "content": question})
+    try:
+        raw = await wait_for(
+            provider.complete_json(messages, schema={"type": "object"}),
+            min(settings.llm_timeout_seconds, settings.llm_first_token_seconds),
+        )
+        return str(raw.get("source") or "").strip().lower() == "general"
+    except Exception:
+        return False
+
+
 async def route_question(question: str, history: list[dict] | None = None) -> str:
     """Decide whether a question should use the document or general knowledge."""
     if not settings.chat_allow_general:
@@ -51,7 +79,10 @@ async def route_question(question: str, history: list[dict] | None = None) -> st
         messages.append({"role": turn["role"], "content": turn["content"]})
     messages.append({"role": "user", "content": question})
     try:
-        raw = await wait_for(provider.complete_json(messages, schema={"type": "object"}), settings.llm_timeout_seconds)
+        raw = await wait_for(
+            provider.complete_json(messages, schema={"type": "object"}),
+            min(settings.llm_timeout_seconds, settings.llm_first_token_seconds),
+        )
         source = str(raw.get("source") or "").strip().lower() if isinstance(raw, dict) else ""
         if source in {"document", "general"}:
             return source

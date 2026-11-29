@@ -105,11 +105,33 @@ EMBEDDING_PROVIDER=fake
 
 Restart the API and worker. Embeddings can remain fake for a quick LLM test. Model availability can change; check the [Groq model list](https://console.groq.com/docs/models).
 
-For local development without Docker, set `DATABASE_URL`, `REDIS_URL`, and `JWT_SECRET` (see `.env.example`), then:
+For local development without Docker, set `DATABASE_URL`, `REDIS_URL`, and `JWT_SECRET` (see `.env.example`), then run the API, worker and web separately:
 
 ```bash
-cd backend && uv run uvicorn app.main:app --reload
-cd frontend && npm run dev
+PYTHONPATH=backend uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+PYTHONPATH=backend uv run arq app.worker.WorkerSettings
+cd frontend && npm run dev -- --host 127.0.0.1
+```
+
+The Vite dev server proxies `/api` and `/healthz` to `127.0.0.1:8000`.
+
+## Answers beyond the document
+
+Not every question is about a file. Each message is routed before retrieval:
+
+- **Document questions** ("what is the invoice total", "who is the vendor") use hybrid retrieval and return validated citations and grounding.
+- **General questions** ("what is the capital of Japan", "explain what an API is", greetings, "who are you") stream straight from the model with the last four turns as context. They carry no citations and are not limited to the upload.
+
+Routing is deterministic for obvious greetings and identity questions, then classified by the fast model with conversation history, so follow-ups stay on topic. Set `CHAT_ALLOW_GENERAL=false` to force every answer to come from documents.
+
+## Embeddings
+
+The default `EMBEDDING_PROVIDER=local` is a real, offline vector-space model (signed feature hashing over words and bigrams, L2-normalised to `EMBEDDING_DIM`). It needs no key and no download, and it makes semantic-ish vector search work out of the box next to Postgres full-text search. `fake` remains available for deterministic tests; `openai` uses any OpenAI-compatible `/embeddings` endpoint.
+
+After switching the provider, re-embed stored chunks so old vectors do not pollute retrieval:
+
+```bash
+PYTHONPATH=backend uv run python scripts/reembed.py
 ```
 
 ## API examples

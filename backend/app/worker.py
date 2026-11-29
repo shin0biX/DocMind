@@ -15,7 +15,7 @@ from app.services.question_bank import answer_question
 from app.services.storage import get_storage
 from arq.connections import RedisSettings
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 STATUSES = ["uploaded", "parsing", "ocr", "chunking", "embedding", "ready"]
@@ -58,6 +58,10 @@ async def process_document(ctx, document_id: str):
         storage = get_storage()
         path = None
         try:
+            # Idempotent: a retry or reprocess must not duplicate pages or chunks.
+            await db.execute(delete(Chunk).where(Chunk.document_id == document_id))
+            await db.execute(delete(DocPage).where(DocPage.document_id == document_id))
+            await db.commit()
             await _set_status(db, doc, "parsing")
             data = await storage.get(doc.storage_key)
             path = f"/tmp/{uuid.uuid4()}{Path(doc.name).suffix}"
