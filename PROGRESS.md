@@ -17,7 +17,7 @@
 - Live OCR test: image-only invoice PDF was OCR'd, reached `ready`, and answered total/vendor correctly.
 - Live question bank test: uploaded questions and generated questions both produced cited answers.
 - Chat, summary and extraction calls now time out at `LLM_TIMEOUT_SECONDS` and emit a client-visible error instead of hanging.
-- General-answer fallback verified live: "hey" returned a conversational reply marked general; document questions keep citations.
+- General-answer fallback verified live: "hey" returned a plain conversational reply with no section stamp; document questions and follow-ups keep citations.
 
 ## Known limits
 - Docker is unavailable locally; the stack runs with local PostgreSQL 18, Redis, and Ollama. `make up` remains the Compose deployment path.

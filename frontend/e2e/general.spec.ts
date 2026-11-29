@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('general answers are marked as not coming from the document', async ({ page }) => {
+test('general answers appear as plain chat without section stamps', async ({ page }) => {
   const events = [
     { event: 'status', data: { stage: 'general', message: 'Answering without document evidence' } },
     { event: 'token', data: { text: 'Hello! How can I help? ' } },
@@ -25,6 +25,6 @@ test('general answers are marked as not coming from the document', async ({ page
   await page.getByRole('textbox', { name: 'ASK THIS DOCUMENT' }).fill('hey');
   await page.getByRole('button', { name: 'RUN' }).click();
 
-  await expect(page.getByText('GENERAL ANSWER · NOT FROM THIS DOCUMENT')).toBeVisible();
   await expect(page.getByText('Hello! How can I help?')).toBeVisible();
+  await expect(page.getByText('GENERAL ANSWER · NOT FROM THIS DOCUMENT')).toHaveCount(0);
 });

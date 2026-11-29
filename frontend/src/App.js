@@ -63,6 +63,8 @@ function Workbench() {
     const [usage, setUsage] = useState(null);
     const [pinnedQuestion, setPinnedQuestion] = useState('');
     const [askError, setAskError] = useState('');
+    const [conversationId, setConversationId] = useState(null);
+    const [history, setHistory] = useState([]);
     const ctrl = useRef(null);
     const askTimer = useRef(null);
     useEffect(() => {
@@ -89,6 +91,10 @@ function Workbench() {
         queryKey: ['pages', activeId], queryFn: () => api(`/documents/${activeId}/pages`), enabled: !!activeId,
     });
     useEffect(() => {
+        setConversationId(null);
+        setHistory([]);
+    }, [activeId]);
+    useEffect(() => {
         const onKey = (e) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
@@ -100,6 +106,7 @@ function Workbench() {
     }, []);
     const handlers = {
         status: () => { },
+        conversation: (d) => setConversationId(d.id),
         heat: (d) => setHeat(d.page_heat),
         token: (d) => setAnswer((a) => a + d.text),
         citations: (d) => { setCitations(d.citations); setGrounding(d.grounding); },
@@ -107,9 +114,17 @@ function Workbench() {
         error: (d) => { setAskError(d.message ?? 'GENERATION FAILED'); setStreaming(false); },
         done: () => setStreaming(false),
     };
-    const ask = (question) => {
+    const ask = async (question) => {
         if (!activeId)
             return;
+        if (conversationId) {
+            try {
+                setHistory(await api(`/conversations/${conversationId}/messages`));
+            }
+            catch {
+                setHistory([]);
+            }
+        }
         if (askTimer.current)
             window.clearTimeout(askTimer.current);
         ctrl.current?.abort();
@@ -125,7 +140,11 @@ function Workbench() {
         const controller = new AbortController();
         ctrl.current = controller;
         askTimer.current = window.setTimeout(() => controller.abort('timeout'), 100_000);
-        fetchSSE({ document_ids: [activeId], question }, handlers, controller.signal)
+        fetchSSE({
+            document_ids: [activeId],
+            question,
+            ...(conversationId ? { conversation_id: conversationId } : {}),
+        }, handlers, controller.signal)
             .catch(() => setAskError('REQUEST TIMED OUT · TRY AGAIN'))
             .finally(() => {
             if (askTimer.current)
@@ -158,7 +177,7 @@ function Workbench() {
     if (!activeId) {
         return _jsx(Library, { docs: docs, onOpen: (id) => useAppStore.getState().setActiveDocument(id), onRefresh: () => void refetchDocs() });
     }
-    return (_jsxs("div", { className: "min-h-screen bg-bone text-ink font-sans flex flex-col", children: [_jsxs("header", { className: "bg-ink text-bone h-14 flex items-center px-6 justify-between shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("button", { onClick: () => useAppStore.getState().setActiveDocument(null), "aria-label": "Back to library", className: "w-11 h-11 border-2 border-bone flex items-center justify-center text-lg hover:bg-bone hover:text-ink", children: "\u2190" }), _jsx("div", { className: "w-5 h-5 bg-evidence" }), _jsx("span", { className: "font-bold tracking-tight", children: "DOCMIND" }), _jsxs("span", { className: "font-mono text-xs text-bone/70 ml-4", children: [doc?.name ?? 'NO DOCUMENT', " \u00B7 ", doc?.page_count ?? 0, " PP"] })] }), _jsxs("div", { className: "flex items-center gap-4 font-mono text-xs uppercase tracking-widest", children: [_jsx("button", { onClick: () => useAppStore.getState().setActiveDocument(null), children: "LIBRARY" }), _jsx("button", { onClick: () => setApiOpen(true), children: "API" }), _jsxs("span", { children: ["$", usage?.cost_usd ?? '—'] }), _jsx("span", { children: "\u2318K" })] })] }), _jsxs("main", { className: "flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden", children: [_jsxs("div", { className: "p-6 overflow-auto border-r-3 border-ink", children: [_jsx(PageMap, { pageCount: doc?.page_count ?? 0, heat: heat, currentPage: page, onSelect: setPage }), _jsx(Viewer, { documentId: activeId, pages: pages, current: page, onNavigate: setPage })] }), _jsxs("div", { className: "bg-surface overflow-hidden flex flex-col", children: [_jsx("div", { className: "flex border-b-3 border-ink shrink-0", children: ['ask', 'summary', 'extract', 'bank'].map((t) => (_jsx("button", { onClick: () => setTab(t), className: `flex-1 px-4 py-3 font-mono text-xs uppercase tracking-widest min-h-[44px] ${tab === t ? 'bg-ink text-bone' : 'bg-surface'}`, children: t }, t))) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'ask' ? '' : 'hidden'}`, children: _jsx(Ask, { onSubmit: ask, streaming: streaming, answer: answer, headline: headline, citations: citations, grounding: grounding, usage: usage, pinnedQuestion: pinnedQuestion, error: askError }) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'summary' ? '' : 'hidden'}`, children: _jsx(Summary, { documentId: activeId }) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'extract' ? '' : 'hidden'}`, children: _jsx(Extract, { documentId: activeId }) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'bank' ? '' : 'hidden'}`, children: _jsx(QuestionBank, { documentId: activeId }) })] })] }), _jsx(ApiDrawer, { open: apiOpen, onClose: () => setApiOpen(false) }), _jsx(Palette, { open: paletteOpen, onClose: () => setPaletteOpen(false), actions: [
+    return (_jsxs("div", { className: "min-h-screen bg-bone text-ink font-sans flex flex-col", children: [_jsxs("header", { className: "bg-ink text-bone h-14 flex items-center px-6 justify-between shrink-0", children: [_jsxs("div", { className: "flex items-center gap-3", children: [_jsx("button", { onClick: () => useAppStore.getState().setActiveDocument(null), "aria-label": "Back to library", className: "w-11 h-11 border-2 border-bone flex items-center justify-center text-lg hover:bg-bone hover:text-ink", children: "\u2190" }), _jsx("div", { className: "w-5 h-5 bg-evidence" }), _jsx("span", { className: "font-bold tracking-tight", children: "DOCMIND" }), _jsxs("span", { className: "font-mono text-xs text-bone/70 ml-4", children: [doc?.name ?? 'NO DOCUMENT', " \u00B7 ", doc?.page_count ?? 0, " PP"] })] }), _jsxs("div", { className: "flex items-center gap-4 font-mono text-xs uppercase tracking-widest", children: [_jsx("button", { onClick: () => useAppStore.getState().setActiveDocument(null), children: "LIBRARY" }), _jsx("button", { onClick: () => setApiOpen(true), children: "API" }), _jsxs("span", { children: ["$", usage?.cost_usd ?? '—'] }), _jsx("span", { children: "\u2318K" })] })] }), _jsxs("main", { className: "flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden", children: [_jsxs("div", { className: "p-6 overflow-auto border-r-3 border-ink", children: [_jsx(PageMap, { pageCount: doc?.page_count ?? 0, heat: heat, currentPage: page, onSelect: setPage }), _jsx(Viewer, { documentId: activeId, pages: pages, current: page, onNavigate: setPage })] }), _jsxs("div", { className: "bg-surface overflow-hidden flex flex-col", children: [_jsx("div", { className: "flex border-b-3 border-ink shrink-0", children: ['ask', 'summary', 'extract', 'bank'].map((t) => (_jsx("button", { onClick: () => setTab(t), className: `flex-1 px-4 py-3 font-mono text-xs uppercase tracking-widest min-h-[44px] ${tab === t ? 'bg-ink text-bone' : 'bg-surface'}`, children: t }, t))) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'ask' ? '' : 'hidden'}`, children: _jsx(Ask, { onSubmit: ask, streaming: streaming, answer: answer, headline: headline, citations: citations, grounding: grounding, usage: usage, pinnedQuestion: pinnedQuestion, error: askError, history: history }) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'summary' ? '' : 'hidden'}`, children: _jsx(Summary, { documentId: activeId }) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'extract' ? '' : 'hidden'}`, children: _jsx(Extract, { documentId: activeId }) }), _jsx("div", { className: `flex-1 overflow-hidden ${tab === 'bank' ? '' : 'hidden'}`, children: _jsx(QuestionBank, { documentId: activeId }) })] })] }), _jsx(ApiDrawer, { open: apiOpen, onClose: () => setApiOpen(false) }), _jsx(Palette, { open: paletteOpen, onClose: () => setPaletteOpen(false), actions: [
                     { label: 'Open library', run: () => useAppStore.getState().setActiveDocument(null) },
                     { label: 'New conversation', run: () => { setTab('ask'); setAnswer(''); setHeadline(''); setCitations([]); } },
                     { label: 'Summarize document', run: () => setTab('summary') },

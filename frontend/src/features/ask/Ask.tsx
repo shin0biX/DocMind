@@ -12,26 +12,31 @@ interface Props {
   usage: { tokens: number; cost_usd: number | null; latency_ms: number; source?: string } | null;
   pinnedQuestion?: string;
   error?: string;
+  history?: Array<{ role: string; content: string }>;
 }
 
-export default function Ask({ onSubmit, streaming, answer, headline, citations, grounding, usage, pinnedQuestion, error }: Props) {
+export default function Ask({ onSubmit, streaming, answer, headline, citations, grounding, usage, pinnedQuestion, error, history = [] }: Props) {
   const [question, setQuestion] = useState('');
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-auto p-6">
-        <p className="font-mono text-xs uppercase tracking-widest text-muted mb-4">QUERY · ASK THIS DOCUMENT</p>
+        {history.length > 0 && (
+          <div className="space-y-3 mb-6">
+            {history.map((turn, i) => (
+              <p key={i} className={`text-sm ${turn.role === 'user' ? 'font-bold' : 'text-muted'}`}>
+                {turn.role === 'user' && <span className="text-action">&gt; </span>}
+                {turn.content}
+              </p>
+            ))}
+          </div>
+        )}
         {(question || pinnedQuestion) && <p className="text-2xl font-bold mb-6"><span className="text-action">&gt;</span> {question || pinnedQuestion}</p>}
         {answer && (
           <div className="mb-6">
-            {usage?.source === 'general' && (
-              <p className="border-3 border-dashed border-ink bg-[#FBF2A0] p-3 font-mono text-[11px] font-bold mb-4">
-                GENERAL ANSWER · NOT FROM THIS DOCUMENT
-              </p>
-            )}
-            <h2 className="text-[60px] leading-none font-bold tracking-tight mb-4">{headline}</h2>
+            {headline && <h2 className="text-[60px] leading-none font-bold tracking-tight mb-4">{headline}</h2>}
             <p className="text-base leading-relaxed whitespace-pre-wrap">{answer}</p>
-            {grounding && <p className="font-mono text-xs mt-3">GROUNDED {grounding.supported}/{grounding.total} CLAIMS</p>}
+            {grounding && grounding.total > 0 && <p className="font-mono text-xs mt-3">GROUNDED {grounding.supported}/{grounding.total} CLAIMS</p>}
           </div>
         )}
         {citations.length > 0 && (

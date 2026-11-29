@@ -65,6 +65,8 @@ function Workbench() {
   const [usage, setUsage] = useState<any>(null);
   const [pinnedQuestion, setPinnedQuestion] = useState('');
   const [askError, setAskError] = useState('');
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [history, setHistory] = useState<Array<{ role: string; content: string }>>([]);
   const ctrl = useRef<AbortController | null>(null);
   const askTimer = useRef<number | null>(null);
 
@@ -93,6 +95,11 @@ function Workbench() {
   });
 
   useEffect(() => {
+    setConversationId(null);
+    setHistory([]);
+  }, [activeId]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(true); }
     };
@@ -102,6 +109,7 @@ function Workbench() {
 
   const handlers: Record<string, (d: any) => void> = {
     status: () => {},
+    conversation: (d) => setConversationId(d.id),
     heat: (d) => setHeat(d.page_heat),
     token: (d) => setAnswer((a) => a + d.text),
     citations: (d) => { setCitations(d.citations); setGrounding(d.grounding); },
@@ -110,8 +118,15 @@ function Workbench() {
     done: () => setStreaming(false),
   };
 
-  const ask = (question: string) => {
+  const ask = async (question: string) => {
     if (!activeId) return;
+    if (conversationId) {
+      try {
+        setHistory(await api<Array<{ role: string; content: string }>>(`/conversations/${conversationId}/messages`));
+      } catch {
+        setHistory([]);
+      }
+    }
     if (askTimer.current) window.clearTimeout(askTimer.current);
     ctrl.current?.abort();
     setAnswer(''); setHeadline(''); setCitations([]); setGrounding(null); setUsage(null); setHeat({});
@@ -120,7 +135,11 @@ function Workbench() {
     const controller = new AbortController();
     ctrl.current = controller;
     askTimer.current = window.setTimeout(() => controller.abort('timeout'), 100_000);
-    fetchSSE({ document_ids: [activeId], question }, handlers, controller.signal)
+    fetchSSE({
+      document_ids: [activeId],
+      question,
+      ...(conversationId ? { conversation_id: conversationId } : {}),
+    }, handlers, controller.signal)
       .catch(() => setAskError('REQUEST TIMED OUT · TRY AGAIN'))
       .finally(() => {
         if (askTimer.current) window.clearTimeout(askTimer.current);
@@ -193,7 +212,7 @@ function Workbench() {
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'ask' ? '' : 'hidden'}`}>
             <Ask onSubmit={ask} streaming={streaming} answer={answer} headline={headline}
-              citations={citations} grounding={grounding} usage={usage} pinnedQuestion={pinnedQuestion} error={askError} />
+              citations={citations} grounding={grounding} usage={usage} pinnedQuestion={pinnedQuestion} error={askError} history={history} />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'summary' ? '' : 'hidden'}`}>
             <Summary documentId={activeId} />
