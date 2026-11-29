@@ -3,6 +3,7 @@ from app.services.citations import grounding, parse_headline, parse_markers
 from app.services.general import is_greeting
 from app.services.ingest import needs_ocr
 from app.services.rerank import mmr, reciprocal_rank_fusion
+from app.services.routing import obvious_route
 
 
 def test_rrf_fuses_rankings():
@@ -35,6 +36,14 @@ def test_greeting_detection():
     assert is_greeting("hey")
     assert is_greeting("Hello there")
     assert not is_greeting("What is the invoice total?")
+
+
+def test_question_routing():
+    assert obvious_route("who are you") == "general"
+    assert obvious_route("hey") == "general"
+    assert obvious_route("What is the invoice total in this PDF?") == "document"
+    assert obvious_route("Summarize the contract") == "document"
+    assert obvious_route("What is the capital of France?") is None
 
 
 def test_needs_ocr_detects_text_and_image_only_pdfs(tmp_path):

@@ -11,8 +11,9 @@ from app.deps import get_current_user
 from app.models import Conversation, ConversationDocument, Document, Message
 from app.providers.llm import get_llm_provider
 from app.services.citations import grounding, parse_headline, parse_markers
-from app.services.general import general_answer, is_greeting
+from app.services.general import general_answer
 from app.services.retrieval import retrieve
+from app.services.routing import route_question
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -71,16 +72,11 @@ async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: Async
     async def stream():
         started = time.monotonic()
         yield sse("conversation", {"id": conversation_id})
-        yield sse("status", {"stage": "retrieving", "message": "Searching documents"})
-        chunks = await retrieve(db, user_id, body.document_ids, body.question)
-        best_similarity = max((c.similarity for c in chunks), default=0.0)
-        has_document_evidence = bool(chunks) and (
-            best_similarity >= settings.min_similarity or any(c.lexical for c in chunks)
-        )
-        use_document = has_document_evidence and not is_greeting(body.question)
+        yield sse("status", {"stage": "routing", "message": "Understanding question"})
+        source = await route_question(body.question, history)
 
-        if settings.chat_allow_general and not use_document:
-            yield sse("status", {"stage": "general", "message": "Answering without document evidence"})
+        if source == "general":
+            yield sse("status", {"stage": "general", "message": "Answering normally"})
             try:
                 result = await general_answer(body.question, history)
             except Exception:
@@ -102,6 +98,9 @@ async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: Async
                           page_heat={}, usage=usage)
             yield sse("done", {"ok": True, "general": True})
             return
+
+        yield sse("status", {"stage": "retrieving", "message": "Searching documents"})
+        chunks = await retrieve(db, user_id, body.document_ids, body.question)
 
         heat: dict[str, int] = {}
         for c in chunks:

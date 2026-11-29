@@ -2,7 +2,7 @@
 
 **Ask your documents. Get answers with validated citations.**
 
-DocMind is a document workbench: upload PDF, DOCX or TXT files, then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. When a question has no document evidence (for example "hey" or a general knowledge question), the assistant answers naturally from general knowledge as a normal chat reply. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
+DocMind is a document workbench: upload PDF, DOCX or TXT files, then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document use retrieval and validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
 
 ## Why it's different
 

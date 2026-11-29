@@ -7,7 +7,7 @@
 - Groq and Ollama use the OpenAI-compatible provider; Ollama is the default local live-test provider in `.env`, while fake providers remain available for offline tests.
 - OpenCode Go uses the OpenAI-compatible Chat Completions endpoint with a `docmind/0.1` user agent and `x-opencode-session` header; the session env var is `OPENCODE_GO_SESSION_ID` to avoid colliding with OpenCode's own `OPENCODE_SESSION_ID`.
 - Chat/summary/extract LLM calls are bounded by `LLM_TIMEOUT_SECONDS`; chat emits an SSE error event so the UI can stop instead of spinning forever.
-- Ask falls back to general-model answers when there is no lexical/vector evidence or the message is a greeting; they render as plain chat with no extra section labels, while document answers keep validated citations.
+- Ask routes by intent before retrieval: greetings, identity questions and general knowledge go straight to the model; document questions use retrieval and validated citations. Ambiguous questions are classified by the model using conversation history.
 - Chat persists messages and sends the last eight turns as context so follow-up questions behave like a normal LLM conversation.
 - Question banks are stored in `question_banks`/`question_bank_items` and answered by an arq job, so tab switches and panel unmounts cannot stop the work.
 - Ask/Summary/Extract/Bank panels stay mounted and are hidden with CSS when inactive so in-flight requests are not cancelled by tab switches.
