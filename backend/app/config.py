@@ -25,19 +25,29 @@ class Settings(BaseSettings):
     s3_secret_key: str | None = None
     s3_region: str = "us-east-1"
 
-    llm_provider: Literal["openai", "anthropic", "fake"] = "fake"
+    llm_provider: Literal["openai", "anthropic", "groq", "ollama", "opencode-go", "fake"] = "fake"
     embedding_provider: Literal["openai", "local", "fake"] = "fake"
     reranker: Literal["none", "local"] = "none"
     llm_model_chat: str = "gpt-4o-mini"
     llm_model_fast: str = "gpt-4o-mini"
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = 1536
+    openai_api_key: str | None = None
+    openai_base_url: str | None = None
+    groq_api_key: str | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    opencode_api_key: str | None = None
+    opencode_base_url: str = "https://opencode.ai/inference/go/openai/v1"
+    opencode_go_session_id: str = "docmind-local"
 
     retrieve_k_vector: int = 30
     retrieve_k_lexical: int = 30
     rerank_top_n: int = 6
     min_similarity: float = 0.30
+    chat_allow_general: bool = True
     summary_context_tokens: int = 60000
+    llm_timeout_seconds: int = 90
 
     max_upload_mb: int = 25
     max_pages: int = 300
@@ -53,6 +63,16 @@ class Settings(BaseSettings):
     def _check_s3(self) -> Settings:
         if self.storage_backend == "s3" and not self.s3_bucket:
             raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3")
+        return self
+
+    @model_validator(mode="after")
+    def _check_llm_credentials(self) -> Settings:
+        if self.llm_provider == "groq" and not self.groq_api_key:
+            raise ValueError("GROQ_API_KEY is required when LLM_PROVIDER=groq")
+        if self.llm_provider == "openai" and not self.openai_api_key:
+            raise ValueError("OPENAI_API_KEY is required when LLM_PROVIDER=openai")
+        if self.llm_provider == "opencode-go" and not self.opencode_api_key:
+            raise ValueError("OPENCODE_API_KEY is required when LLM_PROVIDER=opencode-go")
         return self
 
 

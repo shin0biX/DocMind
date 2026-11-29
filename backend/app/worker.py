@@ -7,10 +7,11 @@ from pathlib import Path
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Chunk, DocPage, Document
+from app.models import Chunk, DocPage, Document, QuestionBank, QuestionBankItem
 from app.providers.embeddings import get_embedding_provider
 from app.services import ingest
 from app.services.chunking import chunk_pages
+from app.services.question_bank import answer_question
 from app.services.storage import get_storage
 from arq.connections import RedisSettings
 from redis.asyncio import Redis
@@ -24,6 +25,18 @@ async def _publish(doc_id: str, status: str, progress: int):
     try:
         redis = Redis.from_url(settings.redis_url)
         await redis.publish(f"doc:{doc_id}:events", json.dumps({"status": status, "progress": progress}))
+        await redis.aclose()
+    except Exception:
+        pass
+
+
+async def _publish_bank(bank_id: str, status: str, progress: int, answered: int, total: int):
+    try:
+        redis = Redis.from_url(settings.redis_url)
+        await redis.publish(
+            f"bank:{bank_id}:events",
+            json.dumps({"status": status, "progress": progress, "answered": answered, "total": total}),
+        )
         await redis.aclose()
     except Exception:
         pass
@@ -50,7 +63,15 @@ async def process_document(ctx, document_id: str):
             path = f"/tmp/{uuid.uuid4()}{Path(doc.name).suffix}"
             open(path, "wb").write(data)
             if doc.mime_type == "application/pdf":
-                pages = ingest.parse_pdf(path)
+                if settings.ocr_enabled and ingest.needs_ocr(path):
+                    await _set_status(db, doc, "ocr")
+                    ocr_path = ingest.ocr_pdf(path)
+                    try:
+                        pages = ingest.parse_pdf(ocr_path)
+                    finally:
+                        os.unlink(ocr_path)
+                else:
+                    pages = ingest.parse_pdf(path)
             elif doc.mime_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
                 pages = ingest.parse_docx(path)
             else:
@@ -80,7 +101,10 @@ async def process_document(ctx, document_id: str):
             await db.commit()
             await _set_status(db, doc, "ready")
         except Exception as exc:
-            await _set_status(db, doc, "failed", str(exc)[:500])
+            await db.rollback()
+            current = await db.get(Document, document_id)
+            if current:
+                await _set_status(db, current, "failed", str(exc)[:500])
         finally:
             if path:
                 try:
@@ -89,7 +113,41 @@ async def process_document(ctx, document_id: str):
                     pass
 
 
+async def process_question_bank(ctx, bank_id: str):
+    async with SessionLocal() as db:
+        bank = await db.get(QuestionBank, bank_id)
+        if not bank:
+            return
+        bank.status = "processing"
+        await db.commit()
+        items = (await db.execute(
+            select(QuestionBankItem).where(QuestionBankItem.bank_id == bank_id).order_by(QuestionBankItem.ordinal)
+        )).scalars().all()
+        total = len(items)
+        for index, item in enumerate(items, start=1):
+            item.status = "running"
+            await db.commit()
+            await _publish_bank(bank_id, "running", int(index / max(total, 1) * 100), index - 1, total)
+            try:
+                result = await answer_question(db, bank.user_id, [bank.document_id], item.question)
+                item.answer = result["answer"]
+                item.headline = result["headline"]
+                item.citations = result["citations"]
+                item.grounding = result["grounding"]
+                item.status = "done"
+            except Exception as exc:
+                await db.rollback()
+                item = await db.get(QuestionBankItem, item.id)
+                if item:
+                    item.status = "failed"
+                    item.answer = f"Generation failed: {type(exc).__name__}"
+            await db.commit()
+        bank.status = "ready"
+        await db.commit()
+        await _publish_bank(bank_id, "ready", 100, total, total)
+
+
 class WorkerSettings:
-    functions = [process_document]
+    functions = [process_document, process_question_bank]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 4

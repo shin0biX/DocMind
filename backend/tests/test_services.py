@@ -1,5 +1,7 @@
 from app.services.chunking import PageText, chunk_pages
 from app.services.citations import grounding, parse_headline, parse_markers
+from app.services.general import is_greeting
+from app.services.ingest import needs_ocr
 from app.services.rerank import mmr, reciprocal_rank_fusion
 
 
@@ -27,6 +29,33 @@ def test_parse_headline():
     headline, body = parse_headline("HEADLINE: $1.2M\n\nThe revenue grew [1].")
     assert headline == "$1.2M"
     assert "revenue grew" in body
+
+
+def test_greeting_detection():
+    assert is_greeting("hey")
+    assert is_greeting("Hello there")
+    assert not is_greeting("What is the invoice total?")
+
+
+def test_needs_ocr_detects_text_and_image_only_pdfs(tmp_path):
+    from PIL import Image, ImageDraw
+    from reportlab.pdfgen import canvas
+
+    text_pdf = tmp_path / "text.pdf"
+    c = canvas.Canvas(str(text_pdf))
+    c.drawString(72, 720, "This PDF has a real text layer for retrieval.")
+    c.save()
+    assert needs_ocr(str(text_pdf)) is False
+
+    image = Image.new("RGB", (800, 1000), "white")
+    ImageDraw.Draw(image).text((40, 40), "scanned page", fill="black")
+    image_path = tmp_path / "page.png"
+    image.save(image_path)
+    scanned_pdf = tmp_path / "scanned.pdf"
+    c = canvas.Canvas(str(scanned_pdf), pagesize=(400, 500))
+    c.drawImage(str(image_path), 0, 0, width=400, height=500)
+    c.save()
+    assert needs_ocr(str(scanned_pdf)) is True
 
 
 def test_chunking_splits_on_paragraphs():

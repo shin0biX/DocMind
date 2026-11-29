@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from app.config import settings
 from app.models.base import Base, TimestampMixin, UUIDMixin
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import JSON, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,4 +33,4 @@ class Chunk(UUIDMixin, TimestampMixin, Base):
     char_start: Mapped[int] = mapped_column(Integer, nullable=False)
     char_end: Mapped[int] = mapped_column(Integer, nullable=False)
     bboxes: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
-    embedding: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    embedding: Mapped[list] = mapped_column(Vector(settings.embedding_dim), nullable=False)

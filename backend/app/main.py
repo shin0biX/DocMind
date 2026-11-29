@@ -10,6 +10,7 @@ from app.routers import (
     conversations,
     documents,
     extractions,
+    question_bank,
     summaries,
     usage,
 )
@@ -41,6 +42,7 @@ app.include_router(summaries.router, prefix="/api/v1")
 app.include_router(extractions.router, prefix="/api/v1")
 app.include_router(conversations.router, prefix="/api/v1")
 app.include_router(api_keys.router, prefix="/api/v1")
+app.include_router(question_bank.router, prefix="/api/v1")
 app.include_router(usage.router, prefix="/api/v1")
 
 

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 from app.config import settings
@@ -54,6 +57,44 @@ def parse_pdf(path: str) -> list[PageText]:
             text = page.get_text("text")
             pages.append(PageText(page_no=i, text=text, width=page.rect.width, height=page.rect.height))
     return pages
+
+
+def needs_ocr(path: str, min_chars: int = 20) -> bool:
+    """Return True when any PDF page has too little text to be usable."""
+    import fitz
+
+    with fitz.open(path) as doc:
+        return any(len(page.get_text("text").strip()) < min_chars for page in doc)
+
+
+def ocr_pdf(path: str) -> str:
+    """Run ocrmypdf over a scanned PDF and return the path to the OCR'd PDF."""
+    fd, output = tempfile.mkstemp(prefix="docmind-ocr-", suffix=".pdf")
+    os.close(fd)
+    Path(output).unlink(missing_ok=True)
+    command = [
+        "ocrmypdf",
+        "--force-ocr",
+        "--rotate-pages",
+        "--deskew",
+        "--output-type",
+        "pdf",
+        "--optimize",
+        "0",
+        "--jobs",
+        "1",
+        path,
+        output,
+    ]
+    try:
+        result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "").strip()[-500:]
+            raise RuntimeError(f"OCR failed: {detail}")
+    except Exception:
+        Path(output).unlink(missing_ok=True)
+        raise
+    return output
 
 
 def parse_docx(path: str) -> list[PageText]:

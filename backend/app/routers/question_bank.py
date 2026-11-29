@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+from pathlib import Path
+from uuid import uuid4
+
+from app.db import get_db
+from app.deps import get_current_user
+from app.models import DocPage, Document, QuestionBank, QuestionBankItem
+from app.services.question_bank import generate_questions, parse_questions
+from app.worker import WorkerSettings
+from arq import create_pool
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from redis.asyncio import Redis
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+router = APIRouter(tags=["question-bank"])
+
+
+class GenerateIn(BaseModel):
+    count: int = 10
+
+
+def _bank_payload(bank: QuestionBank, items: list[QuestionBankItem]) -> dict:
+    return {
+        "id": bank.id,
+        "name": bank.name,
+        "source": bank.source,
+        "status": bank.status,
+        "item_count": bank.item_count,
+        "items": [
+            {
+                "question": item.question,
+                "answer": item.answer,
+                "headline": item.headline,
+                "citations": item.citations,
+                "grounding": item.grounding,
+                "status": item.status,
+            }
+            for item in items
+        ],
+    }
+
+
+async def _owned_document(document_id: str, user_id: str, db: AsyncSession) -> Document:
+    result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = result.scalar_one_or_none()
+    if not doc or (doc.user_id != user_id and not doc.is_demo):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return doc
+
+
+async def _create_bank(
+    db: AsyncSession, document_id: str, user_id: str, name: str, source: str, questions: list[str]
+) -> QuestionBank:
+    bank = QuestionBank(
+        id=str(uuid4()), document_id=document_id, user_id=user_id, name=name,
+        source=source, status="processing", item_count=len(questions),
+    )
+    db.add(bank)
+    await db.flush()
+    for ordinal, question in enumerate(questions, start=1):
+        db.add(QuestionBankItem(
+            id=str(uuid4()), bank_id=bank.id, ordinal=ordinal, question=question,
+            status="pending",
+        ))
+    await db.commit()
+    pool = await create_pool(WorkerSettings.redis_settings)
+    await pool.enqueue_job("process_question_bank", bank.id)
+    return bank
+
+
+@router.post("/documents/{document_id}/question-bank/upload")
+async def upload_questions(
+    document_id: str,
+    files: list[UploadFile] = File(...),
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _owned_document(document_id, user_id, db)
+    questions: list[str] = []
+    names: list[str] = []
+    for upload in files:
+        data = await upload.read()
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise HTTPException(status_code=415, detail="Question files must be UTF-8 text or CSV")
+        names.append(Path(upload.filename or "questions.txt").name)
+        questions.extend(parse_questions(text))
+        if len(questions) >= 200:
+            break
+    questions = questions[:200]
+    if not questions:
+        raise HTTPException(status_code=400, detail="No questions found in uploaded files")
+    bank = await _create_bank(db, document_id, user_id, ", ".join(names), "uploaded", questions)
+    return {"id": bank.id, "status": bank.status, "count": bank.item_count}
+
+
+@router.post("/documents/{document_id}/question-bank/generate")
+async def generate_bank(
+    document_id: str,
+    body: GenerateIn,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _owned_document(document_id, user_id, db)
+    if body.count < 1 or body.count > 50:
+        raise HTTPException(status_code=400, detail="count must be between 1 and 50")
+    pages = (await db.execute(
+        select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
+    )).scalars().all()
+    if not pages:
+        raise HTTPException(status_code=400, detail="Document has no parsed pages")
+    questions = await generate_questions([p.text for p in pages], body.count)
+    if not questions:
+        raise HTTPException(status_code=502, detail="Could not generate questions")
+    bank = await _create_bank(db, document_id, user_id, "Generated questions", "generated", questions)
+    return {"id": bank.id, "status": bank.status, "count": bank.item_count}
+
+
+@router.get("/documents/{document_id}/question-bank")
+async def list_banks(
+    document_id: str,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _owned_document(document_id, user_id, db)
+    banks = (await db.execute(
+        select(QuestionBank).where(
+            QuestionBank.document_id == document_id, QuestionBank.user_id == user_id
+        ).order_by(QuestionBank.created_at.desc())
+    )).scalars().all()
+    output = []
+    for bank in banks:
+        items = (await db.execute(
+            select(QuestionBankItem).where(QuestionBankItem.bank_id == bank.id).order_by(QuestionBankItem.ordinal)
+        )).scalars().all()
+        output.append(_bank_payload(bank, items))
+    return output
+
+
+@router.get("/question-banks/{bank_id}/events")
+async def bank_events(bank_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    bank = await db.get(QuestionBank, bank_id)
+    if not bank or bank.user_id != user_id:
+        raise HTTPException(status_code=404, detail="Question bank not found")
+
+    async def stream():
+        redis = Redis.from_url(WorkerSettings.redis_settings.dsn)
+        pubsub = redis.pubsub()
+        await pubsub.subscribe(f"bank:{bank_id}:events")
+        try:
+            async for message in pubsub.listen():
+                if message["type"] == "message":
+                    yield f"data: {message['data']}\n\n"
+        finally:
+            await pubsub.unsubscribe(f"bank:{bank_id}:events")
+
+    return StreamingResponse(stream(), media_type="text/event-stream")

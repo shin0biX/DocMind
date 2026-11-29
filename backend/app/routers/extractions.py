@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from asyncio import wait_for
+
+from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document
@@ -28,10 +31,10 @@ async def extract(document_id: str, body: ExtractIn, user_id: str = Depends(get_
     pages = (await db.execute(select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no))).scalars().all()
     fields = preset_fields(body.preset or "") or list((body.schema or {}).get("properties", {}).keys()) or preset_fields("invoice")
     provider = get_llm_provider()
-    raw = await provider.complete_json([
+    raw = await wait_for(provider.complete_json([
         {"role": "system", "content": "Extract fields as JSON. Each value must include a verbatim quote from the document."},
         {"role": "user", "content": "\n".join(f"[p.{p.page_no}] {p.text}" for p in pages)},
-    ], schema={"type": "object", "properties": {f: {"type": "string"} for f in fields}})
+    ], schema={"type": "object", "properties": {f: {"type": "string"} for f in fields}}), settings.llm_timeout_seconds)
 
     out = {}
     for field in fields:
