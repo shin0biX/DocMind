@@ -2,7 +2,7 @@
 
 **Ask your documents. Get answers with validated citations.**
 
-DocMind is a document workbench: upload PDF, DOCX or TXT files, then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source.
+DocMind is a document workbench: upload PDF, DOCX or TXT files, then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. When a question has no document evidence (for example "hey" or a general knowledge question), the assistant answers from general knowledge and labels the answer `GENERAL ANSWER · NOT FROM THIS DOCUMENT`.
 
 ## Why it's different
 
@@ -45,6 +45,66 @@ make up        # docker compose up -d --build
 - API: http://localhost:8000 (`/healthz`, `/readyz`)
 - Web: http://localhost:5173
 
+### OCR for scanned PDFs
+
+Scanned and handwritten-style PDFs are detected when a page has almost no text layer. With `OCR_ENABLED=true`, the worker runs `ocrmypdf` before chunking, so retrieval, summaries, and extraction use the OCR'd text.
+
+```bash
+brew install ocrmypdf        # macOS: includes Tesseract and Ghostscript
+```
+
+```dotenv
+OCR_ENABLED=true
+```
+
+Pages where OCR still produces no usable text are stamped in the viewer as `SCANNED PAGE · NO TEXT LAYER`.
+
+Tesseract is a conventional OCR engine and struggles with degraded or heavily stylized handwriting. Vision-language systems improve on this by feeding page images into a visual encoder, using language context to disambiguate glyphs, and often ensembling OCR/HTR models with image preprocessing. For very poor handwriting, the reliable path is a vision model with the page image plus a transcription step, or human review.
+
+### Test with OpenCode Go
+
+Use your Go API key with any Go text model, including free models. DocMind sends the required `x-opencode-session` header and a `docmind/0.1` user agent.
+
+```dotenv
+LLM_PROVIDER=opencode-go
+OPENCODE_API_KEY=your_go_api_key
+OPENCODE_BASE_URL=https://opencode.ai/inference/go/openai/v1
+LLM_MODEL_CHAT=hy4-flash-free
+LLM_MODEL_FAST=hy4-flash-free
+EMBEDDING_PROVIDER=fake
+```
+
+Restart the API and worker. Model IDs come from `https://opencode.ai/inference/go/v1/models`.
+
+### Test with local Ollama
+
+Start Ollama and pull a model, then set `.env`:
+
+```dotenv
+LLM_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
+LLM_MODEL_CHAT=gemma4:12b
+LLM_MODEL_FAST=gemma4:12b
+EMBEDDING_PROVIDER=fake
+```
+
+Restart the API and worker. No API key is required.
+
+### Test with Groq
+
+Groq's OpenAI-compatible API is supported. In `.env`, set:
+
+```dotenv
+LLM_PROVIDER=groq
+GROQ_API_KEY=your_groq_key
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+LLM_MODEL_CHAT=llama-3.3-70b-versatile
+LLM_MODEL_FAST=llama-3.1-8b-instant
+EMBEDDING_PROVIDER=fake
+```
+
+Restart the API and worker. Embeddings can remain fake for a quick LLM test. Model availability can change; check the [Groq model list](https://console.groq.com/docs/models).
+
 For local development without Docker, set `DATABASE_URL`, `REDIS_URL`, and `JWT_SECRET` (see `.env.example`), then:
 
 ```bash
@@ -73,6 +133,23 @@ Extract:
 curl -X POST http://localhost:8000/api/v1/documents/<ID>/extract \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"preset":"invoice"}'
+```
+
+### Question bank
+
+The **BANK** tab answers a list of questions against the active document. Upload a `.txt`/`.csv` file with one question per line, paste questions, or generate questions from the PDF itself. Answers are produced by the worker with retrieval and citations, so switching tabs or leaving the panel does not stop the job.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/documents/<ID>/question-bank/generate \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"count":10}'
+
+curl -X POST http://localhost:8000/api/v1/documents/<ID>/question-bank/upload \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "files=@questions.txt"
+
+curl http://localhost:8000/api/v1/documents/<ID>/question-bank \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Auth uses a JWT access token (15 min, in memory) + refresh httpOnly cookie; API keys use `X-API-Key` and are hashed at rest.

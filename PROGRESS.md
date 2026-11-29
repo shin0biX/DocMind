@@ -9,12 +9,16 @@
 
 ## Verification
 - `ruff check backend`: clean
-- `pytest`: 9 passed
+- `pytest`: 17 passed
 - `npm run build`: success
 - `/healthz`, `/readyz`: verified live via uvicorn
-- Playwright e2e: 1 passed (demo replay, Page Map lit tile, grounded claim chip)
+- Playwright e2e: 6 passed (demo replay, Page Map lit tile, grounded claim chip; stale-token recovery and PDF upload/open; original PDF canvas viewer; delete with confirmation; summary survives tab switches; question bank)
+- Live OpenCode Go test: `hy4-flash-free` answered an uploaded-document question with a valid citation.
+- Live OCR test: image-only invoice PDF was OCR'd, reached `ready`, and answered total/vendor correctly.
+- Live question bank test: uploaded questions and generated questions both produced cited answers.
+- Chat, summary and extraction calls now time out at `LLM_TIMEOUT_SECONDS` and emit a client-visible error instead of hanging.
+- General-answer fallback verified live: "hey" returned a conversational reply marked general; document questions keep citations.
 
 ## Known limits
-- No Docker or Postgres server locally → `make up` and DB integration tests run in CI only.
-- Chunk embeddings stored as JSON in the model (pgvector enabled in migration); vector column conversion needed for production Postgres.
-- Real-provider evals need OpenAI/Anthropic keys.
+- Docker is unavailable locally; the stack runs with local PostgreSQL 18, Redis, and Ollama. `make up` remains the Compose deployment path.
+- Real-provider evals still need OpenAI/Anthropic/Groq keys; Ollama can be used for local functional testing.
