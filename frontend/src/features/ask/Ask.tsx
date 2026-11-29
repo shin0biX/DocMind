@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ProgressBar from '../../components/ProgressBar';
 
 interface Citation { n: number; page_start: number; snippet: string }
 interface Props {
@@ -8,11 +9,12 @@ interface Props {
   headline: string;
   citations: Citation[];
   grounding: { supported: number; total: number } | null;
-  usage: { tokens: number; cost_usd: number | null; latency_ms: number } | null;
+  usage: { tokens: number; cost_usd: number | null; latency_ms: number; source?: string } | null;
   pinnedQuestion?: string;
+  error?: string;
 }
 
-export default function Ask({ onSubmit, streaming, answer, headline, citations, grounding, usage, pinnedQuestion }: Props) {
+export default function Ask({ onSubmit, streaming, answer, headline, citations, grounding, usage, pinnedQuestion, error }: Props) {
   const [question, setQuestion] = useState('');
 
   return (
@@ -22,6 +24,11 @@ export default function Ask({ onSubmit, streaming, answer, headline, citations, 
         {(question || pinnedQuestion) && <p className="text-2xl font-bold mb-6"><span className="text-action">&gt;</span> {question || pinnedQuestion}</p>}
         {answer && (
           <div className="mb-6">
+            {usage?.source === 'general' && (
+              <p className="border-3 border-dashed border-ink bg-[#FBF2A0] p-3 font-mono text-[11px] font-bold mb-4">
+                GENERAL ANSWER · NOT FROM THIS DOCUMENT
+              </p>
+            )}
             <h2 className="text-[60px] leading-none font-bold tracking-tight mb-4">{headline}</h2>
             <p className="text-base leading-relaxed whitespace-pre-wrap">{answer}</p>
             {grounding && <p className="font-mono text-xs mt-3">GROUNDED {grounding.supported}/{grounding.total} CLAIMS</p>}
@@ -38,8 +45,14 @@ export default function Ask({ onSubmit, streaming, answer, headline, citations, 
             ))}
           </div>
         )}
-        {!answer && !streaming && <div className="border-3 border-dashed border-ink p-8 text-center font-mono text-sm text-muted">NO QUERY YET</div>}
-        {streaming && <span className="inline-block w-3 h-5 bg-ink animate-pulse" />}
+        {error && <div className="border-3 border-dashed border-ink bg-evidence p-4 font-mono text-xs font-bold mb-4">{error}</div>}
+        {!answer && !streaming && !error && <div className="border-3 border-dashed border-ink p-8 text-center font-mono text-sm text-muted">NO QUERY YET</div>}
+        {streaming && (
+          <>
+            <ProgressBar label="GENERATING ANSWER" active={streaming} />
+            <span className="inline-block w-3 h-5 bg-ink animate-pulse mt-3" />
+          </>
+        )}
       </div>
 
       <form onSubmit={(e) => { e.preventDefault(); if (question.trim()) { onSubmit(question); setQuestion(''); } }}

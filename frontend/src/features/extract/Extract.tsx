@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
+import ProgressBar from '../../components/ProgressBar';
 
 interface Props { documentId: string | null }
 
@@ -39,6 +40,8 @@ export default function Extract({ documentId }: Props) {
       <button onClick={run} disabled={loading} className="bg-action text-white px-6 py-3 font-mono font-bold min-h-[44px]">
         {loading ? 'EXTRACTING…' : 'RUN'}
       </button>
+
+      <ProgressBar label="EXTRACTING FIELDS" active={loading} />
 
       {data && (
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">

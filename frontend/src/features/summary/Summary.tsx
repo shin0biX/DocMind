@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
+import ProgressBar from '../../components/ProgressBar';
 
 interface Props { documentId: string | null }
 
@@ -50,6 +51,7 @@ export default function Summary({ documentId }: Props) {
         </div>
       )}
       {!data && !loading && <div className="border-3 border-dashed border-ink p-8 text-center font-mono text-sm text-muted">NO SUMMARY YET</div>}
+      <ProgressBar label="SUMMARIZING DOCUMENT" active={loading} />
       {error && <p className="text-red-700 font-mono text-sm mt-3">{error}</p>}
       <button onClick={() => run(false)} disabled={loading}
         className="mt-6 bg-action text-white px-6 py-3 font-mono font-bold min-h-[44px]">

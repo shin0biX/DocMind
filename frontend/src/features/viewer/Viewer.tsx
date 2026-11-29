@@ -1,24 +1,148 @@
-interface Page { page_no: number; text: string; width: number | null; height: number | null }
+import { useEffect, useRef, useState } from 'react';
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist';
+import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { refreshGuestToken } from '../../lib/api';
+
+GlobalWorkerOptions.workerSrc = workerSrc;
+
+interface Page {
+  page_no: number;
+  text: string;
+  width: number | null;
+  height: number | null;
+  is_scanned?: boolean;
+}
 
 interface Props {
+  documentId: string | null;
   pages: Page[];
   current: number;
   onNavigate: (p: number) => void;
 }
 
-export default function Viewer({ pages, current, onNavigate }: Props) {
+async function fetchFile(documentId: string) {
+  const request = (token: string | null) => fetch(`/api/v1/documents/${documentId}/file`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  let res = await request(localStorage.getItem('dm_access'));
+  if (res.status === 401) res = await request(await refreshGuestToken());
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res;
+}
+
+export default function Viewer({ documentId, pages, current, onNavigate }: Props) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [isPdf, setIsPdf] = useState(false);
+  const [error, setError] = useState('');
+  const pageCount = pdf?.numPages ?? pages.length;
+
+  useEffect(() => {
+    let cancelled = false;
+    let loadingTask: ReturnType<typeof getDocument> | null = null;
+    setPdf(null);
+    setIsPdf(false);
+    setError('');
+
+    if (!documentId) return;
+    (async () => {
+      try {
+        const res = await fetchFile(documentId);
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/pdf')) return;
+        const data = await res.arrayBuffer();
+        loadingTask = getDocument({ data });
+        const loaded = await loadingTask.promise;
+        if (cancelled) return;
+        setPdf(loaded);
+        setIsPdf(true);
+      } catch {
+        if (!cancelled) setError('PDF UNAVAILABLE');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      void loadingTask?.destroy();
+    };
+  }, [documentId]);
+
+  useEffect(() => {
+    if (!pdf) return;
+    let cancelled = false;
+    let renderTask: { promise: Promise<unknown>; cancel: () => void } | null = null;
+
+    (async () => {
+      try {
+        const page = await pdf.getPage(current);
+        if (cancelled || !canvasRef.current) return;
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = canvasRef.current;
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const task = page.render({ canvas, canvasContext: context, viewport });
+        renderTask = task;
+        await task.promise;
+      } catch {
+        if (!cancelled) setError('PAGE UNAVAILABLE');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      renderTask?.cancel();
+    };
+  }, [pdf, current]);
+
   const page = pages.find((p) => p.page_no === current);
+
   return (
     <section className="h-full flex flex-col" aria-label="Document viewer">
       <div className="flex items-center gap-2 border-b-3 border-ink pb-3 mb-4">
-        <button onClick={() => onNavigate(Math.max(1, current - 1))} className="w-11 h-11 border-2 border-ink bg-paper">←</button>
-        <span className="bg-ink text-bone px-3 py-2 font-mono text-xs">P.{current} / {pages.length}</span>
-        <button onClick={() => onNavigate(Math.min(pages.length, current + 1))} className="w-11 h-11 border-2 border-ink bg-paper">→</button>
+        <button
+          onClick={() => onNavigate(Math.max(1, current - 1))}
+          className="w-11 h-11 border-2 border-ink bg-paper"
+          aria-label="Previous page"
+        >
+          ←
+        </button>
+        <span className="bg-ink text-bone px-3 py-2 font-mono text-xs">P.{current} / {pageCount}</span>
+        <button
+          onClick={() => onNavigate(Math.min(pageCount, current + 1))}
+          className="w-11 h-11 border-2 border-ink bg-paper"
+          aria-label="Next page"
+        >
+          →
+        </button>
       </div>
-      <div className="flex-1 overflow-auto bg-[#E3DED0]" style={{ backgroundImage: 'linear-gradient(#D2CCBB 1px, transparent 1px), linear-gradient(90deg, #D2CCBB 1px, transparent 1px)', backgroundSize: '32px 32px' }}>
-        <div className="bg-paper border-3 border-ink shadow-[8px_8px_0_#111] p-8 m-4 min-h-[600px]">
-          <p className="font-serif text-base leading-loose whitespace-pre-wrap">{page?.text ?? 'No page selected'}</p>
-        </div>
+
+      <div
+        className="flex-1 overflow-auto bg-[#E3DED0]"
+        style={{
+          backgroundImage: 'linear-gradient(#D2CCBB 1px, transparent 1px), linear-gradient(90deg, #D2CCBB 1px, transparent 1px)',
+          backgroundSize: '32px 32px',
+        }}
+      >
+        {page?.is_scanned && !error && (
+          <p className="border-3 border-dashed border-ink bg-[#FBF2A0] p-3 m-4 mb-0 font-mono text-[11px] font-bold">
+            SCANNED PAGE · NO TEXT LAYER · OCR MAY IMPROVE THIS PAGE
+          </p>
+        )}
+        {error ? (
+          <div className="border-3 border-dashed border-ink bg-surface p-8 m-4 font-mono text-sm">{error}</div>
+        ) : isPdf ? (
+          <canvas
+            ref={canvasRef}
+            aria-label={`PDF page ${current}`}
+            className="bg-paper border-3 border-ink shadow-[8px_8px_0_#111] mx-auto m-4 max-w-full h-auto"
+          />
+        ) : (
+          <div className="bg-paper border-3 border-ink shadow-[8px_8px_0_#111] p-8 m-4 min-h-[600px]">
+            <p className="font-serif text-base leading-loose whitespace-pre-wrap">{page?.text ?? 'No page selected'}</p>
+          </div>
+        )}
       </div>
     </section>
   );

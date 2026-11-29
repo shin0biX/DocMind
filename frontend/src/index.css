@@ -18,3 +18,20 @@
 * { border-radius: 0; }
 body { font-family: 'Space Grotesk', system-ui, sans-serif; }
 .hard-shadow { box-shadow: 3px 3px 0 #111; }
+
+@keyframes dm-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+.dm-progress-fill {
+  width: 33.333%;
+  animation: dm-progress 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-progress-fill {
+    width: 100%;
+    animation: none;
+  }
+}
