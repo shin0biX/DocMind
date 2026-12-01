@@ -58,34 +58,18 @@ async def can_answer_without_documents(question: str, history: list[dict] | None
 
 
 async def route_question(question: str, history: list[dict] | None = None) -> str:
-    """Decide whether a question should use the document or general knowledge."""
+    """Route greetings and identity questions; everything else tries the document.
+
+    An earlier version asked the model to classify each question as document or
+    general knowledge. That sent "what percentage is 1/4?" straight to the model
+    even when the attached page contained the answer, so a real document answer
+    arrived with no citation. Document evidence is now always tried first; if
+    retrieval finds nothing, `can_answer_without_documents` still allows a
+    general answer afterwards.
+    """
     if not settings.chat_allow_general:
         return "document"
     obvious = obvious_route(question)
     if obvious:
         return obvious
-
-    provider = get_llm_provider()
-    messages: list[dict] = [{
-        "role": "system",
-        "content": (
-            "Classify the user's message. Return JSON with key 'source'. Use 'document' when the "
-            "answer depends on an uploaded document's contents, including follow-ups that refer to "
-            "it ('it', 'that', 'the total', 'who is the vendor'). Use 'general' for greetings, "
-            "questions about you, small talk, or general knowledge unrelated to the document."
-        ),
-    }]
-    for turn in history or []:
-        messages.append({"role": turn["role"], "content": turn["content"]})
-    messages.append({"role": "user", "content": question})
-    try:
-        raw = await wait_for(
-            provider.complete_json(messages, schema={"type": "object"}),
-            min(settings.llm_timeout_seconds, settings.llm_first_token_seconds),
-        )
-        source = str(raw.get("source") or "").strip().lower() if isinstance(raw, dict) else ""
-        if source in {"document", "general"}:
-            return source
-    except Exception:
-        pass
     return "document"

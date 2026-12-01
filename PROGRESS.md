@@ -50,3 +50,6 @@
 - Heading-only chunks are dropped (they held retrieval slots with nothing to cite) and numbered items still start at their number, so exact-item lookup keeps working.
 - Question banks answer QUESTION_BANK_CONCURRENCY items at once with a per-item retry; .md/.csv/.json exports come from the server with correct escaping.
 - Anthropic provider and S3/MinIO storage are implemented; the empty services/generation.py placeholder is removed.
+- Ambiguous questions on an attached document now try document evidence before general knowledge. "What percentage is 1/4?" against a scanned page used to be routed straight to the model and answered with no citation; it now cites the OCR'd page (verified live: 25%, page 2, grounding 1/1).
+- A heading-only chunk is folded into the previous chunk instead of dropped, because the structurer reads a line like "Answer: 25%" as a heading and dropping it lost the answer.
+- Headline markers are stripped in question-bank answers; provider model errors read "The configured model is not available for this API key..." instead of a raw exception.

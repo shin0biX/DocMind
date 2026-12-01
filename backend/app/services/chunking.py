@@ -139,19 +139,32 @@ def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int
                 tokens += n
                 buf_pages.add(page.page_no)
     emit(add_overlap=False)
-    return _drop_heading_only(chunks)
+    return _fold_heading_only(chunks)
 
 
-def _drop_heading_only(chunks: list[Chunk]) -> list[Chunk]:
-    """Remove chunks that contain nothing but headings.
+def _fold_heading_only(chunks: list[Chunk]) -> list[Chunk]:
+    """Fold chunks that contain nothing but headings into the previous chunk.
 
     A heading followed by another heading, or a heading just before a numbered
     item, used to become its own chunk: it matched queries on the section name
-    and then occupied a retrieval slot with no body text to cite. The heading is
-    still recorded in `section_title` on the chunks that follow, and dropping it
-    keeps an item's text starting at its number so exact-item lookup still works.
+    and then occupied a retrieval slot with no body text to cite. Folding it into
+    the previous chunk keeps short content alive too: the structurer can read a
+    line like "Answer: 25%" as a heading, and dropping it lost the answer. It is
+    appended, never prepended, so a numbered item's text still starts at its
+    number and exact-item lookup keeps working.
     """
-    return [chunk for chunk in chunks if _body_lines(chunk.text)]
+    folded: list[Chunk] = []
+    for chunk in chunks:
+        if _body_lines(chunk.text):
+            folded.append(chunk)
+            continue
+        if not folded:
+            continue
+        previous = folded[-1]
+        previous.text = f"{previous.text}\n{chunk.text}"
+        previous.token_count = count_tokens(previous.text)
+        previous.page_end = max(previous.page_end, chunk.page_end)
+    return folded
 
 
 def _tokens(text: str) -> list[str]:

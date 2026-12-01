@@ -139,7 +139,7 @@ async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: Async
         started = time.monotonic()
         yield sse("conversation", {"id": conversation_id})
         yield sse("status", {"stage": "routing", "message": "Understanding question"})
-        source = await route_question(body.question, history)
+        source = await route_question(body.question, history) if body.document_ids else "general"
         provider = get_llm_provider()
 
         if source == "general":
