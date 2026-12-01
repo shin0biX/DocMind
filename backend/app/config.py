@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     ocr_image_coverage: float = 0.5
     ocr_dpi: int = 200
     ocr_retry_dpi: int = 300
+    ocr_concurrency: int = 3
 
     question_bank_concurrency: int = 3
     question_bank_retries: int = 1

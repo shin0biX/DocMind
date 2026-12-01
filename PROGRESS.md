@@ -53,3 +53,6 @@
 - Ambiguous questions on an attached document now try document evidence before general knowledge. "What percentage is 1/4?" against a scanned page used to be routed straight to the model and answered with no citation; it now cites the OCR'd page (verified live: 25%, page 2, grounding 1/1).
 - A heading-only chunk is folded into the previous chunk instead of dropped, because the structurer reads a line like "Answer: 25%" as a heading and dropping it lost the answer.
 - Headline markers are stripped in question-bank answers; provider model errors read "The configured model is not available for this API key..." instead of a raw exception.
+- Handwriting verified end to end on a cursive "test paper" PDF: image-only page transcribed (grayscale/autocontrast/upscale preprocessing), 4 questions extracted from the scan, all 4 answered with page-1 citations.
+- General chat verified live with a document attached: "hi" -> "Hi! How can I help you today?", "who are you?" -> DocMind introduction, "what is the capital of Japan?" -> Tokyo; none of them carried citations. Same works with no document selected.
+- Scanned pages are transcribed `OCR_CONCURRENCY` at a time (default 3), so multi-page handwritten uploads do not wait one page at a time.

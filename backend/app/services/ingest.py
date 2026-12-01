@@ -111,6 +111,32 @@ def parse_pdf(path: str) -> list[PageText]:
     return pages
 
 
+def page_image_png(pix, strong: bool = False) -> bytes:
+    """Turn a rendered page into a clean image for the vision model.
+
+    Grayscale plus autocontrast removes tint and uneven lighting from phone
+    photos/scans, and upscaling small pages makes thin handwriting legible.
+    `strong` binarises the image for a retry when the first pass came back thin.
+    """
+    import io
+
+    from PIL import Image, ImageFilter, ImageOps
+
+    image = Image.open(io.BytesIO(pix.tobytes("png")))
+    image = ImageOps.autocontrast(ImageOps.grayscale(image))
+    width, height = image.size
+    if width < 1600:
+        scale = 1600 / width
+        image = image.resize((1600, max(int(height * scale), 1)), Image.LANCZOS)
+    if strong:
+        image = image.point(lambda value: 0 if value < 170 else 255)
+    else:
+        image = image.filter(ImageFilter.SHARPEN)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 def clean_ocr_text(text: str) -> str:
     text = text.strip()
     if text.startswith("```"):
@@ -127,42 +153,61 @@ async def vision_ocr_pdf(path: str, pages: list[PageText]) -> list[PageText]:
     A page that comes back nearly empty is retried once at a higher resolution,
     which is usually what small handwriting needs.
     """
+    import asyncio
+
     import fitz
     from app.providers.llm import get_vision_provider
 
     provider = get_vision_provider()
-    result: list[PageText] = []
-    with fitz.open(path) as doc:
-        for index, page in enumerate(doc):
-            original = pages[index] if index < len(pages) else PageText(page_no=index + 1, text="")
-            if not original.is_scanned:
-                result.append(original)
-                continue
+    # A scanned paper can have dozens of pages; one request per page in series
+    # made a handwritten test painfully slow. A few in flight at once keeps the
+    # provider happy and the wall-clock time down, while results stay ordered.
+    semaphore = asyncio.Semaphore(max(settings.ocr_concurrency, 1))
+
+    async def transcribe(page) -> tuple[str, bool]:
+        async with semaphore:
             text = ""
             failed = False
             for dpi in (settings.ocr_dpi, settings.ocr_retry_dpi):
                 try:
                     pix = page.get_pixmap(dpi=dpi)
-                    text = clean_ocr_text(
-                        await provider.transcribe_image(pix.tobytes("png"), OCR_PROMPT)
-                    )
+                    text = clean_ocr_text(await provider.transcribe_image(
+                        page_image_png(pix, strong=dpi != settings.ocr_dpi), OCR_PROMPT
+                    ))
                 except Exception:
                     text = ""
                     failed = True
                 if len(text.strip()) >= settings.ocr_min_chars:
                     failed = False
                     break
-            if len(text.strip()) < settings.ocr_min_chars:
-                text = original.text
-            result.append(PageText(
-                page_no=index + 1,
-                text=structure_text(text),
-                width=page.rect.width,
-                height=page.rect.height,
-                is_scanned=True,
-                ocr_applied=len(text.strip()) >= settings.ocr_min_chars,
-                ocr_failed=failed,
-            ))
+            return text, failed
+
+    with fitz.open(path) as doc:
+        originals = [
+            pages[index] if index < len(pages) else PageText(page_no=index + 1, text="")
+            for index in range(len(doc))
+        ]
+        pending = [page for page, original in zip(doc, originals) if original.is_scanned]
+        transcribed = await asyncio.gather(*(transcribe(page) for page in pending))
+        by_page = {page.number: result for page, result in zip(pending, transcribed)}
+
+    result: list[PageText] = []
+    for index, original in enumerate(originals):
+        if not original.is_scanned:
+            result.append(original)
+            continue
+        text, failed = by_page.get(index, ("", False))
+        if len(text.strip()) < settings.ocr_min_chars:
+            text = original.text
+        result.append(PageText(
+            page_no=index + 1,
+            text=structure_text(text),
+            width=original.width,
+            height=original.height,
+            is_scanned=True,
+            ocr_applied=len(text.strip()) >= settings.ocr_min_chars,
+            ocr_failed=failed,
+        ))
     return result
 
 
