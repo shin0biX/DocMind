@@ -138,6 +138,9 @@ async def answer_question(
     if not headline:
         parsed_headline, _ = parse_headline(answer)
         headline = parsed_headline
+    # Models sometimes put the citation marker in the headline too; it belongs
+    # in the answer, not in the big type above it.
+    headline = re.sub(r"\s*\[\d+\]", "", headline).strip()
     valid = set(parse_markers(answer, len(chunks)))
     supported, total = grounding(answer, valid)
     citations = [

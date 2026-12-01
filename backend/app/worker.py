@@ -147,6 +147,22 @@ async def process_document(ctx, document_id: str):
                     pass
 
 
+def _failure_message(exc: Exception) -> str:
+    """Turn provider errors into something an end user can act on."""
+    text = str(exc).lower()
+    if "model" in text and any(
+        marker in text
+        for marker in ("isn't included", "not found", "does not exist", "unavailable", "no such")
+    ):
+        return (
+            "The configured model is not available for this API key. "
+            "Set LLM_MODEL_CHAT to a model the provider serves, then retry."
+        )
+    if isinstance(exc, TimeoutError):
+        return "Generation timed out. Retry, or switch LLM_MODEL_CHAT to a faster model."
+    return f"Generation failed: {type(exc).__name__}"
+
+
 async def process_question_bank(ctx, bank_id: str):
     async with SessionLocal() as db:
         bank = await db.get(QuestionBank, bank_id)
@@ -189,7 +205,7 @@ async def process_question_bank(ctx, bank_id: str):
                     failure = None
                     break
                 except Exception as exc:
-                    failure = f"Generation failed: {type(exc).__name__}"
+                    failure = _failure_message(exc)
                     if attempt < settings.question_bank_retries:
                         await asyncio.sleep(1.5 * (attempt + 1))
             if failure is not None:
