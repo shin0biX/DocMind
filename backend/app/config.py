@@ -40,11 +40,14 @@ class Settings(BaseSettings):
     opencode_api_key: str | None = None
     opencode_base_url: str = "https://opencode.ai/inference/go/openai/v1"
     opencode_go_session_id: str = "docmind-local"
+    anthropic_api_key: str | None = None
+    anthropic_base_url: str = "https://api.anthropic.com/v1"
 
     retrieve_k_vector: int = 30
     retrieve_k_lexical: int = 30
     rerank_top_n: int = 6
     min_similarity: float = 0.30
+    local_min_similarity: float = 0.04
     chat_allow_general: bool = True
     summary_context_tokens: int = 60000
     llm_timeout_seconds: int = 90
@@ -54,6 +57,18 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25
     max_pages: int = 300
     ocr_enabled: bool = False
+    vision_ocr: bool = False
+    vision_model: str | None = None
+    # A page is treated as scanned when it has almost no text layer, or when an
+    # image covers most of it and the text layer is only a header/footer.
+    ocr_min_chars: int = 20
+    ocr_sparse_chars: int = 200
+    ocr_image_coverage: float = 0.5
+    ocr_dpi: int = 200
+    ocr_retry_dpi: int = 300
+
+    question_bank_concurrency: int = 3
+    question_bank_retries: int = 1
 
     user_daily_cost_cap_usd: float = 2.00
     guest_daily_cost_cap_usd: float = 0.25
@@ -75,6 +90,8 @@ class Settings(BaseSettings):
             raise ValueError("OPENAI_API_KEY is required when LLM_PROVIDER=openai")
         if self.llm_provider == "opencode-go" and not self.opencode_api_key:
             raise ValueError("OPENCODE_API_KEY is required when LLM_PROVIDER=opencode-go")
+        if self.llm_provider == "anthropic" and not self.anthropic_api_key:
+            raise ValueError("ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic")
         return self
 
 

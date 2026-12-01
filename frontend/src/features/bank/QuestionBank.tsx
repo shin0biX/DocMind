@@ -47,6 +47,20 @@ export default function QuestionBank({ documentId }: Props) {
     }
   }
 
+  async function extractFromDocument() {
+    if (!documentId) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/documents/${documentId}/question-bank/extract`, { method: 'POST' });
+      await load();
+    } catch (err) {
+      setError(`EXTRACT FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function generate() {
     if (!documentId) return;
     setBusy(true);
@@ -63,20 +77,21 @@ export default function QuestionBank({ documentId }: Props) {
     }
   }
 
-  function exportBank(bank: any, format: 'json' | 'csv') {
-    const body = format === 'json'
-      ? JSON.stringify(bank, null, 2)
-      : ['question,answer,confidence,pages', ...bank.items.map((item: any) => [
-          `"${String(item.question).replace(/"/g, '""')}"`,
-          `"${String(item.answer ?? '').replace(/"/g, '""')}"`,
-          item.status,
-          `"${(item.citations ?? []).map((c: any) => c.page_start).join(';')}"`,
-        ].join(','))].join('\n');
-    const blob = new Blob([body], { type: format === 'json' ? 'application/json' : 'text/csv' });
+  async function exportBank(bank: any, format: 'json' | 'csv' | 'md') {
+    const token = localStorage.getItem('dm_access');
+    const res = await fetch(`/api/v1/question-banks/${bank.id}/export?format=${format}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      setError(`EXPORT FAILED · API ${res.status}`);
+      return;
+    }
+    const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `question-bank.${format}`;
     a.click();
+    URL.revokeObjectURL(a.href);
   }
 
   return (
@@ -119,6 +134,13 @@ export default function QuestionBank({ documentId }: Props) {
           className="w-full border-3 border-ink bg-surface px-4 py-3 font-mono text-xs font-bold min-h-[44px] disabled:opacity-50"
         >
           USE PASTED QUESTIONS
+        </button>
+        <button
+          onClick={() => void extractFromDocument()}
+          disabled={busy}
+          className="w-full bg-evidence border-3 border-ink px-4 py-3 font-mono text-xs font-bold min-h-[44px] shadow-[3px_3px_0_#111] disabled:opacity-50"
+        >
+          ANSWER THIS DOCUMENT'S QUESTIONS
         </button>
         <div className="flex items-center gap-2">
           <label htmlFor="q-count" className="font-mono text-[11px] uppercase tracking-widest">GENERATE</label>
@@ -176,9 +198,10 @@ export default function QuestionBank({ documentId }: Props) {
                   </article>
                 ))}
               </div>
-              <footer className="flex gap-2 border-t-3 border-ink p-3">
-                <button onClick={() => exportBank(bank, 'json')} className="border-2 border-ink bg-surface px-4 py-2 font-mono text-[11px] min-h-[44px]">EXPORT JSON</button>
-                <button onClick={() => exportBank(bank, 'csv')} className="border-2 border-ink bg-surface px-4 py-2 font-mono text-[11px] min-h-[44px]">EXPORT CSV</button>
+              <footer className="flex flex-wrap gap-2 border-t-3 border-ink p-3">
+                <button onClick={() => void exportBank(bank, 'md')} className="border-2 border-ink bg-evidence px-4 py-2 font-mono text-[11px] min-h-[44px]">EXPORT MARKDOWN</button>
+                <button onClick={() => void exportBank(bank, 'csv')} className="border-2 border-ink bg-surface px-4 py-2 font-mono text-[11px] min-h-[44px]">EXPORT CSV</button>
+                <button onClick={() => void exportBank(bank, 'json')} className="border-2 border-ink bg-surface px-4 py-2 font-mono text-[11px] min-h-[44px]">EXPORT JSON</button>
               </footer>
             </section>
           ))}

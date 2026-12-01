@@ -20,5 +20,8 @@ class FakeLLMProvider(LLMProvider):
     async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
         return {"result": self._answer(messages)}
 
+    async def transcribe_image(self, image_png: bytes, prompt: str) -> str:
+        return "FAKE OCR TEXT"
+
     def _answer(self, messages: list[dict]) -> str:
         return "HEADLINE: Fake answer\n\nThis is a deterministic fake answer [1]."

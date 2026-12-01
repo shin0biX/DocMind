@@ -13,6 +13,7 @@ interface Page {
   width: number | null;
   height: number | null;
   is_scanned?: boolean;
+  ocr_failed?: boolean;
 }
 
 interface Props {
@@ -134,7 +135,12 @@ export default function Viewer({ documentId, pages, current, onNavigate }: Props
           backgroundSize: '32px 32px',
         }}
       >
-        {page?.is_scanned && !error && (
+        {page?.ocr_failed && !error && (
+          <p className="border-3 border-dashed border-ink bg-[#FBF2A0] p-3 m-4 mb-0 font-mono text-[11px] font-bold">
+            OCR FAILED ON THIS PAGE · TEXT MAY BE INCOMPLETE — TRY REPROCESSING
+          </p>
+        )}
+        {page?.is_scanned && !page?.ocr_failed && (page.text ?? '').trim().length < 20 && !error && (
           <p className="border-3 border-dashed border-ink bg-[#FBF2A0] p-3 m-4 mb-0 font-mono text-[11px] font-bold">
             SCANNED PAGE · NO TEXT LAYER · OCR MAY IMPROVE THIS PAGE
           </p>

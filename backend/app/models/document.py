@@ -18,4 +18,8 @@ class Document(UUIDMixin, TimestampMixin, Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    ocr_pages: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    ocr_failed_pages: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

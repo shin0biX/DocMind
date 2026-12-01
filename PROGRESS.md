@@ -33,3 +33,20 @@
 ## Known limits
 - Docker is unavailable locally; the stack runs with local PostgreSQL 18, Redis, and Ollama. `make up` remains the Compose deployment path.
 - Real-provider evals still need OpenAI/Anthropic/Groq keys; Ollama can be used for local functional testing.
+## Robustness pass (OCR trust + citation provenance)
+- A page is scanned when it has almost no text **or** an image covers most of it and the text layer is only a header/stamp; verified on a PDF whose second page is an image with a printed header (was silently skipped before, now OCR'd).
+- OCR retries once at `OCR_RETRY_DPI` when a pass returns almost nothing; per-page `ocr_failed` and `documents.ocr_failed_pages` are stored and shown in the viewer.
+- `is_scanned` records that a page needed OCR, so a successfully transcribed page no longer claims "no text layer".
+- Chunks now carry real `bboxes` (union of page word boxes, normalised) and page-absolute `char_start`/`char_end`; verified 75/75 chunks with boxes on the Unit 3 question bank and 6/6 on the test PDF.
+- Heading-only chunks are dropped (they held retrieval slots with nothing to cite) and numbered items still start at their number, so exact-item lookup keeps working.
+- Question banks answer `QUESTION_BANK_CONCURRENCY` items at once with a per-item retry; `.md`/`.csv`/`.json` exports come from the server with correct escaping.
+- Anthropic provider and S3/MinIO storage are implemented; the empty `services/generation.py` placeholder is removed.
+
+## Robustness pass (OCR trust + citation provenance)
+- A page is scanned when it has almost no text or an image covers most of it and the text layer is only a header/stamp; verified on a PDF whose second page is an image with a printed header (was silently skipped before, now OCR'd).
+- OCR retries once at OCR_RETRY_DPI when a pass returns almost nothing; per-page ocr_failed and documents.ocr_failed_pages are stored and shown in the viewer.
+- is_scanned records that a page needed OCR, so a successfully transcribed page no longer claims "no text layer".
+- Chunks carry real bboxes (union of page word boxes, normalised) and page-absolute char_start/char_end; verified 75/75 chunks with boxes on the Unit 3 question bank and 6/6 on the test PDF.
+- Heading-only chunks are dropped (they held retrieval slots with nothing to cite) and numbered items still start at their number, so exact-item lookup keeps working.
+- Question banks answer QUESTION_BANK_CONCURRENCY items at once with a per-item retry; .md/.csv/.json exports come from the server with correct escaping.
+- Anthropic provider and S3/MinIO storage are implemented; the empty services/generation.py placeholder is removed.

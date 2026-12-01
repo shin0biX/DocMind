@@ -5,6 +5,7 @@ from app.services.ingest import needs_ocr
 from app.services.rerank import mmr, reciprocal_rank_fusion
 from app.services.retrieval import as_vector, should_abstain
 from app.services.routing import obvious_route
+from app.services.text_structure import extract_questions, structure_text
 
 
 def test_rrf_fuses_rankings():
@@ -99,6 +100,56 @@ def test_local_embeddings_put_related_text_closer():
     dot = lambda x, y: sum(i * j for i, j in zip(x, y))
     assert dot(a, b) > dot(a, c)
     assert dot(a, b) > 0.5
+
+
+def test_structure_text_marks_headings_and_items():
+    raw = "Question Bank\nAnswers (Short Questions)\n1. First answer 20%\n2. Second answer\n"
+    out = structure_text(raw)
+    assert "## Answers (Short Questions)" in out
+    assert "1. First answer 20%" in out.split("\n\n")
+
+
+def test_structure_text_joins_split_heading_and_item_lines():
+    raw = "Q. \nNo. \nShort Answer Questions \n1. \nClassify states. \n"
+    blocks = structure_text(raw).split("\n\n")
+    assert blocks[0] == "## Q. No. Short Answer Questions"
+    assert blocks[1] == "1. Classify states."
+
+
+def test_structure_text_is_idempotent():
+    once = structure_text("Answers (Short Questions)\n1. 20%")
+    assert structure_text(once) == once
+
+
+def test_extract_questions_accepts_numbered_question_without_question_mark():
+    page = structure_text(
+        "Q. No. Long Answer Questions\n1. The matrix is given. Calculate (i) P."
+    )
+    assert extract_questions([page]) == ["The matrix is given. Calculate (i) P."]
+
+
+def test_extract_questions_skips_answers_section():
+    page = (
+        "Short Answer Questions\n1. Define an absorbing state with an example. CO3\n"
+        "2. Is the identity matrix regular? Give reason. CO3\n"
+        "Answers (Short Questions)\n1. A state that cannot be left.\n2. Yes.\n"
+    )
+    questions = extract_questions([page])
+    assert questions == [
+        "Define an absorbing state with an example.",
+        "Is the identity matrix regular? Give reason.",
+    ]
+
+
+def test_chunking_keeps_numbered_items_separate():
+    page = PageText(
+        page_no=4,
+        text="## Answers\n\n8. 20%\n\n9. (0.6215, 0.1599, 0.2186)\n\n10. 0.16",
+    )
+    chunks = chunk_pages([page], target=500, overlap=10)
+    texts = [c.text for c in chunks]
+    assert "8. 20%" in texts
+    assert all(c.section_title == "Answers" for c in chunks)
 
 
 def test_chunking_splits_on_paragraphs():

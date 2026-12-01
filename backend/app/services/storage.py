@@ -41,7 +41,67 @@ class LocalStorage(Storage):
             pass
 
 
+class S3Storage(Storage):
+    """S3-compatible object storage (AWS S3, MinIO, R2 via the S3 API)."""
+
+    def __init__(
+        self,
+        *,
+        bucket: str,
+        endpoint_url: str | None = None,
+        access_key: str | None = None,
+        secret_key: str | None = None,
+        region: str = "us-east-1",
+    ) -> None:
+        import boto3
+
+        self.bucket = bucket
+        self._client = boto3.client(
+            "s3",
+            endpoint_url=endpoint_url,
+            aws_access_key_id=access_key,
+            aws_secret_access_key=secret_key,
+            region_name=region,
+        )
+
+    async def _ensure_bucket(self) -> None:
+        def ensure() -> None:
+            try:
+                self._client.head_bucket(Bucket=self.bucket)
+            except Exception:
+                self._client.create_bucket(Bucket=self.bucket)
+
+        await asyncio.to_thread(ensure)
+
+    async def put(self, key: str, data: bytes) -> str:
+        await self._ensure_bucket()
+        await asyncio.to_thread(
+            self._client.put_object, Bucket=self.bucket, Key=key, Body=data
+        )
+        return key
+
+    async def get(self, key: str) -> bytes:
+        def read() -> bytes:
+            response = self._client.get_object(Bucket=self.bucket, Key=key)
+            return response["Body"].read()
+
+        return await asyncio.to_thread(read)
+
+    async def delete(self, key: str) -> None:
+        await asyncio.to_thread(
+            self._client.delete_object, Bucket=self.bucket, Key=key
+        )
+
+
 def get_storage() -> Storage:
-    if settings.storage_backend == "local":
-        return LocalStorage(settings.storage_local_path)
-    raise NotImplementedError("S3 storage not implemented yet")
+    if settings.storage_backend == "s3":
+        if not settings.s3_bucket:
+            raise RuntimeError("S3_BUCKET is required when STORAGE_BACKEND=s3")
+        return S3Storage(
+            bucket=settings.s3_bucket,
+            endpoint_url=settings.s3_endpoint_url,
+            access_key=settings.s3_access_key,
+            secret_key=settings.s3_secret_key,
+            region=settings.s3_region,
+        )
+    return LocalStorage(settings.storage_local_path)

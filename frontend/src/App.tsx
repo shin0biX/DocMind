@@ -15,7 +15,7 @@ import Palette from './features/palette/Palette';
 import { DEMO_FLAG, DEMO_QUESTION, replay } from './features/demo/replay';
 
 interface Doc { id: string; name: string; status: string; page_count: number | null; chunk_count: number; is_demo: boolean }
-interface Page { page_no: number; text: string; width: number | null; height: number | null; is_scanned?: boolean }
+interface Page { page_no: number; text: string; width: number | null; height: number | null; is_scanned?: boolean; ocr_failed?: boolean }
 
 async function fetchSSE(body: unknown, handlers: Record<string, (d: any) => void>, signal?: AbortSignal) {
   const payload = JSON.stringify(body);

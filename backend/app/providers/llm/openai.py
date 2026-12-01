@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import json
-import re
+import base64
 from collections.abc import AsyncIterator
 
-from app.providers.llm.base import LLMProvider
+from app.providers.llm.base import LLMProvider, decode_json
 from openai import AsyncOpenAI
 
 
@@ -70,6 +69,25 @@ class OpenAICompatibleProvider(LLMProvider):
         content = response.choices[0].message.content or "{}"
         return self._decode_json(content)
 
+    async def transcribe_image(self, image_png: bytes, prompt: str) -> str:
+        encoded = base64.b64encode(image_png).decode("ascii")
+        response = await self._client.chat.completions.create(
+            model=self._model,
+            temperature=0,
+            messages=[{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/png;base64,{encoded}"},
+                    },
+                ],
+            }],
+            extra_headers=self._headers_for(None),
+        )
+        return (response.choices[0].message.content or "").strip()
+
     def _headers_for(self, session_id: str | None) -> dict[str, str] | None:
         if not session_id or session_id == self._session_id:
             return None
@@ -77,11 +95,4 @@ class OpenAICompatibleProvider(LLMProvider):
 
     @staticmethod
     def _decode_json(content: str) -> dict:
-        text = content.strip()
-        if text.startswith("```"):
-            text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
-            text = re.sub(r"\s*```$", "", text)
-        data = json.loads(text)
-        if not isinstance(data, dict):
-            raise TypeError("Provider returned JSON that is not an object")
-        return data
+        return decode_json(content)

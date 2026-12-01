@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from app.config import settings
 from app.providers.embeddings import get_embedding_provider
 from app.services.rerank import mmr, reciprocal_rank_fusion
+from app.services.text_structure import is_answers_section
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,13 +39,43 @@ def as_vector(value) -> list[float]:
     return [float(x) for x in value]
 
 
-LOCAL_MIN_SIMILARITY = 0.04
+NUMBER_RE = re.compile(r"\b(?:question|q)\s*(?:no\.?)?\s*#?(\d{1,3})\b", re.IGNORECASE)
+
+STOPWORDS = {
+    "the", "and", "for", "with", "what", "which", "how", "why", "when", "where",
+    "does", "this", "that", "from", "are", "was", "were", "has", "have", "not",
+    "you", "your", "its", "into", "give", "explain", "describe", "answer", "question",
+}
+
+
+def _content_tokens(text: str) -> set[str]:
+    return {
+        token for token in re.findall(r"[a-z0-9]{3,}", text.lower())
+        if token not in STOPWORDS
+    }
+
+
+def _is_heading_only(text: str) -> bool:
+    lines = [line for line in text.splitlines() if line.strip()]
+    return bool(lines) and all(line.strip().startswith("#") for line in lines)
+
 
 OVERVIEW_RE = re.compile(
     r"\b(what is (this|the) (document|file|pdf) about|what does (this|the) (document|file|pdf)"
     r" (cover|contain|describe)|summar(y|ise|ize)|overview|main (topic|point|idea)|table of contents)\b",
     re.IGNORECASE,
 )
+
+
+def similarity_threshold(embedding_provider: str) -> float:
+    """Cosine floor for the configured embedding model.
+
+    Feature-hash and neural embeddings do not share a scale, so the floor is
+    per provider instead of a single number plus a provider name check.
+    """
+    if embedding_provider == "openai":
+        return settings.min_similarity
+    return settings.local_min_similarity
 
 
 def should_abstain(lexical_ids: list[str], best_similarity: float, embedding_provider: str) -> bool:
@@ -54,8 +85,7 @@ def should_abstain(lexical_ids: list[str], best_similarity: float, embedding_pro
     if embedding_provider == "fake":
         # Hash embeddings carry no semantic signal, so a weak lexical match means no evidence.
         return True
-    threshold = settings.min_similarity if embedding_provider == "openai" else LOCAL_MIN_SIMILARITY
-    return best_similarity < threshold
+    return best_similarity < similarity_threshold(embedding_provider)
 
 
 VECTOR_SQL = text("""
@@ -80,6 +110,20 @@ OPENING_SQL = text("""
     JOIN documents d ON d.id = c.document_id
     WHERE (c.user_id = :uid OR d.is_demo)
       AND c.document_id IN :document_ids
+    ORDER BY c.document_id, c.ordinal
+    LIMIT :k
+""").bindparams(bindparam("document_ids", expanding=True))
+
+EXACT_ITEM_SQL = text("""
+    SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
+           c.bboxes, c.char_start, c.char_end, d.name,
+           0.0 AS similarity,
+           c.embedding
+    FROM chunks c
+    JOIN documents d ON d.id = c.document_id
+    WHERE (c.user_id = :uid OR d.is_demo)
+      AND c.document_id IN :document_ids
+      AND c.text ~ :pattern
     ORDER BY c.document_id, c.ordinal
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
@@ -159,16 +203,25 @@ async def retrieve(
                 opening.append(item)
         return opening[: settings.rerank_top_n]
 
+    number = NUMBER_RE.search(question)
+    exact_rows = []
+    if number is not None:
+        exact_rows = (await db.execute(EXACT_ITEM_SQL, {
+            **params,
+            "pattern": rf"^\s*{int(number.group(1))}\s*[.)]\s",
+            "k": 20,
+        })).fetchall()
+
     rankings = [lexical_ids]
     if settings.embedding_provider != "fake":
         rankings = [vector_ids, lexical_ids]
     fused = reciprocal_rank_fusion(rankings)[:20]
-    if not fused:
+    if not fused and not exact_rows:
         return []
 
     meta: dict[str, Retrieved] = {}
     embeddings: dict[str, list[float]] = {}
-    for row in list(vector_rows) + list(lexical_rows):
+    for row in list(vector_rows) + list(lexical_rows) + list(exact_rows):
         cid = str(row[0])
         if cid not in meta:
             item = _row_meta(row)
@@ -178,7 +231,11 @@ async def retrieve(
         if vector:
             embeddings[cid] = vector
 
-    candidates = [meta[cid] for cid in fused if cid in meta]
+    exact_ids = _rank_exact_items([str(r[0]) for r in exact_rows], meta, question)[:6]
+    candidates = [
+        meta[cid] for cid in exact_ids + fused
+        if cid in meta and not _is_heading_only(meta[cid].text)
+    ]
     missing = [c for c in candidates if c.id not in embeddings]
     if missing:
         texts = [c.text for c in missing]
@@ -186,9 +243,79 @@ async def retrieve(
             embeddings[cand.id] = vec
 
     if settings.reranker == "none":
-        order = mmr(fused, embeddings, qvec, settings.rerank_top_n)
+        ranked = mmr(fused, embeddings, qvec, settings.rerank_top_n)
     else:
-        order = fused[: settings.rerank_top_n]
+        ranked = fused[: settings.rerank_top_n]
+
+    order = exact_ids + [cid for cid in ranked if cid not in exact_ids]
+    order = _prefer_question_matches(order, meta, question)
 
     by_id = {c.id: c for c in candidates}
     return [by_id[cid] for cid in order if cid in by_id]
+
+
+def _rank_exact_items(
+    ids: list[str], meta: dict[str, Retrieved], question: str
+) -> list[str]:
+    """Order exact "N." items: right scope first, then answer vs question section."""
+    scope = next(
+        (scope for scope in ("short", "long") if re.search(rf"\b{scope}\b", question, re.IGNORECASE)),
+        None,
+    )
+    wants_answer = bool(re.search(r"\banswers?\b", question, re.IGNORECASE))
+
+    question_tokens = _content_tokens(question)
+
+    def key(chunk_id: str) -> tuple:
+        chunk = meta[chunk_id]
+        section = (chunk.section_title or "").lower()
+        # "8." is a common list number, so a numbered item in an unrelated
+        # section can match. Prefer the item that also shares content words
+        # with the question instead of trusting the number alone.
+        overlap = len(question_tokens & _content_tokens(chunk.text))
+        return (
+            0 if scope and scope in section else 1,
+            0 if is_answers_section(chunk.section_title) == wants_answer else 1,
+            -overlap,
+            chunk.page_start,
+            chunk.id,
+        )
+
+    return sorted(ids, key=key)
+
+
+def _prefer_question_matches(
+    order: list[str], meta: dict[str, Retrieved], question: str
+) -> list[str]:
+    """Put the chunk with the asked question number (and scope) first.
+
+    "Short question 8" should retrieve the item "8." from the short-answers
+    section, not some other chunk that merely mentions the number.
+    """
+    scope = next(
+        (scope for scope in ("short", "long") if re.search(rf"\b{scope}\b", question, re.IGNORECASE)),
+        None,
+    )
+    number = NUMBER_RE.search(question)
+    question_tokens = _content_tokens(question)
+
+    def score(chunk_id: str) -> int:
+        chunk = meta.get(chunk_id)
+        if chunk is None:
+            return 0
+        value = 0
+        section = (chunk.section_title or "").lower()
+        if scope and scope in section:
+            value += 2
+        if re.search(r"\banswers?\b", question, re.IGNORECASE) and is_answers_section(chunk.section_title):
+            value += 2
+        elif re.search(r"\bquestions?\b", question, re.IGNORECASE) and not is_answers_section(chunk.section_title):
+            value += 1
+        if number and re.search(rf"(?:^|\n)\s*{number.group(1)}\s*[.)]\s", chunk.text):
+            value += 1
+            value += min(len(question_tokens & _content_tokens(chunk.text)), 3)
+        return value
+
+    if scope is None and number is None:
+        return order
+    return sorted(order, key=lambda cid: -score(cid))

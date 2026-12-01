@@ -4,9 +4,11 @@ import re
 from dataclasses import dataclass
 
 import tiktoken
+from app.services.text_structure import ITEM_RE
 
 TARGET_TOKENS = 500
 OVERLAP_TOKENS = 50
+WORD_RE = re.compile(r"[a-z0-9]+")
 
 
 @dataclass
@@ -16,6 +18,9 @@ class PageText:
     width: float | None = None
     height: float | None = None
     words: list | None = None
+    is_scanned: bool = False
+    ocr_applied: bool = False
+    ocr_failed: bool = False
 
 
 @dataclass
@@ -53,6 +58,10 @@ def _split_sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
 
 
+def _body_lines(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
 def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int = OVERLAP_TOKENS) -> list[Chunk]:
     """Structure-aware chunking. Splits on paragraphs then sentences, never mid-sentence.
 
@@ -69,7 +78,7 @@ def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int
         nonlocal buf, tokens, buf_pages
         if not buf:
             return
-        text = " ".join(buf)
+        text = "\n".join(buf)
         chunks.append(Chunk(
             text=text,
             token_count=count_tokens(text),
@@ -105,6 +114,21 @@ def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int
                 tokens = count_tokens(para)
                 buf_pages = {page.page_no}
                 continue
+            if ITEM_RE.match(para) and count_tokens(para) <= 240:
+                # A numbered question or answer list item stays a chunk on its own,
+                # so "question 8" retrieves exactly that item instead of a blob.
+                emit(add_overlap=False)
+                chunks.append(Chunk(
+                    text=para,
+                    token_count=count_tokens(para),
+                    page_start=page.page_no,
+                    page_end=page.page_no,
+                    char_start=0,
+                    char_end=len(para),
+                    section_title=section,
+                    bboxes=[],
+                ))
+                continue
             for sentence in _split_sentences(para):
                 n = count_tokens(sentence)
                 if tokens + n > target and buf:
@@ -115,4 +139,123 @@ def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int
                 tokens += n
                 buf_pages.add(page.page_no)
     emit(add_overlap=False)
-    return chunks
+    return _drop_heading_only(chunks)
+
+
+def _drop_heading_only(chunks: list[Chunk]) -> list[Chunk]:
+    """Remove chunks that contain nothing but headings.
+
+    A heading followed by another heading, or a heading just before a numbered
+    item, used to become its own chunk: it matched queries on the section name
+    and then occupied a retrieval slot with no body text to cite. The heading is
+    still recorded in `section_title` on the chunks that follow, and dropping it
+    keeps an item's text starting at its number so exact-item lookup still works.
+    """
+    return [chunk for chunk in chunks if _body_lines(chunk.text)]
+
+
+def _tokens(text: str) -> list[str]:
+    return WORD_RE.findall(text.lower())
+
+
+def _find_sequence(stream: list[tuple], seq: list[str], start: int = 0) -> int | None:
+    """Locate a token sequence in the word stream, tolerating layout noise."""
+    n = len(seq)
+    if not n or not stream:
+        return None
+    for i in range(start, max(len(stream) - n, 0) + 1):
+        if stream[i][5] == seq[0] and [item[5] for item in stream[i:i + n]] == seq:
+            return i
+    # Structure normalisation can move a word or two; accept a near match.
+    for i in range(start, len(stream)):
+        if stream[i][5] != seq[0]:
+            continue
+        matched = 1
+        for k in range(i + 1, min(len(stream), i + 60)):
+            if matched >= n:
+                break
+            if stream[k][5] == seq[matched]:
+                matched += 1
+        if matched >= min(n, 4):
+            return i
+    return None
+
+
+def _locate(text: str, token: str, start: int) -> int:
+    lowered = text.lower()
+    found = lowered.find(token, start)
+    if found == -1:
+        found = lowered.find(token)
+    return found if found != -1 else 0
+
+
+def attach_provenance(chunks: list[Chunk], pages: list[PageText]) -> None:
+    """Fill chunk bboxes and document-absolute character offsets.
+
+    Bboxes come from the page's word boxes, so a citation can highlight the
+    exact passage instead of the whole page. Character offsets are relative to
+    the concatenated page text, which is what the DOCX/TXT viewer marks.
+    """
+    stream: list[tuple] = []
+    sizes: dict[int, tuple[float, float]] = {}
+    texts: dict[int, str] = {}
+    offsets: dict[int, int] = {}
+    offset = 0
+    for page in pages:
+        texts[page.page_no] = page.text
+        offsets[page.page_no] = offset
+        offset += len(page.text) + 2
+        sizes[page.page_no] = (float(page.width or 0), float(page.height or 0))
+        for word in page.words or []:
+            if len(word) < 5:
+                continue
+            for token in _tokens(str(word[4])):
+                stream.append((
+                    int(page.page_no), float(word[0]), float(word[1]),
+                    float(word[2]), float(word[3]), token,
+                ))
+
+    cursor = 0
+    char_cursor: dict[int, int] = {}
+    for chunk in chunks:
+        tokens = _tokens(chunk.text)
+        start = _find_sequence(stream, tokens[:8], cursor) if tokens else None
+        if start is None:
+            start = _find_sequence(stream, tokens[:8], 0) if tokens else None
+
+        if start is not None:
+            count = min(len(tokens), len(stream) - start)
+            span = stream[start:start + count]
+            cursor = start + 1
+            boxes: dict[int, list[float]] = {}
+            for page_no, x0, y0, x1, y1, _token in span:
+                box = boxes.get(page_no)
+                if box is None:
+                    boxes[page_no] = [x0, y0, x1, y1]
+                else:
+                    box[0] = min(box[0], x0)
+                    box[1] = min(box[1], y0)
+                    box[2] = max(box[2], x1)
+                    box[3] = max(box[3], y1)
+            chunk.bboxes = []
+            for page_no, (x0, y0, x1, y1) in sorted(boxes.items()):
+                width, height = sizes.get(page_no, (0.0, 0.0))
+                if width <= 0 or height <= 0:
+                    continue
+                chunk.bboxes.append({
+                    "page": page_no,
+                    "x0": round(min(max(x0 / width, 0.0), 1.0), 4),
+                    "y0": round(min(max(y0 / height, 0.0), 1.0), 4),
+                    "x1": round(min(max(x1 / width, 0.0), 1.0), 4),
+                    "y1": round(min(max(y1 / height, 0.0), 1.0), 4),
+                })
+            page_no = span[0][0]
+            anchor = span[0][5]
+        else:
+            page_no = chunk.page_start
+            anchor = tokens[0] if tokens else ""
+
+        position = _locate(texts.get(page_no, ""), anchor, char_cursor.get(page_no, 0))
+        chunk.char_start = offsets.get(page_no, 0) + position
+        chunk.char_end = chunk.char_start + len(chunk.text)
+        char_cursor[page_no] = position + 1

@@ -8,6 +8,7 @@ from app.deps import get_current_user
 from app.models import DocPage, Document
 from app.services.ingest import sha256, validate_upload
 from app.services.storage import get_storage
+from app.services.text_structure import display_text
 from app.worker import WorkerSettings
 from arq import create_pool
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -80,7 +81,8 @@ async def get_document(document_id: str, user_id: str = Depends(get_current_user
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     return {"id": doc.id, "name": doc.name, "status": doc.status, "error": doc.error,
-            "page_count": doc.page_count, "chunk_count": doc.chunk_count}
+            "page_count": doc.page_count, "chunk_count": doc.chunk_count,
+            "ocr_pages": doc.ocr_pages, "ocr_failed_pages": doc.ocr_failed_pages}
 
 
 @router.get("/{document_id}/file")
@@ -101,7 +103,9 @@ async def get_pages(document_id: str, user_id: str = Depends(get_current_user), 
     )
     pages = result.scalars().all()
     return [{"page_no": p.page_no, "width": p.width, "height": p.height,
-             "text": p.text, "char_count": p.char_count, "is_scanned": p.is_scanned} for p in pages]
+             "text": display_text(p.text), "char_count": p.char_count,
+             "is_scanned": p.is_scanned, "ocr_failed": p.ocr_failed}
+            for p in pages]
 
 
 @router.get("/{document_id}/events")
@@ -128,6 +132,7 @@ async def reprocess(document_id: str, user_id: str = Depends(get_current_user), 
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     doc.status, doc.error = "uploaded", None
+    doc.ocr_pages, doc.ocr_failed_pages = 0, 0
     await db.commit()
     pool = await create_pool(WorkerSettings.redis_settings)
     await pool.enqueue_job("process_document", doc.id)

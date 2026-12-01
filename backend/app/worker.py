@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import uuid
@@ -10,7 +11,7 @@ from app.db import SessionLocal
 from app.models import Chunk, DocPage, Document, QuestionBank, QuestionBankItem
 from app.providers.embeddings import get_embedding_provider
 from app.services import ingest
-from app.services.chunking import chunk_pages
+from app.services.chunking import attach_provenance, chunk_pages
 from app.services.question_bank import answer_question
 from app.services.storage import get_storage
 from arq.connections import RedisSettings
@@ -67,15 +68,42 @@ async def process_document(ctx, document_id: str):
             path = f"/tmp/{uuid.uuid4()}{Path(doc.name).suffix}"
             open(path, "wb").write(data)
             if doc.mime_type == "application/pdf":
-                if settings.ocr_enabled and ingest.needs_ocr(path):
-                    await _set_status(db, doc, "ocr")
-                    ocr_path = ingest.ocr_pdf(path)
-                    try:
-                        pages = ingest.parse_pdf(ocr_path)
-                    finally:
-                        os.unlink(ocr_path)
-                else:
-                    pages = ingest.parse_pdf(path)
+                pages = ingest.parse_pdf(path)
+                scanned = [p for p in pages if p.is_scanned]
+                if scanned:
+                    if settings.vision_ocr:
+                        await _set_status(db, doc, "ocr")
+                        pages = await ingest.vision_ocr_pdf(path, pages)
+                        doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
+                        doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
+                    if settings.ocr_enabled and any(
+                        p.is_scanned and len(p.text.strip()) < settings.ocr_min_chars
+                        for p in pages
+                    ):
+                        await _set_status(db, doc, "ocr")
+                        ocr_path = ingest.ocr_pdf(path)
+                        try:
+                            ocr_pages = ingest.parse_pdf(ocr_path)
+                            merged = []
+                            for i, page in enumerate(pages):
+                                replacement = ocr_pages[i] if i < len(ocr_pages) else None
+                                if (
+                                    page.is_scanned
+                                    and len(page.text.strip()) < settings.ocr_min_chars
+                                    and replacement is not None
+                                    and len(replacement.text.strip()) >= settings.ocr_min_chars
+                                ):
+                                    replacement.is_scanned = True
+                                    replacement.ocr_applied = True
+                                    replacement.ocr_failed = False
+                                    merged.append(replacement)
+                                else:
+                                    merged.append(page)
+                            pages = merged
+                            doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
+                            doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
+                        finally:
+                            os.unlink(ocr_path)
             elif doc.mime_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
                 pages = ingest.parse_docx(path)
             else:
@@ -86,11 +114,13 @@ async def process_document(ctx, document_id: str):
             for p in pages:
                 db.add(DocPage(id=str(uuid.uuid4()), document_id=doc.id, page_no=p.page_no,
                                width=p.width, height=p.height, text=p.text,
-                               char_count=len(p.text), is_scanned=len(p.text.strip()) < 20))
+                               char_count=len(p.text), is_scanned=p.is_scanned,
+                               ocr_failed=p.ocr_failed))
             await db.commit()
 
             await _set_status(db, doc, "chunking")
             chunks = chunk_pages(pages)
+            attach_provenance(chunks, pages)
             provider = get_embedding_provider()
             await _set_status(db, doc, "embedding")
             texts = [f"{doc.name} > {c.section_title or ''}\n{c.text}" for c in chunks]
@@ -128,27 +158,62 @@ async def process_question_bank(ctx, bank_id: str):
             select(QuestionBankItem).where(QuestionBankItem.bank_id == bank_id).order_by(QuestionBankItem.ordinal)
         )).scalars().all()
         total = len(items)
-        for index, item in enumerate(items, start=1):
-            item.status = "running"
+        document_id = bank.document_id
+        user_id = bank.user_id
+
+    # Answer a few questions at once: a 20-question bank used to be 20 serial
+    # model calls, so one slow call stalled everything after it. Each item gets
+    # its own session (one session cannot be shared concurrently) and one retry.
+    semaphore = asyncio.Semaphore(max(settings.question_bank_concurrency, 1))
+    lock = asyncio.Lock()
+    answered = 0
+
+    async def answer_item(item_id: str, question: str) -> None:
+        nonlocal answered
+        async with semaphore:
+            failure: str | None = None
+            for attempt in range(settings.question_bank_retries + 1):
+                try:
+                    async with SessionLocal() as db:
+                        result = await answer_question(db, user_id, [document_id], question)
+                    async with SessionLocal() as db:
+                        item = await db.get(QuestionBankItem, item_id)
+                        if item is None:
+                            return
+                        item.answer = result["answer"]
+                        item.headline = result["headline"]
+                        item.citations = result["citations"]
+                        item.grounding = result["grounding"]
+                        item.status = "done"
+                        await db.commit()
+                    failure = None
+                    break
+                except Exception as exc:
+                    failure = f"Generation failed: {type(exc).__name__}"
+                    if attempt < settings.question_bank_retries:
+                        await asyncio.sleep(1.5 * (attempt + 1))
+            if failure is not None:
+                async with SessionLocal() as db:
+                    item = await db.get(QuestionBankItem, item_id)
+                    if item is not None:
+                        item.status = "failed"
+                        item.answer = failure
+                        await db.commit()
+            async with lock:
+                answered += 1
+                current = answered
+            await _publish_bank(
+                bank_id, "running", int(current / max(total, 1) * 100), current, total
+            )
+
+    await asyncio.gather(*(answer_item(item.id, item.question) for item in items))
+
+    async with SessionLocal() as db:
+        bank = await db.get(QuestionBank, bank_id)
+        if bank is not None:
+            bank.status = "ready"
             await db.commit()
-            await _publish_bank(bank_id, "running", int(index / max(total, 1) * 100), index - 1, total)
-            try:
-                result = await answer_question(db, bank.user_id, [bank.document_id], item.question)
-                item.answer = result["answer"]
-                item.headline = result["headline"]
-                item.citations = result["citations"]
-                item.grounding = result["grounding"]
-                item.status = "done"
-            except Exception as exc:
-                await db.rollback()
-                item = await db.get(QuestionBankItem, item.id)
-                if item:
-                    item.status = "failed"
-                    item.answer = f"Generation failed: {type(exc).__name__}"
-            await db.commit()
-        bank.status = "ready"
-        await db.commit()
-        await _publish_bank(bank_id, "ready", 100, total, total)
+    await _publish_bank(bank_id, "ready", 100, total, total)
 
 
 class WorkerSettings:

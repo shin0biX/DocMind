@@ -2,12 +2,23 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
 
 from app.config import settings
 from app.services.chunking import PageText
+from app.services.text_structure import structure_text
+
+OCR_PROMPT = (
+    "Transcribe every piece of text on this page exactly as written, including handwriting. "
+    "Read numbers, symbols and equations carefully. Preserve line breaks, question numbers "
+    "and answers. If the page has two columns, read the whole left column first and then the "
+    "right column, so lines are not interleaved. Render matrices and formulas as plain text. "
+    "Do not add commentary, summaries or code fences. If the page has no text, return an "
+    "empty string."
+)
 
 ALLOWED = {
     "application/pdf": ".pdf",
@@ -44,6 +55,39 @@ def validate_upload(data: bytes, filename: str) -> str:
     return mime
 
 
+def page_image_coverage(page) -> float:
+    """Fraction of the page area covered by raster images (a scan is near 1.0)."""
+    import fitz
+
+    area = abs(page.rect.width * page.rect.height)
+    if not area:
+        return 0.0
+    covered = 0.0
+    try:
+        for info in page.get_image_info():
+            covered += abs(fitz.Rect(info["bbox"]).get_area())
+    except Exception:
+        return 0.0
+    return min(covered / area, 1.0)
+
+
+def page_needs_ocr(page, text: str | None = None) -> bool:
+    """Decide whether a page should be transcribed.
+
+    A character count alone misses scans that carry a printed header, page
+    number or stamp: the text layer is non-empty, but all the substance is a
+    picture. So also treat a page as scanned when an image covers most of it
+    and the text layer is too sparse to be the page itself.
+    """
+    raw = page.get_text("text") if text is None else text
+    stripped = raw.strip()
+    if len(stripped) < settings.ocr_min_chars:
+        return True
+    if len(stripped) >= settings.ocr_sparse_chars:
+        return False
+    return page_image_coverage(page) >= settings.ocr_image_coverage
+
+
 def parse_pdf(path: str) -> list[PageText]:
     import fitz
 
@@ -54,17 +98,80 @@ def parse_pdf(path: str) -> list[PageText]:
         if len(doc) > settings.max_pages:
             raise ValueError(f"PDF exceeds {settings.max_pages} pages")
         for i, page in enumerate(doc, start=1):
-            text = page.get_text("text")
-            pages.append(PageText(page_no=i, text=text, width=page.rect.width, height=page.rect.height))
+            raw = page.get_text("text")
+            words = [list(word[:5]) for word in page.get_text("words")]
+            pages.append(PageText(
+                page_no=i,
+                text=structure_text(raw),
+                width=page.rect.width,
+                height=page.rect.height,
+                words=words,
+                is_scanned=page_needs_ocr(page, raw),
+            ))
     return pages
 
 
-def needs_ocr(path: str, min_chars: int = 20) -> bool:
+def clean_ocr_text(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```[a-zA-Z]*\s*", "", text)
+        text = re.sub(r"\s*```$", "", text)
+    text = re.sub(r"^(?:here is|below is)[^\n]*:\s*\n", "", text, flags=re.IGNORECASE)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+async def vision_ocr_pdf(path: str, pages: list[PageText]) -> list[PageText]:
+    """Transcribe scanned/handwritten pages with the vision model.
+
+    Only pages flagged as scanned are sent, so digital PDFs cost nothing extra.
+    A page that comes back nearly empty is retried once at a higher resolution,
+    which is usually what small handwriting needs.
+    """
+    import fitz
+    from app.providers.llm import get_vision_provider
+
+    provider = get_vision_provider()
+    result: list[PageText] = []
+    with fitz.open(path) as doc:
+        for index, page in enumerate(doc):
+            original = pages[index] if index < len(pages) else PageText(page_no=index + 1, text="")
+            if not original.is_scanned:
+                result.append(original)
+                continue
+            text = ""
+            failed = False
+            for dpi in (settings.ocr_dpi, settings.ocr_retry_dpi):
+                try:
+                    pix = page.get_pixmap(dpi=dpi)
+                    text = clean_ocr_text(
+                        await provider.transcribe_image(pix.tobytes("png"), OCR_PROMPT)
+                    )
+                except Exception:
+                    text = ""
+                    failed = True
+                if len(text.strip()) >= settings.ocr_min_chars:
+                    failed = False
+                    break
+            if len(text.strip()) < settings.ocr_min_chars:
+                text = original.text
+            result.append(PageText(
+                page_no=index + 1,
+                text=structure_text(text),
+                width=page.rect.width,
+                height=page.rect.height,
+                is_scanned=True,
+                ocr_applied=len(text.strip()) >= settings.ocr_min_chars,
+                ocr_failed=failed,
+            ))
+    return result
+
+
+def needs_ocr(path: str) -> bool:
     """Return True when any PDF page has too little text to be usable."""
     import fitz
 
     with fitz.open(path) as doc:
-        return any(len(page.get_text("text").strip()) < min_chars for page in doc)
+        return any(page_needs_ocr(page) for page in doc)
 
 
 def ocr_pdf(path: str) -> str:
@@ -143,7 +250,7 @@ def parse_docx(path: str) -> list[PageText]:
 
 def parse_txt(path: str) -> list[PageText]:
     text = Path(path).read_text(encoding="utf-8", errors="replace")
-    return virtual_pages(text)
+    return virtual_pages(structure_text(text))
 
 
 def virtual_pages(text: str, size: int = 2500) -> list[PageText]:

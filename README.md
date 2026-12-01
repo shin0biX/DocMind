@@ -45,9 +45,16 @@ make up        # docker compose up -d --build
 - API: http://localhost:8000 (`/healthz`, `/readyz`)
 - Web: http://localhost:5173
 
-### OCR for scanned PDFs
+### Scanned and handwritten pages
 
-Scanned and handwritten-style PDFs are detected when a page has almost no text layer. With `OCR_ENABLED=true`, the worker runs `ocrmypdf` before chunking, so retrieval, summaries, and extraction use the OCR'd text.
+Pages with almost no text layer are rendered to images and transcribed by the configured vision model, so handwriting, stamps and photographed notes become searchable text. Only the pages that need it are sent, so digital PDFs cost nothing extra.
+
+```dotenv
+VISION_OCR=true
+VISION_MODEL=            # empty = use LLM_MODEL_CHAT
+```
+
+`ocrmypdf`/Tesseract remains available as a second pass for pages the vision model leaves empty:
 
 ```bash
 brew install ocrmypdf        # macOS: includes Tesseract and Ghostscript
@@ -57,9 +64,11 @@ brew install ocrmypdf        # macOS: includes Tesseract and Ghostscript
 OCR_ENABLED=true
 ```
 
-Pages where OCR still produces no usable text are stamped in the viewer as `SCANNED PAGE · NO TEXT LAYER`.
+Pages where both produce no usable text are stamped in the viewer as `SCANNED PAGE · NO TEXT LAYER`.
 
-Tesseract is a conventional OCR engine and struggles with degraded or heavily stylized handwriting. Vision-language systems improve on this by feeding page images into a visual encoder, using language context to disambiguate glyphs, and often ensembling OCR/HTR models with image preprocessing. For very poor handwriting, the reliable path is a vision model with the page image plus a transcription step, or human review.
+### Structure-aware parsing
+
+PDF text layers are usually a stream of visual lines, which used to merge a whole page into one chunk. The parser now recognises section headings (`Answers (Short Questions)`, `Q. No. Long Answer Questions`, `Unit 3: …`) even when the PDF splits them over several lines (`Q.` / `No.` / `Short Answer Questions`), and gives every numbered item its own paragraph and chunk. Asked for "the answer to short question 8", retrieval pulls the exact `8.` item from the short-answers section instead of a nearby blob.
 
 ### Test with OpenCode Go
 
@@ -159,9 +168,12 @@ curl -X POST http://localhost:8000/api/v1/documents/<ID>/extract \
 
 ### Question bank
 
-The **BANK** tab answers a list of questions against the active document. Upload a `.txt`/`.csv` file with one question per line, paste questions, or generate questions from the PDF itself. Answers are produced by the worker with retrieval and citations, so switching tabs or leaving the panel does not stop the job.
+The **BANK** tab answers a list of questions against the active document. Upload a `.txt`/`.csv` file with one question per line, paste questions, generate questions from the PDF, or press **ANSWER THIS DOCUMENT'S QUESTIONS** to copy the numbered questions the document already contains. Answers are produced by the worker with retrieval and citations, so switching tabs or leaving the panel does not stop the job.
 
 ```bash
+curl -X POST http://localhost:8000/api/v1/documents/<ID>/question-bank/extract \
+  -H "Authorization: Bearer $TOKEN"
+
 curl -X POST http://localhost:8000/api/v1/documents/<ID>/question-bank/generate \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"count":10}'

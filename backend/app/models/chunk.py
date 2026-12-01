@@ -17,6 +17,9 @@ class DocPage(UUIDMixin, TimestampMixin, Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
     char_count: Mapped[int] = mapped_column(Integer, nullable=False)
     is_scanned: Mapped[bool] = mapped_column(default=False, nullable=False)
+    ocr_failed: Mapped[bool] = mapped_column(
+        default=False, server_default="false", nullable=False
+    )
 
 
 class Chunk(UUIDMixin, TimestampMixin, Base):

@@ -1,8 +1,22 @@
 from __future__ import annotations
 
+import json
+import re
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+
+
+def decode_json(content: str) -> dict:
+    """Parse a JSON object from a model reply, tolerating a code fence."""
+    text = content.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise TypeError("Provider returned JSON that is not an object")
+    return data
 
 
 @dataclass
@@ -25,3 +39,7 @@ class LLMProvider(ABC):
     @abstractmethod
     def name(self) -> str:
         ...
+
+    async def transcribe_image(self, image_png: bytes, prompt: str) -> str:
+        """Transcribe a page image. Providers without vision support raise NotImplementedError."""
+        raise NotImplementedError(f"{type(self).__name__} does not support image input")
