@@ -58,6 +58,9 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 25
     max_pages: int = 300
+    guest_max_files: int = 10
+    guest_max_upload_mb: int = 10
+    guest_max_pages: int = 100
     ocr_enabled: bool = False
     vision_ocr: bool = False
     vision_model: str | None = None
@@ -79,11 +82,22 @@ class Settings(BaseSettings):
 
     jwt_secret: str = Field(..., min_length=32)
     cors_origins: str = "http://localhost:5173"
+    cookie_secure: bool = False
 
     @model_validator(mode="after")
     def _check_s3(self) -> Settings:
         if self.storage_backend == "s3" and not self.s3_bucket:
             raise ValueError("S3_BUCKET is required when STORAGE_BACKEND=s3")
+        return self
+
+    @model_validator(mode="after")
+    def _check_production_safety(self) -> Settings:
+        if self.environment == "production":
+            if self.jwt_secret.startswith("change-me"):
+                raise ValueError("JWT_SECRET must be changed from default in production")
+            origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+            if "*" in origins:
+                raise ValueError("CORS_ORIGINS cannot contain '*' in production")
         return self
 
     @model_validator(mode="after")

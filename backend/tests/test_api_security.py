@@ -749,3 +749,100 @@ async def test_delete_document_and_conversation_cascade(
         await db_session.execute(text("DELETE FROM conversations WHERE user_id = :u"), {"u": user_id})
         await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_guest_upload_quotas_encrypted_pdf_and_file_security_headers(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch, tmp_path
+):
+    import fitz
+
+    class _FakePool:
+        async def enqueue_job(self, *_args):
+            return None
+
+        async def aclose(self):
+            return None
+
+    async def _fake_create_pool(_settings):
+        return _FakePool()
+
+    monkeypatch.setattr("app.routers.documents.create_pool", _fake_create_pool)
+    monkeypatch.setattr(settings, "storage_local_path", str(tmp_path))
+    monkeypatch.setattr(settings, "guest_max_files", 1)
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    try:
+        # Encrypted PDFs must be rejected immediately on upload.
+        pdf = fitz.open()
+        pdf.new_page()
+        enc_bytes = pdf.tobytes(
+            encryption=fitz.PDF_ENCRYPT_AES_256,
+            owner_pw="owner123",
+            user_pw="user123",
+        )
+        pdf.close()
+        enc_res = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("secret.pdf", enc_bytes, "application/pdf")},
+        )
+        assert enc_res.status_code == 415
+
+        # Active HTML uploads can ingest, and get_file must serve with sandbox + attachment headers.
+        html_bytes = b"<html><body><script>alert(1)</script><p>hi</p></body></html>"
+        up1 = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("page.html", html_bytes, "text/html")},
+        )
+        assert up1.status_code == 200
+        doc_id = up1.json()[0]["id"]
+
+        file_res = await client.get(f"/api/v1/documents/{doc_id}/file", headers=headers)
+        assert file_res.status_code == 200
+        assert file_res.headers["x-content-type-options"] == "nosniff"
+        assert "sandbox" in file_res.headers["content-security-policy"]
+        assert file_res.headers["content-disposition"].startswith("attachment;")
+
+        # Second distinct upload breaches guest_max_files=1.
+        up2 = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("second.txt", b"another file", "text/plain")},
+        )
+        assert up2.status_code == 429
+        assert up2.json()["error"]["code"] == "guest_file_limit"
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
+
+
+def test_production_settings_reject_weak_jwt_and_wildcard_cors():
+    from app.config import Settings
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="JWT_SECRET"):
+        Settings(
+            environment="production",
+            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            redis_url="redis://localhost:6379/0",
+            jwt_secret="change-me-to-a-32-char-minimum-secret-value",
+            cors_origins="https://app.example.com",
+            _env_file=None,
+        )
+
+    with pytest.raises(ValidationError, match="CORS_ORIGINS"):
+        Settings(
+            environment="production",
+            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            redis_url="redis://localhost:6379/0",
+            jwt_secret="a-real-random-production-secret-32chars!",
+            cors_origins="*",
+            _env_file=None,
+        )

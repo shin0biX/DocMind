@@ -50,9 +50,48 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def validate_upload(data: bytes, filename: str) -> str:
-    if len(data) > settings.max_upload_mb * 1024 * 1024:
-        raise ValueError(f"File exceeds {settings.max_upload_mb}MB limit")
+def check_pdf_limits(data: bytes, max_pages: int | None = None) -> None:
+    import fitz
+
+    limit = max_pages or settings.max_pages
+    try:
+        with fitz.open(stream=data, filetype="pdf") as doc:
+            if doc.needs_pass:
+                raise ValueError("Encrypted PDFs are not supported")
+            if len(doc) > limit:
+                raise ValueError(f"PDF exceeds {limit} pages")
+    except ValueError:
+        raise
+    except Exception:
+        return
+
+
+async def read_upload_bounded(upload, max_mb: int) -> bytes:
+    max_bytes = max_mb * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    step = min(1024 * 1024, max_bytes + 1)
+    while True:
+        piece = await upload.read(step)
+        if not piece:
+            break
+        total += len(piece)
+        if total > max_bytes:
+            raise ValueError(f"File exceeds {max_mb}MB limit")
+        chunks.append(piece)
+    return b"".join(chunks)
+
+
+def validate_upload(
+    data: bytes,
+    filename: str,
+    *,
+    max_mb: int | None = None,
+    max_pages: int | None = None,
+) -> str:
+    limit_mb = max_mb or settings.max_upload_mb
+    if len(data) > limit_mb * 1024 * 1024:
+        raise ValueError(f"File exceeds {limit_mb}MB limit")
     ext = Path(filename).suffix.lower()
     expected = MIME_BY_EXT.get(ext)
     if not expected:
@@ -62,6 +101,8 @@ def validate_upload(data: bytes, filename: str) -> str:
         raise ValueError("Unsupported file type")
     if ext not in ALLOWED[mime]:
         raise ValueError("Extension does not match content")
+    if mime == "application/pdf":
+        check_pdf_limits(data, max_pages=max_pages)
     return mime
 
 

@@ -1,23 +1,38 @@
 from __future__ import annotations
 
+import re
 import uuid
 from pathlib import Path
 
+from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import DocPage, Document
-from app.services.ingest import sha256, validate_upload
+from app.models import DocPage, Document, User
+from app.services.ingest import read_upload_bounded, sha256, validate_upload
 from app.services.storage import get_storage
 from app.services.text_structure import display_text
 from app.worker import WorkerSettings
 from arq import create_pool
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+_INLINE_SAFE_MIMES = {
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "text/plain",
+    "text/markdown",
+    "text/csv",
+    "text/tab-separated-values",
+    "application/json",
+    "application/x-ndjson",
+}
 
 
 async def _redis() -> Redis:
@@ -38,18 +53,43 @@ async def _get_doc(
     return doc
 
 
+async def _enqueue(job_name: str, arg: str) -> None:
+    pool = await create_pool(WorkerSettings.redis_settings)
+    try:
+        await pool.enqueue_job(job_name, arg)
+    finally:
+        aclose = getattr(pool, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
+
 @router.post("")
 async def upload_documents(
     files: list[UploadFile] = File(...),
     user_id: str = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    user = await db.get(User, user_id)
+    is_guest = bool(user and user.is_guest)
+    max_mb = settings.guest_max_upload_mb if is_guest else settings.max_upload_mb
+    max_pages = settings.guest_max_pages if is_guest else settings.max_pages
+    doc_count = (
+        await db.scalar(select(func.count()).select_from(Document).where(Document.user_id == user_id))
+        if is_guest
+        else 0
+    ) or 0
+
     storage = get_storage()
     created = []
     for upload in files:
-        data = await upload.read()
         try:
-            mime = validate_upload(data, upload.filename or "file")
+            data = await read_upload_bounded(upload, max_mb)
+        except ValueError as exc:
+            raise HTTPException(status_code=413, detail=str(exc))
+        try:
+            mime = validate_upload(
+                data, upload.filename or "file", max_mb=max_mb, max_pages=max_pages
+            )
         except ValueError as exc:
             raise HTTPException(status_code=415, detail=str(exc))
         digest = sha256(data)
@@ -60,6 +100,19 @@ async def upload_documents(
         if doc:
             created.append({"id": doc.id, "name": doc.name, "status": doc.status})
             continue
+        if is_guest and doc_count >= settings.guest_max_files:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error": {
+                        "code": "guest_file_limit",
+                        "message": (
+                            f"Guest sessions are limited to {settings.guest_max_files} files. "
+                            "Create an account to upload more."
+                        ),
+                    }
+                },
+            )
         key = f"{user_id}/{uuid.uuid4()}{Path(upload.filename or 'file').suffix}"
         await storage.put(key, data)
         doc = Document(
@@ -69,8 +122,8 @@ async def upload_documents(
         )
         db.add(doc)
         await db.commit()
-        pool = await create_pool(WorkerSettings.redis_settings)
-        await pool.enqueue_job("process_document", doc.id)
+        doc_count += 1
+        await _enqueue("process_document", doc.id)
         created.append({"id": doc.id, "name": doc.name, "status": doc.status})
     return created
 
@@ -100,8 +153,18 @@ async def get_document(document_id: str, user_id: str = Depends(get_current_user
 async def get_file(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     doc = await _get_doc(document_id, user_id, db, allow_demo=True)
     data = await get_storage().get(doc.storage_key)
-    from fastapi.responses import Response
-    return Response(content=data, media_type=doc.mime_type)
+    disposition = "inline" if doc.mime_type in _INLINE_SAFE_MIMES else "attachment"
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", Path(doc.name).name) or "document"
+    return Response(
+        content=data,
+        media_type=doc.mime_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'{disposition}; filename="{safe_name}"',
+        },
+    )
 
 
 @router.get("/{document_id}/pages")
@@ -145,8 +208,7 @@ async def reprocess(document_id: str, user_id: str = Depends(get_current_user), 
     doc.status, doc.error = "uploaded", None
     doc.ocr_pages, doc.ocr_failed_pages = 0, 0
     await db.commit()
-    pool = await create_pool(WorkerSettings.redis_settings)
-    await pool.enqueue_job("process_document", doc.id)
+    await _enqueue("process_document", doc.id)
     return {"ok": True}
 
 

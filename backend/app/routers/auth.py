@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from app.config import settings
 from app.db import get_db
 from app.models import User
 from app.security import (
@@ -20,6 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _cookie_secure() -> bool:
+    return settings.cookie_secure or settings.environment == "production"
+
+
 class RegisterIn(BaseModel):
     email: EmailStr
     password: str
@@ -32,10 +37,11 @@ class LoginIn(BaseModel):
 
 @router.post("/register")
 async def register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
-    existing = await db.execute(select(User).where(User.email == body.email))
+    email = body.email.strip().lower()
+    existing = await db.execute(select(User).where(User.email == email))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Email already registered")
-    user = User(id=str(uuid4()), email=body.email, password_hash=hash_password(body.password))
+    user = User(id=str(uuid4()), email=email, password_hash=hash_password(body.password))
     db.add(user)
     await db.commit()
     return {"id": user.id, "email": user.email}
@@ -43,11 +49,18 @@ async def register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login")
 async def login(body: LoginIn, response: Response, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == body.email))
+    email = body.email.strip().lower()
+    result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
     if not user or not user.password_hash or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid credentials")
-    response.set_cookie("refresh_token", create_refresh_token(user.id), httponly=True, samesite="lax")
+    response.set_cookie(
+        "refresh_token",
+        create_refresh_token(user.id),
+        httponly=True,
+        samesite="lax",
+        secure=_cookie_secure(),
+    )
     return {"access_token": create_access_token(user.id)}
 
 
@@ -60,7 +73,13 @@ async def guest(response: Response, db: AsyncSession = Depends(get_db)):
     )
     db.add(user)
     await db.commit()
-    response.set_cookie("refresh_token", create_refresh_token(user.id), httponly=True, samesite="lax")
+    response.set_cookie(
+        "refresh_token",
+        create_refresh_token(user.id),
+        httponly=True,
+        samesite="lax",
+        secure=_cookie_secure(),
+    )
     return {"access_token": create_access_token(user.id)}
 
 
@@ -85,12 +104,16 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
         if expires_at < datetime.now(UTC):
             raise HTTPException(status_code=401, detail="Guest session expired")
     response.set_cookie(
-        "refresh_token", create_refresh_token(user.id), httponly=True, samesite="lax"
+        "refresh_token",
+        create_refresh_token(user.id),
+        httponly=True,
+        samesite="lax",
+        secure=_cookie_secure(),
     )
     return {"access_token": create_access_token(user.id)}
 
 
 @router.post("/logout")
 async def logout(response: Response):
-    response.delete_cookie("refresh_token")
+    response.delete_cookie("refresh_token", samesite="lax", secure=_cookie_secure())
     return {"ok": True}
