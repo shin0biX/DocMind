@@ -77,7 +77,9 @@ async def upload_documents(
 
 @router.get("")
 async def list_documents(user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Document).where(Document.user_id == user_id))
+    result = await db.execute(
+        select(Document).where((Document.user_id == user_id) | (Document.is_demo.is_(True)))
+    )
     docs = result.scalars().all()
     return [
         {"id": d.id, "name": d.name, "status": d.status, "page_count": d.page_count,
