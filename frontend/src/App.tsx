@@ -74,6 +74,7 @@ function Workbench() {
   const [history, setHistory] = useState<Array<{ role: string; content: string }>>([]);
   const ctrl = useRef<AbortController | null>(null);
   const askTimer = useRef<number | null>(null);
+  const prevActiveId = useRef<string | null>(null);
 
   useEffect(() => {
     if (localStorage.getItem('dm_access')) {
@@ -100,10 +101,26 @@ function Workbench() {
   });
 
   useEffect(() => {
+    const prev = prevActiveId.current;
+    prevActiveId.current = activeId;
     setConversationId(null);
     setHistory([]);
     setHighlight(null);
     setPage(1);
+    if (prev !== null && prev !== activeId) {
+      if (askTimer.current) window.clearTimeout(askTimer.current);
+      ctrl.current?.abort();
+      setStreaming(false);
+      setStatusLine('');
+      setAnswer('');
+      setHeadline('');
+      setCitations([]);
+      setGrounding(null);
+      setUsage(null);
+      setHeat({});
+      setPinnedQuestion('');
+      setAskError('');
+    }
   }, [activeId]);
 
   useEffect(() => {
@@ -190,10 +207,12 @@ function Workbench() {
     if (!conversationId) return;
     const md = await apiText(`/conversations/${conversationId}/export?format=md`);
     const blob = new Blob([md], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `docmind-chat-${conversationId.slice(0, 8)}.md`;
     a.click();
+    URL.revokeObjectURL(url);
   };
 
   // First visit: run a deterministic cached demo (zero cost) after documents load.
@@ -222,7 +241,14 @@ function Workbench() {
   if (!activeId) {
     return (
       <>
-        <Library docs={docs} onOpen={(id) => useAppStore.getState().setActiveDocument(id)} onRefresh={() => void refetchDocs()} />
+        <Library
+          docs={docs}
+          onOpen={(id) => useAppStore.getState().setActiveDocument(id)}
+          onRefresh={() => void refetchDocs()}
+          onOpenAuth={() => setAuthOpen(true)}
+          onOpenApi={() => setApiOpen(true)}
+        />
+        <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
         <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => void refetchDocs()} />
       </>
     );
@@ -308,7 +334,14 @@ function Workbench() {
             />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'bank' ? '' : 'hidden'}`}>
-            <QuestionBank documentId={activeId} />
+            <QuestionBank
+              documentId={activeId}
+              onCite={(c) => {
+                if (!c.page_start) return;
+                setPage(c.page_start);
+                setHighlight({ page: c.page_start, bboxes: c.bboxes, snippet: c.snippet });
+              }}
+            />
           </div>
         </div>
       </main>

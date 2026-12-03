@@ -9,15 +9,18 @@ interface Doc {
   page_count: number | null;
   chunk_count: number;
   is_demo?: boolean;
+  error?: string | null;
 }
 
 interface Props {
   docs: Doc[];
   onOpen: (id: string) => void;
   onRefresh: () => void;
+  onOpenAuth?: () => void;
+  onOpenApi?: () => void;
 }
 
-export default function Library({ docs, onOpen, onRefresh }: Props) {
+export default function Library({ docs, onOpen, onRefresh, onOpenAuth, onOpenApi }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -82,10 +85,26 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
 
   return (
     <div className="min-h-screen bg-bone text-ink font-sans flex flex-col">
-      <header className="bg-ink text-bone h-14 flex items-center px-6 shrink-0">
-        <div className="w-5 h-5 bg-evidence mr-3" />
-        <span className="font-bold tracking-tight">DOCMIND</span>
-        <span className="font-mono text-xs text-bone/70 ml-4">LIBRARY</span>
+      <header className="bg-ink text-bone h-14 flex items-center justify-between px-6 shrink-0">
+        <div className="flex items-center">
+          <div className="w-5 h-5 bg-evidence mr-3" />
+          <span className="font-bold tracking-tight">DOCMIND</span>
+          <span className="font-mono text-xs text-bone/70 ml-4">LIBRARY</span>
+        </div>
+        {(onOpenApi || onOpenAuth) && (
+          <div className="flex items-center gap-3 font-mono text-xs uppercase tracking-widest">
+            {onOpenApi && (
+              <button type="button" onClick={onOpenApi} className="min-h-[44px] px-2 hover:text-evidence">
+                API
+              </button>
+            )}
+            {onOpenAuth && (
+              <button type="button" onClick={onOpenAuth} className="min-h-[44px] px-2 hover:text-evidence">
+                ACCOUNT
+              </button>
+            )}
+          </div>
+        )}
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto p-6 md:p-10">
@@ -186,6 +205,11 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
                       </button>
                     )}
                   </div>
+                  {doc.status === 'failed' && doc.error && (
+                    <div className="border-t-2 border-dashed border-ink bg-surface px-4 py-2 font-mono text-[11px] text-muted break-words">
+                      ERROR · {doc.error}
+                    </div>
+                  )}
                   {confirmId === doc.id && (
                     <div className="border-t-3 border-dashed border-ink p-3 flex flex-wrap items-center gap-3 font-mono text-[11px]">
                       <span className="font-bold">DELETE {doc.name}?</span>

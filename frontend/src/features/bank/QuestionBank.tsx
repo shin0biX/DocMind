@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import ProgressBar from '../../components/ProgressBar';
 
-interface Props { documentId: string | null }
+interface Props {
+  documentId: string | null;
+  onCite?: (citation: any) => void;
+}
 
-export default function QuestionBank({ documentId }: Props) {
+export default function QuestionBank({ documentId, onCite }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [banks, setBanks] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
@@ -190,9 +193,14 @@ export default function QuestionBank({ documentId }: Props) {
                     <div className="flex flex-wrap items-center gap-2 mt-3">
                       <span className="font-mono text-[10px] uppercase border-2 border-ink px-2">{item.status}</span>
                       {(item.citations ?? []).map((c: any) => (
-                        <span key={c.n} className="bg-evidence border-2 border-ink px-2 py-1 font-mono text-[10px] font-bold">
+                        <button
+                          key={c.n}
+                          type="button"
+                          onClick={() => onCite?.(c)}
+                          className="bg-evidence border-2 border-ink px-2 py-1 font-mono text-[10px] font-bold hover:bg-action hover:text-white min-h-[28px]"
+                        >
                           P.{c.page_start}
-                        </span>
+                        </button>
                       ))}
                     </div>
                   </article>

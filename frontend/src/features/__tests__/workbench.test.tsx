@@ -6,6 +6,7 @@ import Ask from '../ask/Ask';
 import Summary from '../summary/Summary';
 import Extract from '../extract/Extract';
 import Library from '../library/Library';
+import ApiDrawer from '../api-drawer/ApiDrawer';
 
 afterEach(() => {
   cleanup();
@@ -87,18 +88,46 @@ describe('Summary & Extract', () => {
 });
 
 describe('Library', () => {
-  it('shows active OCR progress banner and retry button on failed docs', () => {
+  it('shows active OCR progress banner, error detail, and retry button on failed docs', () => {
+    const onOpenAuth = vi.fn();
     render(
       <Library
         docs={[
           { id: 'd1', name: 'slides.pptx', status: 'ocr', page_count: 6, chunk_count: 0 },
-          { id: 'd2', name: 'broken.doc', status: 'failed', page_count: 1, chunk_count: 0 },
+          {
+            id: 'd2',
+            name: 'broken.doc',
+            status: 'failed',
+            error: 'Encrypted PDFs are not supported',
+            page_count: 1,
+            chunk_count: 0,
+          },
         ]}
         onOpen={vi.fn()}
         onRefresh={vi.fn()}
+        onOpenAuth={onOpenAuth}
       />
     );
     expect(screen.getByText(/OCR IN PROGRESS/i)).toBeInTheDocument();
+    expect(screen.getByText(/Encrypted PDFs are not supported/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry broken.doc' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'ACCOUNT' }));
+    expect(onOpenAuth).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ApiDrawer', () => {
+  it('renders upload, chat, and extract snippets alongside active keys', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify([{ id: 'k1', name: 'cli', prefix: 'dm_abc12', last_used_at: null }]), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    render(<ApiDrawer open onClose={vi.fn()} />);
+    expect(await screen.findByText('cli')).toBeInTheDocument();
+    expect(screen.getByText('UPLOAD')).toBeInTheDocument();
+    expect(screen.getByText('CHAT (SSE)')).toBeInTheDocument();
+    expect(screen.getByText('EXTRACT')).toBeInTheDocument();
   });
 });

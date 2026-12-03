@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import ProgressBar from '../../components/ProgressBar';
 
@@ -11,6 +11,11 @@ export default function Summary({ documentId, onJumpPage }: Props) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setData(null);
+    setError('');
+  }, [documentId]);
 
   const run = async (refresh = false) => {
     if (!documentId) return;
@@ -77,7 +82,7 @@ export default function Summary({ documentId, onJumpPage }: Props) {
         </div>
       )}
       <ProgressBar label="SUMMARIZING DOCUMENT" active={loading} />
-      {error && <p className="text-red-700 font-mono text-sm mt-3">{error}</p>}
+      {error && <p className="border-3 border-dashed border-ink bg-evidence p-3 font-mono text-xs font-bold mt-4">{error}</p>}
       <button
         onClick={() => run(Boolean(data))}
         disabled={loading}

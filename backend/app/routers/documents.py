@@ -132,12 +132,14 @@ async def upload_documents(
 @router.get("")
 async def list_documents(user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(Document).where((Document.user_id == user_id) | (Document.is_demo.is_(True)))
+        select(Document)
+        .where((Document.user_id == user_id) | (Document.is_demo.is_(True)))
+        .order_by(Document.created_at.desc())
     )
     docs = result.scalars().all()
     return [
-        {"id": d.id, "name": d.name, "status": d.status, "page_count": d.page_count,
-         "chunk_count": d.chunk_count, "is_demo": d.is_demo}
+        {"id": d.id, "name": d.name, "status": d.status, "error": d.error,
+         "page_count": d.page_count, "chunk_count": d.chunk_count, "is_demo": d.is_demo}
         for d in docs
     ]
 

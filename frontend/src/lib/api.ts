@@ -1,16 +1,36 @@
+function getAccessToken(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function'
+      ? localStorage.getItem('dm_access')
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function setAccessToken(token: string): void {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+      localStorage.setItem('dm_access', token);
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
 // Refresh with the httpOnly refresh cookie so the same user (and their documents)
 // survive access-token expiry. Only fall back to a brand-new guest with no session.
 async function refreshGuestToken(): Promise<string> {
   const refreshed = await fetch('/api/v1/auth/refresh', { method: 'POST' });
   if (refreshed.ok) {
     const data = await refreshed.json() as { access_token: string };
-    localStorage.setItem('dm_access', data.access_token);
+    setAccessToken(data.access_token);
     return data.access_token;
   }
   const res = await fetch('/api/v1/auth/guest', { method: 'POST' });
   if (!res.ok) throw new Error('Guest session failed');
   const data = await res.json() as { access_token: string };
-  localStorage.setItem('dm_access', data.access_token);
+  setAccessToken(data.access_token);
   return data.access_token;
 }
 
@@ -28,7 +48,7 @@ async function readErrorMessage(res: Response): Promise<string> {
 }
 
 export async function api<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
-  const token = localStorage.getItem('dm_access');
+  const token = getAccessToken();
   const isFormData = init?.body instanceof FormData;
   const res = await fetch(`/api/v1${path}`, {
     ...init,
@@ -55,7 +75,7 @@ export async function api<T>(path: string, init?: RequestInit, retry = true): Pr
 }
 
 export async function apiText(path: string): Promise<string> {
-  const token = localStorage.getItem('dm_access');
+  const token = getAccessToken();
   const res = await fetch(`/api/v1${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });

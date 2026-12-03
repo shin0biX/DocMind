@@ -39,10 +39,12 @@ export default function HistoryDrawer({ open, onClose, onSelect }: Props) {
   const exportMd = async (id: string, title: string) => {
     const md = await apiText(`/conversations/${id}/export?format=md`);
     const blob = new Blob([md], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = `${title.slice(0, 32).replace(/[^a-z0-9]+/gi, '-') || 'chat'}.md`;
     a.click();
+    URL.revokeObjectURL(url);
   };
 
   const remove = async (id: string) => {

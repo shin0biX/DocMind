@@ -10,8 +10,11 @@ interface Props {
 
 export default function PageMap({ pageCount, heat, currentPage, onSelect, processing }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const arrowNav = useRef(false);
 
   useEffect(() => {
+    if (!arrowNav.current) return;
+    arrowNav.current = false;
     const el = ref.current?.querySelector<HTMLButtonElement>(`[data-page="${currentPage}"]`);
     el?.focus();
   }, [currentPage]);
@@ -19,6 +22,7 @@ export default function PageMap({ pageCount, heat, currentPage, onSelect, proces
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!['ArrowRight', 'ArrowLeft'].includes(e.key)) return;
     e.preventDefault();
+    arrowNav.current = true;
     const next = Math.min(pageCount, Math.max(1, currentPage + (e.key === 'ArrowRight' ? 1 : -1)));
     onSelect(next);
   };
@@ -34,7 +38,7 @@ export default function PageMap({ pageCount, heat, currentPage, onSelect, proces
         </div>
       </div>
       <div ref={ref} onKeyDown={onKeyDown}
-        className="grid gap-2 grid-cols-16 max-[1024px]:grid-cols-8 max-[640px]:flex max-[640px]:overflow-x-auto">
+        className="grid gap-2 grid-cols-24 max-[1280px]:grid-cols-16 max-[1024px]:grid-cols-8 max-[640px]:flex max-[640px]:overflow-x-auto">
         {Array.from({ length: pageCount }, (_, i) => i + 1).map((page) => {
           const state = heat[String(page)] === 2 ? 'hit' : heat[String(page)] === 1 ? 'warm' : 'idle';
           const cls = state === 'hit' ? 'bg-evidence hard-shadow' : state === 'warm' ? 'bg-[#FBF2A0]' : 'bg-paper';

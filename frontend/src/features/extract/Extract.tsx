@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, apiText } from '../../lib/api';
 import ProgressBar from '../../components/ProgressBar';
 import type { ViewerHighlight } from '../viewer/Viewer';
@@ -24,6 +24,12 @@ export default function Extract({ documentId, onSelectSource }: Props) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setExtractionId(null);
+    setData(null);
+    setError('');
+  }, [documentId]);
 
   const run = async () => {
     if (!documentId) return;
@@ -65,10 +71,12 @@ export default function Extract({ documentId, onSelectSource }: Props) {
 
   const downloadBlob = (content: string, filename: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = filename;
     a.click();
+    URL.revokeObjectURL(url);
   };
 
   const exportJson = async () => {
