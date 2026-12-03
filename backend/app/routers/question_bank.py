@@ -17,7 +17,7 @@ from app.services.question_bank import (
 )
 from app.worker import WorkerSettings
 from arq import create_pool
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from redis.asyncio import Redis
@@ -76,7 +76,12 @@ async def _create_bank(
         ))
     await db.commit()
     pool = await create_pool(WorkerSettings.redis_settings)
-    await pool.enqueue_job("process_question_bank", bank.id)
+    try:
+        await pool.enqueue_job("process_question_bank", bank.id)
+    finally:
+        aclose = getattr(pool, "aclose", None)
+        if aclose is not None:
+            await aclose()
     return bank
 
 
@@ -233,20 +238,44 @@ async def list_banks(
 
 
 @router.get("/question-banks/{bank_id}/events")
-async def bank_events(bank_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def bank_events(
+    bank_id: str,
+    request: Request,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     bank = await db.get(QuestionBank, bank_id)
     if not bank or bank.user_id != user_id:
         raise HTTPException(status_code=404, detail="Question bank not found")
 
     async def stream():
+        yield f"data: {json.dumps({'status': bank.status, 'total': bank.item_count})}\n\n"
+        if bank.status in {"ready", "failed"}:
+            return
         redis = Redis.from_url(WorkerSettings.redis_settings.dsn)
+        channel = f"bank:{bank_id}:events"
         pubsub = redis.pubsub()
-        await pubsub.subscribe(f"bank:{bank_id}:events")
+        await pubsub.subscribe(channel)
         try:
-            async for message in pubsub.listen():
+            while not await request.is_disconnected():
+                message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=15.0)
+                if message is None:
+                    yield ": heartbeat\n\n"
+                    continue
                 if message["type"] == "message":
-                    yield f"data: {message['data']}\n\n"
+                    raw = message["data"]
+                    payload = raw.decode() if isinstance(raw, bytes) else str(raw)
+                    yield f"data: {payload}\n\n"
+                    try:
+                        if json.loads(payload).get("status") in {"ready", "failed"}:
+                            break
+                    except Exception:
+                        pass
         finally:
-            await pubsub.unsubscribe(f"bank:{bank_id}:events")
+            try:
+                await pubsub.unsubscribe(channel)
+                await pubsub.aclose()
+            finally:
+                await redis.aclose()
 
     return StreamingResponse(stream(), media_type="text/event-stream")

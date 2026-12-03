@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
+import structlog
 from app.config import settings
-from app.db import SessionLocal
+from app.db import SessionLocal, engine
 from app.routers import (
     api_keys,
     auth,
@@ -16,6 +17,7 @@ from app.routers import (
     usage,
 )
 from app.services.ratelimit import check_rate_limit, client_identifiers
+from app.services.storage import get_storage
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,10 +25,15 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from sqlalchemy import text
 
+logger = structlog.get_logger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
+    try:
+        yield
+    finally:
+        await engine.dispose()
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -59,6 +66,7 @@ async def rate_limit_middleware(request: Request, call_next):
                 return JSONResponse(
                     status_code=429,
                     content=_error_payload("rate_limited", "Rate limit exceeded. Try again shortly."),
+                    headers={"Retry-After": "60"},
                 )
     return await call_next(request)
 
@@ -89,6 +97,15 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
     return JSONResponse(status_code=422, content=_error_payload("validation_error", msg))
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("unhandled_error", path=request.url.path, exc_type=type(exc).__name__)
+    return JSONResponse(
+        status_code=500,
+        content=_error_payload("internal_error", "Internal server error"),
+    )
+
+
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
@@ -109,6 +126,7 @@ async def healthz():
 async def readyz():
     pg_ok = False
     redis_ok = False
+    storage_ok = False
     try:
         async with SessionLocal() as db:
             await db.execute(text("SELECT 1"))
@@ -129,13 +147,20 @@ async def readyz():
             except Exception:
                 pass
 
-    if pg_ok and redis_ok:
-        return {"status": "ready", "postgres": "ok", "redis": "ok"}
+    try:
+        await get_storage().check()
+        storage_ok = True
+    except Exception:
+        storage_ok = False
+
+    if pg_ok and redis_ok and storage_ok:
+        return {"status": "ready", "postgres": "ok", "redis": "ok", "storage": "ok"}
     return JSONResponse(
         status_code=503,
         content={
             "error": {"code": "not_ready", "message": "Dependencies unavailable"},
             "postgres": "ok" if pg_ok else "error",
             "redis": "ok" if redis_ok else "error",
+            "storage": "ok" if storage_ok else "error",
         },
     )

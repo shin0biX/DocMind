@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import tempfile
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,24 +38,36 @@ STATUSES = ["uploaded", "parsing", "ocr", "chunking", "embedding", "ready"]
 
 
 async def _publish(doc_id: str, status: str, progress: int):
+    redis = None
     try:
         redis = Redis.from_url(settings.redis_url)
         await redis.publish(f"doc:{doc_id}:events", json.dumps({"status": status, "progress": progress}))
-        await redis.aclose()
     except Exception:
         pass
+    finally:
+        if redis is not None:
+            try:
+                await redis.aclose()
+            except Exception:
+                pass
 
 
 async def _publish_bank(bank_id: str, status: str, progress: int, answered: int, total: int):
+    redis = None
     try:
         redis = Redis.from_url(settings.redis_url)
         await redis.publish(
             f"bank:{bank_id}:events",
             json.dumps({"status": status, "progress": progress, "answered": answered, "total": total}),
         )
-        await redis.aclose()
     except Exception:
         pass
+    finally:
+        if redis is not None:
+            try:
+                await redis.aclose()
+            except Exception:
+                pass
 
 
 async def _set_status(db: AsyncSession, doc: Document, status: str, error: str | None = None):
@@ -79,8 +92,9 @@ async def process_document(ctx, document_id: str):
             await db.commit()
             await _set_status(db, doc, "parsing")
             data = await storage.get(doc.storage_key)
-            path = f"/tmp/{uuid.uuid4()}{Path(doc.name).suffix}"
-            open(path, "wb").write(data)
+            with tempfile.NamedTemporaryFile(delete=False, suffix=Path(doc.name).suffix) as tmp:
+                tmp.write(data)
+                path = tmp.name
             if doc.mime_type == "application/pdf":
                 pages = ingest.parse_pdf(path)
                 scanned = [p for p in pages if p.is_scanned]
@@ -313,3 +327,6 @@ class WorkerSettings:
     cron_jobs = [cron(purge_expired_guests, minute=0)]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 4
+    max_tries = 3
+    retry_jobs = True
+    job_timeout = 300

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 
 from app.config import settings
@@ -14,6 +15,9 @@ class Storage:
         raise NotImplementedError
 
     async def delete(self, key: str) -> None:
+        raise NotImplementedError
+
+    async def check(self) -> None:
         raise NotImplementedError
 
 
@@ -39,6 +43,14 @@ class LocalStorage(Storage):
             await asyncio.to_thread(self._path(key).unlink)
         except FileNotFoundError:
             pass
+
+    async def check(self) -> None:
+        def _probe() -> None:
+            self.root.mkdir(parents=True, exist_ok=True)
+            if not os.access(self.root, os.R_OK | os.W_OK):
+                raise PermissionError(f"Storage directory not writable: {self.root}")
+
+        await asyncio.to_thread(_probe)
 
 
 class S3Storage(Storage):
@@ -91,6 +103,9 @@ class S3Storage(Storage):
         await asyncio.to_thread(
             self._client.delete_object, Bucket=self.bucket, Key=key
         )
+
+    async def check(self) -> None:
+        await asyncio.to_thread(self._client.list_buckets)
 
 
 def get_storage() -> Storage:

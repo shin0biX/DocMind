@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from pathlib import Path
@@ -11,9 +12,9 @@ from app.models import DocPage, Document, User
 from app.services.ingest import read_upload_bounded, sha256, validate_upload
 from app.services.storage import get_storage
 from app.services.text_structure import display_text
-from app.worker import WorkerSettings
+from app.worker import STATUSES, WorkerSettings
 from arq import create_pool
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from redis.asyncio import Redis
 from sqlalchemy import func, select
@@ -181,20 +182,44 @@ async def get_pages(document_id: str, user_id: str = Depends(get_current_user), 
 
 
 @router.get("/{document_id}/events")
-async def document_events(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    await _get_doc(document_id, user_id, db, allow_demo=True)
+async def document_events(
+    document_id: str,
+    request: Request,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    doc = await _get_doc(document_id, user_id, db, allow_demo=True)
 
     async def stream():
+        progress = STATUSES.index(doc.status) * 20 if doc.status in STATUSES else 0
+        yield f"data: {json.dumps({'status': doc.status, 'progress': progress})}\n\n"
+        if doc.status in {"ready", "failed"}:
+            return
         redis = await _redis()
         channel = f"doc:{document_id}:events"
         pubsub = redis.pubsub()
         await pubsub.subscribe(channel)
         try:
-            async for message in pubsub.listen():
+            while not await request.is_disconnected():
+                message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=15.0)
+                if message is None:
+                    yield ": heartbeat\n\n"
+                    continue
                 if message["type"] == "message":
-                    yield f"data: {message['data']}\n\n"
+                    raw = message["data"]
+                    payload = raw.decode() if isinstance(raw, bytes) else str(raw)
+                    yield f"data: {payload}\n\n"
+                    try:
+                        if json.loads(payload).get("status") in {"ready", "failed"}:
+                            break
+                    except Exception:
+                        pass
         finally:
-            await pubsub.unsubscribe(channel)
+            try:
+                await pubsub.unsubscribe(channel)
+                await pubsub.aclose()
+            finally:
+                await redis.aclose()
 
     return StreamingResponse(stream(), media_type="text/event-stream")
 

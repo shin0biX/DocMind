@@ -319,6 +319,8 @@ async def test_budget_cap_and_chat_sse_order(
         usage_res = await client.get("/api/v1/usage", headers=headers)
         assert usage_res.status_code == 200
         assert usage_res.json()["today_usd"] >= settings.guest_daily_cost_cap_usd
+        assert usage_res.json()["daily_cap_usd"] == settings.guest_daily_cost_cap_usd
+        assert usage_res.json()["is_guest"] is True
 
         capped = await client.post(
             "/api/v1/chat",
