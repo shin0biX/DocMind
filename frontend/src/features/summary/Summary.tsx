@@ -2,22 +2,31 @@ import { useState } from 'react';
 import { api } from '../../lib/api';
 import ProgressBar from '../../components/ProgressBar';
 
-interface Props { documentId: string | null }
+interface Props {
+  documentId: string | null;
+  onJumpPage?: (page: number) => void;
+}
 
-export default function Summary({ documentId }: Props) {
+export default function Summary({ documentId, onJumpPage }: Props) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const run = async (refresh = false) => {
     if (!documentId) return;
-    setLoading(true); setError('');
+    setLoading(true);
+    setError('');
     try {
       const res = await api<any>(`/documents/${documentId}/summarize`, {
-        method: 'POST', body: JSON.stringify({ refresh }),
+        method: 'POST',
+        body: JSON.stringify({ refresh }),
       });
       setData(res.result);
-    } catch (e: any) { setError(e.message); } finally { setLoading(false); }
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -29,12 +38,22 @@ export default function Summary({ documentId }: Props) {
           <div>
             <h3 className="font-mono text-xs uppercase tracking-widest border-b-2 border-ink pb-2 mb-3">KEY POINTS</h3>
             <ul className="space-y-3">
-              {(data.key_points ?? []).map((p: any, i: number) => (
-                <li key={i} className="flex gap-3">
-                  <span className="bg-evidence border-2 border-ink px-2 font-mono text-xs h-6">{p.pages?.join(',') ?? '—'}</span>
-                  <span className="text-sm">{p.text}</span>
-                </li>
-              ))}
+              {(data.key_points ?? []).map((p: any, i: number) => {
+                const firstPage = Array.isArray(p.pages) && p.pages.length > 0 ? p.pages[0] : null;
+                return (
+                  <li key={i} className="flex gap-3 items-start">
+                    <button
+                      type="button"
+                      disabled={!firstPage}
+                      onClick={() => firstPage && onJumpPage?.(firstPage)}
+                      className="bg-evidence border-2 border-ink px-2 font-mono text-xs min-h-[28px] shrink-0 disabled:opacity-50"
+                    >
+                      {p.pages?.join(',') || '—'}
+                    </button>
+                    <span className="text-sm">{p.text}</span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
           <div>
@@ -43,18 +62,27 @@ export default function Summary({ documentId }: Props) {
               {(data.action_items ?? []).map((p: any, i: number) => (
                 <li key={i} className="flex gap-3 items-start">
                   <span className="w-4 h-4 border-2 border-ink shrink-0 mt-1" />
-                  <span className="text-sm">{p.text} {p.owner && <em className="text-muted">— {p.owner}</em>}</span>
+                  <span className="text-sm">
+                    {p.text} {p.owner && <em className="text-muted">— {p.owner}</em>}
+                  </span>
                 </li>
               ))}
             </ul>
           </div>
         </div>
       )}
-      {!data && !loading && <div className="border-3 border-dashed border-ink p-8 text-center font-mono text-sm text-muted">NO SUMMARY YET</div>}
+      {!data && !loading && (
+        <div className="border-3 border-dashed border-ink dm-hatched p-8 text-center font-mono text-sm text-muted">
+          NO SUMMARY YET
+        </div>
+      )}
       <ProgressBar label="SUMMARIZING DOCUMENT" active={loading} />
       {error && <p className="text-red-700 font-mono text-sm mt-3">{error}</p>}
-      <button onClick={() => run(false)} disabled={loading}
-        className="mt-6 bg-action text-white px-6 py-3 font-mono font-bold min-h-[44px]">
+      <button
+        onClick={() => run(Boolean(data))}
+        disabled={loading}
+        className="mt-6 bg-action text-white px-6 py-3 font-mono font-bold min-h-[44px]"
+      >
         {loading ? 'GENERATING…' : (data ? 'REGENERATE' : 'SUMMARIZE')}
       </button>
     </div>

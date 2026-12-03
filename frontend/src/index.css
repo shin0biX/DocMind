@@ -16,8 +16,21 @@
 }
 
 * { border-radius: 0; }
+*:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
 body { font-family: 'Space Grotesk', system-ui, sans-serif; }
 .hard-shadow { box-shadow: 3px 3px 0 #111; }
+.dm-hatched {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(17, 17, 17, 0.08) 6px,
+    rgba(17, 17, 17, 0.08) 7px
+  );
+}
 
 @keyframes dm-progress {
   from { transform: translateX(-100%); }
@@ -30,6 +43,11 @@ body { font-family: 'Space Grotesk', system-ui, sans-serif; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
   .dm-progress-fill {
     width: 100%;
     animation: none;

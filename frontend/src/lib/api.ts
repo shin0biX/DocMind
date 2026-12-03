@@ -16,6 +16,17 @@ async function refreshGuestToken(): Promise<string> {
 
 export { refreshGuestToken };
 
+async function readErrorMessage(res: Response): Promise<string> {
+  try {
+    const body = await res.json() as { error?: { message?: string }; detail?: string };
+    if (body?.error?.message) return body.error.message;
+    if (typeof body?.detail === 'string') return body.detail;
+  } catch {
+    // ignore non-JSON error bodies
+  }
+  return `API ${res.status}`;
+}
+
 export async function api<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
   const token = localStorage.getItem('dm_access');
   const isFormData = init?.body instanceof FormData;
@@ -39,8 +50,17 @@ export async function api<T>(path: string, init?: RequestInit, retry = true): Pr
     }, false);
   }
 
-  if (!res.ok) throw new Error(`API ${res.status}`);
+  if (!res.ok) throw new Error(await readErrorMessage(res));
   return res.json() as Promise<T>;
+}
+
+export async function apiText(path: string): Promise<string> {
+  const token = localStorage.getItem('dm_access');
+  const res = await fetch(`/api/v1${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error(await readErrorMessage(res));
+  return res.text();
 }
 
 export const health = () => fetch('/healthz').then((r) => r.json());

@@ -7,6 +7,20 @@ import { refreshGuestToken } from '../../lib/api';
 // Use a worker that installs the ECMAScript shims pdf.js needs before booting.
 GlobalWorkerOptions.workerPort = new PdfWorker();
 
+export interface BBox {
+  page: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+export interface ViewerHighlight {
+  page: number;
+  bboxes?: BBox[];
+  snippet?: string;
+}
+
 interface Page {
   page_no: number;
   text: string;
@@ -21,6 +35,8 @@ interface Props {
   pages: Page[];
   current: number;
   onNavigate: (p: number) => void;
+  highlight?: ViewerHighlight | null;
+  bestMatchPage?: number | null;
 }
 
 async function fetchFile(documentId: string) {
@@ -33,7 +49,21 @@ async function fetchFile(documentId: string) {
   return res;
 }
 
-export default function Viewer({ documentId, pages, current, onNavigate }: Props) {
+function renderHighlightedText(text: string, snippet?: string) {
+  if (!snippet || snippet.trim().length < 3) return text;
+  const target = snippet.trim().slice(0, 80);
+  const idx = text.toLowerCase().indexOf(target.toLowerCase());
+  if (idx === -1) return text;
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="bg-evidence text-ink px-0.5">{text.slice(idx, idx + target.length)}</mark>
+      {text.slice(idx + target.length)}
+    </>
+  );
+}
+
+export default function Viewer({ documentId, pages, current, onNavigate, highlight, bestMatchPage }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [isPdf, setIsPdf] = useState(false);
@@ -107,25 +137,35 @@ export default function Viewer({ documentId, pages, current, onNavigate }: Props
   }, [pdf, current]);
 
   const page = pages.find((p) => p.page_no === current);
+  const activeBoxes = (highlight?.page === current ? highlight.bboxes : [])?.filter(
+    (b) => b.page === current
+  ) ?? [];
 
   return (
     <section className="h-full flex flex-col" aria-label="Document viewer">
-      <div className="flex items-center gap-2 border-b-3 border-ink pb-3 mb-4">
-        <button
-          onClick={() => onNavigate(Math.max(1, current - 1))}
-          className="w-11 h-11 border-2 border-ink bg-paper"
-          aria-label="Previous page"
-        >
-          ←
-        </button>
-        <span className="bg-ink text-bone px-3 py-2 font-mono text-xs">P.{current} / {pageCount}</span>
-        <button
-          onClick={() => onNavigate(Math.min(pageCount, current + 1))}
-          className="w-11 h-11 border-2 border-ink bg-paper"
-          aria-label="Next page"
-        >
-          →
-        </button>
+      <div className="flex items-center justify-between gap-2 border-b-3 border-ink pb-3 mb-4">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => onNavigate(Math.max(1, current - 1))}
+            className="w-11 h-11 border-2 border-ink bg-paper"
+            aria-label="Previous page"
+          >
+            ←
+          </button>
+          <span className="bg-ink text-bone px-3 py-2 font-mono text-xs">P.{current} / {pageCount}</span>
+          <button
+            onClick={() => onNavigate(Math.min(pageCount, current + 1))}
+            className="w-11 h-11 border-2 border-ink bg-paper"
+            aria-label="Next page"
+          >
+            →
+          </button>
+        </div>
+        {bestMatchPage === current && (
+          <span className="bg-evidence border-2 border-ink px-2 py-1 font-mono text-[10px] font-bold -rotate-3 hard-shadow">
+            BEST MATCH
+          </span>
+        )}
       </div>
 
       <div
@@ -148,14 +188,33 @@ export default function Viewer({ documentId, pages, current, onNavigate }: Props
         {error ? (
           <div className="border-3 border-dashed border-ink bg-surface p-8 m-4 font-mono text-sm">{error}</div>
         ) : isPdf ? (
-          <canvas
-            ref={canvasRef}
-            aria-label={`PDF page ${current}`}
-            className="bg-paper border-3 border-ink shadow-[8px_8px_0_#111] mx-auto m-4 max-w-full h-auto"
-          />
+          <div className="relative w-fit mx-auto m-4">
+            <canvas
+              ref={canvasRef}
+              aria-label={`PDF page ${current}`}
+              className="block bg-paper border-3 border-ink shadow-[8px_8px_0_#111] max-w-full h-auto"
+            />
+            {activeBoxes.map((box, i) => (
+              <div
+                key={i}
+                aria-label="Evidence highlight"
+                className="absolute bg-evidence/60 mix-blend-multiply border border-ink pointer-events-none"
+                style={{
+                  left: `${box.x0 * 100}%`,
+                  top: `${box.y0 * 100}%`,
+                  width: `${Math.max((box.x1 - box.x0) * 100, 2)}%`,
+                  height: `${Math.max((box.y1 - box.y0) * 100, 1.5)}%`,
+                }}
+              />
+            ))}
+          </div>
         ) : (
           <div className="bg-paper border-3 border-ink shadow-[8px_8px_0_#111] p-8 m-4 min-h-[600px]">
-            <p className="font-serif text-base leading-loose whitespace-pre-wrap">{page?.text ?? 'No page selected'}</p>
+            <p className="font-serif text-base leading-loose whitespace-pre-wrap">
+              {page?.text
+                ? renderHighlightedText(page.text, highlight?.page === current ? highlight.snippet : undefined)
+                : 'No page selected'}
+            </p>
           </div>
         )}
       </div>

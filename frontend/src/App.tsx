@@ -1,16 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { api, refreshGuestToken } from './lib/api';
+import { useQuery, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { api, apiText, refreshGuestToken } from './lib/api';
 import { useAppStore } from './app/store';
 import PageMap from './features/pagemap/PageMap';
-import Viewer from './features/viewer/Viewer';
-import Ask from './features/ask/Ask';
+import Viewer, { type ViewerHighlight } from './features/viewer/Viewer';
+import Ask, { type Citation } from './features/ask/Ask';
 import Summary from './features/summary/Summary';
 import Extract from './features/extract/Extract';
 import Library from './features/library/Library';
 import QuestionBank from './features/bank/QuestionBank';
 import ApiDrawer from './features/api-drawer/ApiDrawer';
+import HistoryDrawer from './features/history/HistoryDrawer';
+import AuthModal from './features/auth/AuthModal';
 import Palette from './features/palette/Palette';
 import { DEMO_FLAG, DEMO_QUESTION, replay } from './features/demo/replay';
 
@@ -54,13 +55,17 @@ function Workbench() {
   const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState<'ask' | 'summary' | 'extract' | 'bank'>('ask');
   const [apiOpen, setApiOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [page, setPage] = useState(1);
+  const [highlight, setHighlight] = useState<ViewerHighlight | null>(null);
   const [heat, setHeat] = useState<Record<string, number>>({});
   const [streaming, setStreaming] = useState(false);
+  const [statusLine, setStatusLine] = useState('');
   const [answer, setAnswer] = useState('');
   const [headline, setHeadline] = useState('');
-  const [citations, setCitations] = useState<any[]>([]);
+  const [citations, setCitations] = useState<Citation[]>([]);
   const [grounding, setGrounding] = useState<any>(null);
   const [usage, setUsage] = useState<any>(null);
   const [pinnedQuestion, setPinnedQuestion] = useState('');
@@ -97,6 +102,8 @@ function Workbench() {
   useEffect(() => {
     setConversationId(null);
     setHistory([]);
+    setHighlight(null);
+    setPage(1);
   }, [activeId]);
 
   useEffect(() => {
@@ -108,14 +115,27 @@ function Workbench() {
   }, []);
 
   const handlers: Record<string, (d: any) => void> = {
-    status: () => {},
+    status: (d) => setStatusLine(String(d.message ?? d.stage ?? '').toUpperCase()),
     conversation: (d) => setConversationId(d.id),
     heat: (d) => setHeat(d.page_heat),
     token: (d) => setAnswer((a) => a + d.text),
-    citations: (d) => { setCitations(d.citations); setGrounding(d.grounding); },
+    citations: (d) => {
+      const list = (d.citations ?? []) as Citation[];
+      setCitations(list);
+      setGrounding(d.grounding);
+      if (list[0]) {
+        setHighlight({ page: list[0].page_start, bboxes: list[0].bboxes, snippet: list[0].snippet });
+      }
+    },
     usage: (d) => { setUsage(d); setHeadline(d.headline ?? ''); },
     error: (d) => { setAskError(d.message ?? 'GENERATION FAILED'); setStreaming(false); },
     done: () => setStreaming(false),
+  };
+
+  const stopGeneration = () => {
+    if (askTimer.current) window.clearTimeout(askTimer.current);
+    ctrl.current?.abort();
+    setStreaming(false);
   };
 
   const ask = async (question: string) => {
@@ -130,7 +150,7 @@ function Workbench() {
     if (askTimer.current) window.clearTimeout(askTimer.current);
     ctrl.current?.abort();
     setAnswer(''); setHeadline(''); setCitations([]); setGrounding(null); setUsage(null); setHeat({});
-    setAskError(''); setPinnedQuestion('');
+    setHighlight(null); setStatusLine(''); setAskError(''); setPinnedQuestion('');
     setStreaming(true);
     const controller = new AbortController();
     ctrl.current = controller;
@@ -140,11 +160,40 @@ function Workbench() {
       question,
       ...(conversationId ? { conversation_id: conversationId } : {}),
     }, handlers, controller.signal)
-      .catch(() => setAskError('REQUEST TIMED OUT · TRY AGAIN'))
+      .catch((err) => {
+        if (controller.signal.aborted && controller.signal.reason !== 'timeout') return;
+        setAskError(err?.message ?? 'REQUEST TIMED OUT · TRY AGAIN');
+      })
       .finally(() => {
         if (askTimer.current) window.clearTimeout(askTimer.current);
         setStreaming(false);
       });
+  };
+
+  const loadConversation = async (id: string) => {
+    const msgs = await api<Array<{ role: string; content: string; headline?: string; citations?: Citation[]; grounding?: any }>>(
+      `/conversations/${id}/messages`
+    );
+    setConversationId(id);
+    setHistory(msgs.map((m) => ({ role: m.role, content: m.content })));
+    const lastAssistant = [...msgs].reverse().find((m) => m.role === 'assistant');
+    if (lastAssistant) {
+      setAnswer(lastAssistant.content);
+      setHeadline(lastAssistant.headline ?? '');
+      setCitations(lastAssistant.citations ?? []);
+      setGrounding(lastAssistant.grounding ?? null);
+    }
+    setTab('ask');
+  };
+
+  const exportCurrentChat = async () => {
+    if (!conversationId) return;
+    const md = await apiText(`/conversations/${conversationId}/export?format=md`);
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `docmind-chat-${conversationId.slice(0, 8)}.md`;
+    a.click();
   };
 
   // First visit: run a deterministic cached demo (zero cost) after documents load.
@@ -165,43 +214,59 @@ function Workbench() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docs.length]);
 
+  const bestMatchPage = citations[0]?.page_start ?? null;
+
   if (!authReady) {
     return <div className="min-h-screen bg-bone text-ink flex items-center justify-center font-mono text-xs uppercase tracking-widest">OPENING LIBRARY…</div>;
   }
 
   if (!activeId) {
-    return <Library docs={docs} onOpen={(id) => useAppStore.getState().setActiveDocument(id)} onRefresh={() => void refetchDocs()} />;
+    return (
+      <>
+        <Library docs={docs} onOpen={(id) => useAppStore.getState().setActiveDocument(id)} onRefresh={() => void refetchDocs()} />
+        <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => void refetchDocs()} />
+      </>
+    );
   }
 
   return (
     <div className="min-h-screen bg-bone text-ink font-sans flex flex-col">
-      <header className="bg-ink text-bone h-14 flex items-center px-6 justify-between shrink-0">
-        <div className="flex items-center gap-3">
+      <header className="bg-ink text-bone h-14 flex items-center px-4 md:px-6 justify-between shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => useAppStore.getState().setActiveDocument(null)}
             aria-label="Back to library"
-            className="w-11 h-11 border-2 border-bone flex items-center justify-center text-lg hover:bg-bone hover:text-ink"
+            className="w-11 h-11 border-2 border-bone flex items-center justify-center text-lg hover:bg-bone hover:text-ink shrink-0"
           >
             ←
           </button>
-          <div className="w-5 h-5 bg-evidence" />
+          <div className="w-5 h-5 bg-evidence shrink-0" />
           <span className="font-bold tracking-tight">DOCMIND</span>
-          <span className="font-mono text-xs text-bone/70 ml-4">{doc?.name ?? 'NO DOCUMENT'} · {doc?.page_count ?? 0} PP</span>
+          <span className="font-mono text-xs text-bone/70 ml-2 truncate max-[640px]:hidden">{doc?.name ?? 'NO DOCUMENT'} · {doc?.page_count ?? 0} PP</span>
         </div>
-        <div className="flex items-center gap-4 font-mono text-xs uppercase tracking-widest">
-          <button onClick={() => useAppStore.getState().setActiveDocument(null)}>LIBRARY</button>
-          <button onClick={() => setApiOpen(true)}>API</button>
-          <span>${usage?.cost_usd ?? '—'}</span>
-          <span>⌘K</span>
+        <div className="flex items-center gap-2 md:gap-4 font-mono text-xs uppercase tracking-widest shrink-0">
+          <button onClick={() => setHistoryOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">HISTORY</button>
+          <button onClick={() => useAppStore.getState().setActiveDocument(null)} className="min-h-[44px] px-2 hover:text-evidence">LIBRARY</button>
+          <button onClick={() => setApiOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">API</button>
+          <button onClick={() => setAuthOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">ACCOUNT</button>
+          <span className="max-[640px]:hidden">${usage?.cost_usd ?? '—'}</span>
+          <button onClick={() => setPaletteOpen(true)} aria-label="Open command palette" className="min-h-[44px] px-2 border border-bone/40 hover:bg-bone hover:text-ink">⌘K</button>
         </div>
       </header>
 
       <main className="flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden">
-        <div className="p-6 overflow-auto border-r-3 border-ink">
+        <div className="p-6 overflow-auto border-r-3 border-ink max-[1024px]:border-r-0 max-[1024px]:border-b-3">
           <PageMap pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
-          <Viewer documentId={activeId} pages={pages} current={page} onNavigate={setPage} />
+          <Viewer
+            documentId={activeId}
+            pages={pages}
+            current={page}
+            onNavigate={setPage}
+            highlight={highlight}
+            bestMatchPage={bestMatchPage}
+          />
         </div>
-        <div className="bg-surface overflow-hidden flex flex-col">
+        <div className="bg-surface overflow-hidden flex flex-col max-[1024px]:border-t-3 max-[1024px]:border-ink">
           <div className="flex border-b-3 border-ink shrink-0">
             {(['ask', 'summary', 'extract', 'bank'] as const).map((t) => (
               <button key={t} onClick={() => setTab(t)}
@@ -211,14 +276,37 @@ function Workbench() {
             ))}
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'ask' ? '' : 'hidden'}`}>
-            <Ask onSubmit={ask} streaming={streaming} answer={answer} headline={headline}
-              citations={citations} grounding={grounding} usage={usage} pinnedQuestion={pinnedQuestion} error={askError} history={history} />
+            <Ask
+              onSubmit={ask}
+              onStop={stopGeneration}
+              onCite={(c) => {
+                setPage(c.page_start);
+                setHighlight({ page: c.page_start, bboxes: c.bboxes, snippet: c.snippet });
+              }}
+              currentPage={page}
+              streaming={streaming}
+              answer={answer}
+              headline={headline}
+              citations={citations}
+              grounding={grounding}
+              usage={usage}
+              statusLine={statusLine}
+              pinnedQuestion={pinnedQuestion}
+              error={askError}
+              history={history}
+            />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'summary' ? '' : 'hidden'}`}>
-            <Summary documentId={activeId} />
+            <Summary documentId={activeId} onJumpPage={(p) => setPage(p)} />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'extract' ? '' : 'hidden'}`}>
-            <Extract documentId={activeId} />
+            <Extract
+              documentId={activeId}
+              onSelectSource={(hl) => {
+                setPage(hl.page);
+                setHighlight(hl);
+              }}
+            />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'bank' ? '' : 'hidden'}`}>
             <QuestionBank documentId={activeId} />
@@ -226,13 +314,18 @@ function Workbench() {
         </div>
       </main>
       <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
+      <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={(id) => void loadConversation(id)} />
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => void refetchDocs()} />
       <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={[
         { label: 'Open library', run: () => useAppStore.getState().setActiveDocument(null) },
-        { label: 'New conversation', run: () => { setTab('ask'); setAnswer(''); setHeadline(''); setCitations([]); } },
+        { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); } },
+        { label: 'Open history', run: () => setHistoryOpen(true) },
+        ...(conversationId ? [{ label: 'Export chat (.md)', run: () => void exportCurrentChat() }] : []),
         { label: 'Summarize document', run: () => setTab('summary') },
         { label: 'Run extraction', run: () => setTab('extract') },
         { label: 'Open question bank', run: () => setTab('bank') },
         { label: 'Open API drawer', run: () => setApiOpen(true) },
+        { label: 'Account settings', run: () => setAuthOpen(true) },
       ]} />
     </div>
   );
