@@ -1,0 +1,86 @@
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import PageMap from '../pagemap/PageMap';
+import Ask from '../ask/Ask';
+import Summary from '../summary/Summary';
+import Extract from '../extract/Extract';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('PageMap', () => {
+  it('renders idle, warm, hit, and active states and supports arrow key navigation', () => {
+    const onSelect = vi.fn();
+    render(<PageMap pageCount={4} heat={{ '2': 1, '3': 2 }} currentPage={2} onSelect={onSelect} />);
+
+    const p1 = screen.getByRole('button', { name: 'Page 1' });
+    const p2 = screen.getByRole('button', { name: 'Page 2' });
+    const p3 = screen.getByRole('button', { name: 'Page 3' });
+
+    expect(p1).toHaveClass('bg-paper');
+    expect(p2).toHaveClass('bg-[#FBF2A0]', 'outline-action');
+    expect(p2).toHaveAttribute('aria-current', 'true');
+    expect(p3).toHaveClass('bg-evidence', 'hard-shadow');
+
+    fireEvent.keyDown(p2, { key: 'ArrowRight' });
+    expect(onSelect).toHaveBeenCalledWith(3);
+
+    fireEvent.keyDown(p2, { key: 'ArrowLeft' });
+    expect(onSelect).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('Ask', () => {
+  it('renders headline, grounding, clickable citation chips, and abstain box', () => {
+    const onCite = vi.fn();
+    const { rerender } = render(
+      <Ask
+        onSubmit={vi.fn()}
+        onCite={onCite}
+        currentPage={6}
+        streaming={false}
+        headline="30 DAYS"
+        answer="The notice period is 30 days [2]."
+        citations={[{ n: 2, page_start: 6, snippet: 'Termination notice period: 30 days.' }]}
+        grounding={{ supported: 1, total: 1 }}
+        usage={{ tokens: 42, cost_usd: 0.0002, latency_ms: 150 }}
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: '30 DAYS' })).toBeInTheDocument();
+    expect(screen.getByText('GROUNDED 1/1 CLAIMS')).toBeInTheDocument();
+    const chip = screen.getByRole('button', { name: '[2] P.6' });
+    expect(chip).toHaveClass('bg-evidence');
+    fireEvent.click(chip);
+    expect(onCite).toHaveBeenCalledWith(expect.objectContaining({ n: 2, page_start: 6 }));
+
+    rerender(
+      <Ask
+        onSubmit={vi.fn()}
+        streaming={false}
+        headline=""
+        answer="NOT FOUND IN THIS DOCUMENT"
+        citations={[]}
+        grounding={null}
+        usage={null}
+      />
+    );
+    expect(screen.getByText('NOT FOUND IN THIS DOCUMENT')).toBeInTheDocument();
+  });
+});
+
+describe('Summary & Extract', () => {
+  it('renders empty states and custom schema builder in Extract', () => {
+    render(<Summary documentId="doc-1" />);
+    expect(screen.getByText('NO SUMMARY YET')).toBeInTheDocument();
+
+    render(<Extract documentId="doc-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'custom' }));
+    expect(screen.getByLabelText('Field name 1')).toHaveValue('party_a');
+    fireEvent.click(screen.getByRole('button', { name: '+ ADD FIELD' }));
+    expect(screen.getByLabelText('Field name 3')).toBeInTheDocument();
+  });
+});

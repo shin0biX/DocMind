@@ -211,7 +211,6 @@ function Workbench() {
       replay(handlers).finally(() => setStreaming(false));
     }, 800);
     return () => window.clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docs.length]);
 
   const bestMatchPage = citations[0]?.page_start ?? null;
