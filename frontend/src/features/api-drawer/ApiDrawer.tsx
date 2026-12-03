@@ -11,7 +11,7 @@ export default function ApiDrawer({ open, onClose }: { open: boolean; onClose: (
 
   if (!open) return null;
   const curl = `curl -X POST http://localhost:8000/api/v1/chat \\
-  -H "Authorization: Bearer ${key ?? '<YOUR_KEY>'}" \\
+  -H "X-API-Key: ${key ?? '<YOUR_API_KEY>'}" \\
   -H "Content-Type: application/json" \\
   -d '{"document_ids":["<DOC_ID>"],"question":"What is the total?"}'`;
 

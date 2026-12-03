@@ -24,6 +24,20 @@ async def _redis() -> Redis:
     return Redis.from_url(WorkerSettings.redis_settings.dsn)
 
 
+async def _get_doc(
+    document_id: str,
+    user_id: str,
+    db: AsyncSession,
+    *,
+    allow_demo: bool = True,
+) -> Document:
+    result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = result.scalar_one_or_none()
+    if not doc or (doc.user_id != user_id and not (allow_demo and doc.is_demo)):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return doc
+
+
 @router.post("")
 async def upload_documents(
     files: list[UploadFile] = File(...),
@@ -74,12 +88,7 @@ async def list_documents(user_id: str = Depends(get_current_user), db: AsyncSess
 
 @router.get("/{document_id}")
 async def get_document(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Document).where(Document.id == document_id, Document.user_id == user_id)
-    )
-    doc = result.scalar_one_or_none()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
+    doc = await _get_doc(document_id, user_id, db, allow_demo=True)
     return {"id": doc.id, "name": doc.name, "status": doc.status, "error": doc.error,
             "page_count": doc.page_count, "chunk_count": doc.chunk_count,
             "ocr_pages": doc.ocr_pages, "ocr_failed_pages": doc.ocr_failed_pages}
@@ -87,10 +96,7 @@ async def get_document(document_id: str, user_id: str = Depends(get_current_user
 
 @router.get("/{document_id}/file")
 async def get_file(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Document).where(Document.id == document_id, Document.user_id == user_id))
-    doc = result.scalar_one_or_none()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
+    doc = await _get_doc(document_id, user_id, db, allow_demo=True)
     data = await get_storage().get(doc.storage_key)
     from fastapi.responses import Response
     return Response(content=data, media_type=doc.mime_type)
@@ -98,6 +104,7 @@ async def get_file(document_id: str, user_id: str = Depends(get_current_user), d
 
 @router.get("/{document_id}/pages")
 async def get_pages(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await _get_doc(document_id, user_id, db, allow_demo=True)
     result = await db.execute(
         select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
     )
@@ -109,7 +116,9 @@ async def get_pages(document_id: str, user_id: str = Depends(get_current_user), 
 
 
 @router.get("/{document_id}/events")
-async def document_events(document_id: str, user_id: str = Depends(get_current_user)):
+async def document_events(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await _get_doc(document_id, user_id, db, allow_demo=True)
+
     async def stream():
         redis = await _redis()
         channel = f"doc:{document_id}:events"

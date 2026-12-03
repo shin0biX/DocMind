@@ -1,17 +1,45 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from app.db import get_db
-from app.security import decode_token
-from fastapi import Header, HTTPException
+from app.models import ApiKey
+from app.security import decode_token, hash_api_key
+from fastapi import Depends, Header, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def get_current_user(authorization: str | None = Header(None)) -> str:
+async def _user_from_api_key(raw_key: str, db: AsyncSession) -> str:
+    result = await db.execute(select(ApiKey).where(ApiKey.key_hash == hash_api_key(raw_key)))
+    key = result.scalar_one_or_none()
+    if not key:
+        raise HTTPException(status_code=401, detail="Invalid API key")
+    key.last_used_at = datetime.now(UTC)
+    await db.commit()
+    return key.user_id
+
+
+async def get_current_user(
+    authorization: str | None = Header(None),
+    x_api_key: str | None = Header(None, alias="X-API-Key"),
+    db: AsyncSession = Depends(get_db),
+) -> str:
+    if x_api_key:
+        return await _user_from_api_key(x_api_key.strip(), db)
+
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Not authenticated")
-    token = authorization.split(" ", 1)[1]
+
+    token = authorization.split(" ", 1)[1].strip()
+    if token.startswith("dm_"):
+        return await _user_from_api_key(token, db)
+
     try:
         payload = decode_token(token)
     except Exception:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    if payload.get("type", "access") != "access":
         raise HTTPException(status_code=401, detail="Invalid token")
     return payload["sub"]
 
