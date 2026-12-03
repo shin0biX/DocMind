@@ -494,3 +494,79 @@ async def test_extraction_persistence_export_and_tenancy(
         await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
         await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_summary_cache_refresh_and_usage_ledger(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    from app.providers.llm.base import LLMProvider
+
+    calls = 0
+
+    class _Summarizer(LLMProvider):
+        @property
+        def name(self) -> str:
+            return "stub-summary"
+
+        async def stream(self, messages: list[dict], **kwargs):
+            yield "{}"
+
+        async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
+            nonlocal calls
+            calls += 1
+            return {
+                "tldr": f"Summary v{calls}",
+                "key_points": [{"text": "Point 1", "pages": [1]}],
+                "action_items": [],
+            }
+
+    monkeypatch.setattr("app.routers.summaries.get_llm_provider", lambda: _Summarizer())
+    monkeypatch.setattr("app.services.summarize.get_llm_provider", lambda: _Summarizer())
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    doc_id = str(uuid.uuid4())
+    try:
+        db_session.add(Document(
+            id=doc_id, user_id=user_id, name="msa.pdf", mime_type="application/pdf",
+            size_bytes=40, file_hash=uuid.uuid4().hex, storage_key=f"test/{doc_id}.pdf",
+            status="ready", page_count=1, chunk_count=1, is_demo=False,
+        ))
+        db_session.add(DocPage(
+            id=str(uuid.uuid4()), document_id=doc_id, page_no=1,
+            text="Agreement page 1", char_count=16, is_scanned=False,
+        ))
+        await db_session.commit()
+
+        r1 = await client.post(f"/api/v1/documents/{doc_id}/summarize", headers=headers, json={})
+        assert r1.status_code == 200
+        assert r1.json()["cached"] is False
+        assert r1.json()["result"]["tldr"] == "Summary v1"
+
+        r2 = await client.post(f"/api/v1/documents/{doc_id}/summarize", headers=headers, json={})
+        assert r2.status_code == 200
+        assert r2.json()["cached"] is True
+        assert calls == 1
+
+        r3 = await client.post(
+            f"/api/v1/documents/{doc_id}/summarize", headers=headers, json={"refresh": True}
+        )
+        assert r3.status_code == 200
+        assert r3.json()["cached"] is False
+        assert r3.json()["result"]["tldr"] == "Summary v2"
+        assert calls == 2
+
+        kinds = (await db_session.execute(
+            text("SELECT kind FROM usage_ledger WHERE user_id = :u"), {"u": user_id}
+        )).scalars().all()
+        assert kinds.count("summary") == 2
+    finally:
+        await db_session.execute(text("DELETE FROM usage_ledger WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM summaries WHERE document_id = :d"), {"d": doc_id})
+        await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
