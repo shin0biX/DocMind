@@ -2,7 +2,7 @@
 
 **Ask your documents. Get answers with validated citations.**
 
-DocMind is a document workbench: upload PDF, DOCX or TXT files, then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
+DocMind is a document workbench: upload PDF, DOC/DOCX, PPT/PPTX, XLSX, RTF, Markdown, CSV/TSV, JSON/JSONL, HTML, XML, YAML, TXT/LOG files, or scanned images (PNG/JPEG/WEBP), then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
 
 ## Why it's different
 
@@ -31,7 +31,7 @@ flowchart LR
 - **API**: FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic.
 - **Database**: Postgres 16 + pgvector (HNSW cosine) + full-text search (tsvector/GIN).
 - **Jobs**: Redis + arq worker (state machine, retries, idempotent).
-- **Parsing**: PyMuPDF, pdfplumber, python-docx, tiktoken, optional OCR.
+- **Parsing**: PyMuPDF, pdfplumber, python-docx, python-pptx, openpyxl, olefile, tiktoken, optional vision/Tesseract OCR.
 - **Providers**: thin interfaces for LLM/embedding/reranker — native Google Gemini (`google-genai` Interactions + `embed_content`), OpenAI-compatible, Anthropic, local, and deterministic **fake** providers (the whole suite runs offline with `LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake`).
 - **Web**: React 18, Vite, TypeScript strict, Tailwind 3, TanStack Query, Zustand.
 
@@ -65,6 +65,16 @@ OCR_ENABLED=true
 ```
 
 Pages where both produce no usable text are stamped in the viewer as `SCANNED PAGE · NO TEXT LAYER`.
+
+### Supported formats
+
+DocMind validates uploads by both extension and file content (magic bytes / ZIP / OLE2 headers) and creates real or virtual (~2,500 char) pages for:
+
+- **PDF** (`.pdf`): PyMuPDF word/bbox reading-order extraction, pdfplumber Markdown tables, plus vision + Tesseract OCR fallback for scanned or image-heavy pages.
+- **Word & Rich Text** (`.docx`, `.doc`, `.rtf`): body-order paragraphs, headings, and Markdown tables (`.doc` prefers `soffice`/`textutil`/`antiword` with a pure-Python `olefile` fallback).
+- **Presentations & Spreadsheets** (`.pptx`, `.ppt`, `.xlsx`): slide-per-page text + speaker notes (`.ppt` includes an `olefile` `PowerPoint Document` fallback) and sheet-by-sheet Markdown tables.
+- **Structured & Plain Text** (`.md`, `.markdown`, `.txt`, `.log`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.html`, `.htm`, `.xml`, `.yaml`, `.yml`).
+- **Images** (`.png`, `.jpg`, `.jpeg`, `.webp`): transcribed via vision OCR / Tesseract and previewed inline beside extracted text.
 
 ### Structure-aware parsing
 

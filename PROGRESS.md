@@ -9,8 +9,8 @@
 
 ## Verification
 - `ruff check backend evals`: clean
-- `pytest`: 54 passed (unit, providers, query rewriting, evals, extraction/summary repair, local reranker, SSE heartbeats, and Postgres API auth/tenancy/upload/budget/rate-limit/purge tests)
-- `frontend`: `npm run lint` clean, `npm test` (Vitest 3 passed), `npm run build` success, `npm run e2e` (Playwright 7 passed)
+- `pytest`: 60 passed (unit, multi-format parsers, providers, query rewriting, evals, extraction/summary repair, local reranker, SSE heartbeats, and Postgres API auth/tenancy/upload/budget/rate-limit/purge tests)
+- `frontend`: `npm run lint` clean, `npm test` (Vitest 4 passed), `npm run build` success, `npm run e2e` (Playwright 7 passed)
 - `make eval` (offline baseline): 90.5% Hit@5, 0.803 MRR, 0.0% false-abstain rate across 30 questions (`evals/report.md` + `evals/report.png`)
 - `/healthz`, `/readyz`: verified live (Postgres + Redis dependency checks in `/readyz`)
 - Playwright e2e: 6 passed (demo replay, Page Map lit tile, grounded claim chip; stale-token recovery and PDF upload/open; original PDF canvas viewer; delete with confirmation; summary survives tab switches; question bank)
@@ -57,3 +57,4 @@
 - Handwriting verified end to end on a cursive "test paper" PDF: image-only page transcribed (grayscale/autocontrast/upscale preprocessing), 4 questions extracted from the scan, all 4 answered with page-1 citations.
 - General chat verified live with a document attached: "hi" -> "Hi! How can I help you today?", "who are you?" -> DocMind introduction, "what is the capital of Japan?" -> Tokyo; none of them carried citations. Same works with no document selected.
 - Scanned pages are transcribed `OCR_CONCURRENCY` at a time (default 3), so multi-page handwritten uploads do not wait one page at a time.
+- Multi-format ingest verified (60 pytest + 4 Vitest + 7 Playwright): added parsers and MIME sniffing for `.doc`, `.ppt`, `.pptx`, `.xlsx`, `.rtf`, `.md`, `.csv`/`.tsv`, `.json`/`.jsonl`, `.html`, `.xml`, `.yaml`, `.txt`/`.log`, and image vision OCR (`.png`/`.jpg`/`.webp`), plus UI Retry button, OCR status stage, and image preview.
