@@ -399,3 +399,98 @@ async def test_chat_followup_triggers_query_rewrite_and_logs_usage(
         await db_session.execute(text("DELETE FROM conversations WHERE user_id = :u"), {"u": user_id})
         await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_extraction_persistence_export_and_tenancy(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    from app.providers.llm.base import LLMProvider
+
+    class _Extractor(LLMProvider):
+        @property
+        def name(self) -> str:
+            return "stub-extractor"
+
+        async def stream(self, messages: list[dict], **kwargs):
+            yield "{}"
+
+        async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
+            return {
+                "vendor": {"value": "ACME Supplies Ltd", "quote": "Vendor: ACME Supplies Ltd", "page": 1},
+                "total": {"value": "$10,355.00", "quote": "Total: $10,355.00", "page": 2},
+            }
+
+    monkeypatch.setattr("app.routers.extractions.get_llm_provider", lambda: _Extractor())
+
+    g1 = await client.post("/api/v1/auth/guest")
+    t1 = g1.json()["access_token"]
+    u1 = decode_token(t1)["sub"]
+    g2 = await client.post("/api/v1/auth/guest")
+    t2 = g2.json()["access_token"]
+    u2 = decode_token(t2)["sub"]
+
+    doc_id = str(uuid.uuid4())
+    try:
+        db_session.add(Document(
+            id=doc_id, user_id=u1, name="inv.pdf", mime_type="application/pdf",
+            size_bytes=50, file_hash=uuid.uuid4().hex, storage_key=f"test/{doc_id}.pdf",
+            status="ready", page_count=2, chunk_count=2, is_demo=False,
+        ))
+        db_session.add(DocPage(
+            id=str(uuid.uuid4()), document_id=doc_id, page_no=1,
+            text="Vendor: ACME Supplies Ltd", char_count=25, is_scanned=False,
+        ))
+        db_session.add(DocPage(
+            id=str(uuid.uuid4()), document_id=doc_id, page_no=2,
+            text="Total: $10,355.00", char_count=17, is_scanned=False,
+        ))
+        db_session.add(Chunk(
+            id=str(uuid.uuid4()), document_id=doc_id, user_id=u1, ordinal=1,
+            text="Total: $10,355.00", token_count=6, section_title="Totals",
+            page_start=2, page_end=2, char_start=27, char_end=44,
+            bboxes=[{"page": 2, "x0": 0.1, "y0": 0.5, "x1": 0.4, "y1": 0.55}],
+            embedding=[0.0] * settings.embedding_dim,
+        ))
+        await db_session.commit()
+
+        h1 = {"Authorization": f"Bearer {t1}"}
+        h2 = {"Authorization": f"Bearer {t2}"}
+        res = await client.post(
+            f"/api/v1/documents/{doc_id}/extract",
+            headers=h1,
+            json={"preset": "invoice"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        ext_id = body["id"]
+        assert body["result"]["total"]["source"]["page"] == 2
+        assert body["result"]["total"]["source"]["verified"] is True
+        assert body["result"]["total"]["source"]["bboxes"]
+
+        listed = await client.get(f"/api/v1/documents/{doc_id}/extractions", headers=h1)
+        assert listed.status_code == 200
+        assert len(listed.json()) == 1
+
+        csv_res = await client.get(f"/api/v1/extractions/{ext_id}/export?format=csv", headers=h1)
+        assert csv_res.status_code == 200
+        assert "ACME Supplies Ltd" in csv_res.text
+
+        json_res = await client.get(f"/api/v1/extractions/{ext_id}/export?format=json", headers=h1)
+        assert json_res.status_code == 200
+        assert json_res.json()["id"] == ext_id
+
+        # Tenancy: User 2 cannot list or export User 1's extractions
+        assert (await client.get(f"/api/v1/documents/{doc_id}/extractions", headers=h2)).status_code == 404
+        assert (await client.get(f"/api/v1/extractions/{ext_id}/export?format=csv", headers=h2)).status_code == 404
+
+        kinds = (await db_session.execute(
+            text("SELECT kind FROM usage_ledger WHERE user_id = :u"), {"u": u1}
+        )).scalars().all()
+        assert "extract" in kinds
+    finally:
+        await db_session.execute(text("DELETE FROM usage_ledger WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.execute(text("DELETE FROM extractions WHERE document_id = :d"), {"d": doc_id})
+        await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.commit()
