@@ -9,10 +9,10 @@
 
 ## Verification
 - `ruff check backend evals`: clean
-- `pytest`: 47 passed (unit, providers, query rewriting, evals, and Postgres API auth/tenancy/upload/budget/SSE tests)
-- `npm run build`: success
+- `pytest`: 54 passed (unit, providers, query rewriting, evals, extraction/summary repair, local reranker, SSE heartbeats, and Postgres API auth/tenancy/upload/budget/rate-limit/purge tests)
+- `frontend`: `npm run lint` clean, `npm test` (Vitest 3 passed), `npm run build` success, `npm run e2e` (Playwright 7 passed)
 - `make eval` (offline baseline): 90.5% Hit@5, 0.803 MRR, 0.0% false-abstain rate across 30 questions (`evals/report.md` + `evals/report.png`)
-- `/healthz`, `/readyz`: verified live via uvicorn
+- `/healthz`, `/readyz`: verified live (Postgres + Redis dependency checks in `/readyz`)
 - Playwright e2e: 6 passed (demo replay, Page Map lit tile, grounded claim chip; stale-token recovery and PDF upload/open; original PDF canvas viewer; delete with confirmation; summary survives tab switches; question bank)
 - Live OpenCode Go test: `hy4-flash-free` answered an uploaded-document question with a valid citation.
 - Live OCR test: image-only invoice PDF was OCR'd, reached `ready`, and answered total/vendor correctly.

@@ -209,7 +209,8 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 - Every query is scoped by owner; cross-user access returns **404**, never 403.
 - Document text is untrusted: sources are delimited, the model has no tools, and output is rendered as text only.
 - Uploads are size/extension/MIME sniffed; storage keys are random; no URL fetching anywhere (no SSRF).
-- Spend caps are enforced per user and per guest before any LLM/embedding call. Guests expire after 24h.
+- Spend caps are enforced per user and per guest before any LLM/embedding call. Guests expire after 24h and are purged by the worker cron job.
+- Redis fixed-window rate limiting (`RATE_LIMIT_PER_MIN`) guards `/api/v1` per IP and per auth credential.
 - Secrets come only from env; JWT secret is required at startup.
 
 ## Evals
