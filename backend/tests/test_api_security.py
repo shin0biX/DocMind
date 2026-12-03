@@ -1,0 +1,401 @@
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+from alembic import command
+from alembic.config import Config
+from app.config import settings
+from app.db import get_db
+from app.main import app
+from app.models import Chunk, Conversation, DocPage, Document, Message, UsageLedger, User
+from app.security import decode_token
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def _ensure_db_ready() -> None:
+    cfg = Config(str(BACKEND_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    try:
+        command.upgrade(cfg, "head")
+    except Exception as exc:
+        pytest.skip(f"Postgres unavailable for API integration tests: {exc}")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _migrated_db():
+    _ensure_db_ready()
+
+
+@pytest_asyncio.fixture
+async def db_session():
+    engine = create_async_engine(settings.database_url, poolclass=NullPool)
+    maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    async def _override_db():
+        async with maker() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        async with maker() as session:
+            yield session
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def client(db_session):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+def _parse_sse(raw: str) -> list[tuple[str, dict]]:
+    events: list[tuple[str, dict]] = []
+    event_name = "message"
+    for line in raw.splitlines():
+        if line.startswith("event:"):
+            event_name = line.split(":", 1)[1].strip()
+        elif line.startswith("data:"):
+            events.append((event_name, json.loads(line.split(":", 1)[1].strip())))
+    return events
+
+
+@pytest.mark.asyncio
+async def test_auth_refresh_and_api_key_flow(client: AsyncClient, db_session: AsyncSession):
+    email = f"u-{uuid.uuid4().hex[:8]}@example.com"
+    reg = await client.post("/api/v1/auth/register", json={"email": email, "password": "pw"})
+    assert reg.status_code == 200
+    user_id = reg.json()["id"]
+
+    try:
+        dup = await client.post("/api/v1/auth/register", json={"email": email, "password": "pw"})
+        assert dup.status_code == 409
+
+        login = await client.post("/api/v1/auth/login", json={"email": email, "password": "pw"})
+        assert login.status_code == 200
+        token = login.json()["access_token"]
+        assert decode_token(token)["sub"] == user_id
+
+        refreshed = await client.post("/api/v1/auth/refresh")
+        assert refreshed.status_code == 200
+        assert decode_token(refreshed.json()["access_token"])["sub"] == user_id
+
+        key_res = await client.post(
+            "/api/v1/api-keys",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"name": "cli"},
+        )
+        assert key_res.status_code == 200
+        key_id = key_res.json()["id"]
+        secret = key_res.json()["secret"]
+        assert secret.startswith("dm_")
+
+        by_x_header = await client.get("/api/v1/usage", headers={"X-API-Key": secret})
+        assert by_x_header.status_code == 200
+
+        by_bearer = await client.get(
+            "/api/v1/usage", headers={"Authorization": f"Bearer {secret}"}
+        )
+        assert by_bearer.status_code == 200
+
+        bad_key = await client.get("/api/v1/usage", headers={"X-API-Key": "dm_invalid"})
+        assert bad_key.status_code == 401
+
+        deleted = await client.delete(
+            f"/api/v1/api-keys/{key_id}", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert deleted.status_code == 200
+
+        revoked = await client.get("/api/v1/usage", headers={"X-API-Key": secret})
+        assert revoked.status_code == 401
+    finally:
+        await db_session.execute(text("DELETE FROM api_keys WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_tenancy_isolation_returns_404(client: AsyncClient, db_session: AsyncSession):
+    g1 = await client.post("/api/v1/auth/guest")
+    t1 = g1.json()["access_token"]
+    u1 = decode_token(t1)["sub"]
+
+    g2 = await client.post("/api/v1/auth/guest")
+    t2 = g2.json()["access_token"]
+    u2 = decode_token(t2)["sub"]
+
+    doc_id = str(uuid.uuid4())
+    conv_id = str(uuid.uuid4())
+    try:
+        db_session.add(Document(
+            id=doc_id, user_id=u1, name="secret.txt", mime_type="text/plain",
+            size_bytes=20, file_hash=uuid.uuid4().hex, storage_key=f"test/{doc_id}.txt",
+            status="ready", page_count=1, chunk_count=1, is_demo=False,
+        ))
+        db_session.add(DocPage(
+            id=str(uuid.uuid4()), document_id=doc_id, page_no=1,
+            text="Confidential salary $500000", char_count=27, is_scanned=False,
+        ))
+        db_session.add(Conversation(id=conv_id, user_id=u1, title="Secret chat"))
+        db_session.add(Message(id=str(uuid.uuid4()), conversation_id=conv_id, role="user", content="hi"))
+        await db_session.commit()
+
+        h2 = {"Authorization": f"Bearer {t2}"}
+        assert (await client.get(f"/api/v1/documents/{doc_id}", headers=h2)).status_code == 404
+        assert (await client.get(f"/api/v1/documents/{doc_id}/file", headers=h2)).status_code == 404
+        assert (await client.get(f"/api/v1/documents/{doc_id}/pages", headers=h2)).status_code == 404
+        assert (await client.get(f"/api/v1/documents/{doc_id}/events", headers=h2)).status_code == 404
+        assert (await client.delete(f"/api/v1/documents/{doc_id}", headers=h2)).status_code == 404
+        assert (
+            await client.post(f"/api/v1/documents/{doc_id}/summarize", headers=h2, json={})
+        ).status_code == 404
+        assert (
+            await client.post(f"/api/v1/documents/{doc_id}/extract", headers=h2, json={"preset": "invoice"})
+        ).status_code == 404
+        assert (
+            await client.post("/api/v1/chat", headers=h2, json={"document_ids": [doc_id], "question": "salary?"})
+        ).status_code == 404
+        assert (await client.get(f"/api/v1/conversations/{conv_id}/messages", headers=h2)).status_code == 404
+        assert (await client.get(f"/api/v1/conversations/{conv_id}/export", headers=h2)).status_code == 404
+        assert (await client.delete(f"/api/v1/conversations/{conv_id}", headers=h2)).status_code == 404
+
+        h1 = {"Authorization": f"Bearer {t1}"}
+        msgs = await client.get(f"/api/v1/conversations/{conv_id}/messages", headers=h1)
+        assert msgs.status_code == 200
+        assert len(msgs.json()) == 1
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
+        await db_session.execute(text("DELETE FROM conversations WHERE id = :c"), {"c": conv_id})
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_upload_validation_and_dedup(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch, tmp_path
+):
+    enqueued: list[str] = []
+
+    class _FakePool:
+        async def enqueue_job(self, name: str, doc_id: str):
+            enqueued.append(f"{name}:{doc_id}")
+
+    async def _fake_create_pool(_settings):
+        return _FakePool()
+
+    monkeypatch.setattr("app.routers.documents.create_pool", _fake_create_pool)
+    monkeypatch.setattr(settings, "storage_local_path", str(tmp_path))
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    try:
+        mismatch = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("fake.pdf", b"plain text pretending to be pdf", "application/pdf")},
+        )
+        assert mismatch.status_code == 415
+
+        bad_bytes = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("bad.txt", b"\xff\xfe\x00\x01", "application/octet-stream")},
+        )
+        assert bad_bytes.status_code == 415
+
+        payload = b"Invoice INV-99 total is $420.00."
+        up1 = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("note.txt", payload, "text/plain")},
+        )
+        assert up1.status_code == 200
+        doc_id = up1.json()[0]["id"]
+
+        up2 = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("note.txt", payload, "text/plain")},
+        )
+        assert up2.status_code == 200
+        assert up2.json()[0]["id"] == doc_id
+        assert len(enqueued) == 1
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_budget_cap_and_chat_sse_order(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    monkeypatch.setattr(settings, "llm_provider", "fake")
+    monkeypatch.setattr(settings, "embedding_provider", "fake")
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    doc_id = str(uuid.uuid4())
+    chunk_id = str(uuid.uuid4())
+    try:
+        user = await db_session.get(User, user_id)
+        assert user is not None and user.is_guest
+
+        db_session.add(Document(
+            id=doc_id, user_id=user_id, name="invoice.txt", mime_type="text/plain",
+            size_bytes=50, file_hash=uuid.uuid4().hex, storage_key=f"test/{doc_id}.txt",
+            status="ready", page_count=1, chunk_count=1, is_demo=False,
+        ))
+        db_session.add(DocPage(
+            id=str(uuid.uuid4()), document_id=doc_id, page_no=1,
+            text="ACME Supplies invoice total is $10,355.00.", char_count=41, is_scanned=False,
+        ))
+        db_session.add(Chunk(
+            id=chunk_id, document_id=doc_id, user_id=user_id, ordinal=0,
+            text="ACME Supplies invoice total is $10,355.00.", token_count=10,
+            section_title="Summary", page_start=1, page_end=1, char_start=0, char_end=41,
+            bboxes=[{"page": 1, "x0": 0.1, "y0": 0.1, "x1": 0.8, "y1": 0.2}],
+            embedding=[0.0] * settings.embedding_dim,
+        ))
+        await db_session.commit()
+
+        res = await client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"document_ids": [doc_id], "question": "What is the ACME Supplies invoice total?"},
+        )
+        assert res.status_code == 200
+        events = _parse_sse(res.text)
+        names = [name for name, _ in events]
+        assert names[0] == "conversation"
+        for required in ("status", "heat", "sources", "token", "citations", "usage", "done"):
+            assert required in names
+        assert names.index("sources") < names.index("token") < names.index("citations") < names.index("done")
+        citations_payload = dict(events)["citations"]
+        assert citations_payload["citations"][0]["chunk_id"] == chunk_id
+        assert dict(events)["done"]["ok"] is True
+
+        # Abstain on unmatched query
+        abstain_res = await client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"document_ids": [doc_id], "question": "xyzzy quantum unicorn"},
+        )
+        assert abstain_res.status_code == 200
+        abstain_events = dict(_parse_sse(abstain_res.text))
+        assert abstain_events["done"].get("abstained") is True
+
+        # Exceed guest daily spend cap
+        db_session.add(UsageLedger(
+            id=str(uuid.uuid4()), user_id=user_id, kind="chat", model="fake",
+            prompt_tokens=100, completion_tokens=50, cost_usd=settings.guest_daily_cost_cap_usd,
+        ))
+        await db_session.commit()
+
+        usage_res = await client.get("/api/v1/usage", headers=headers)
+        assert usage_res.status_code == 200
+        assert usage_res.json()["today_usd"] >= settings.guest_daily_cost_cap_usd
+
+        capped = await client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"document_ids": [doc_id], "question": "What is the total?"},
+        )
+        assert capped.status_code == 429
+        assert capped.json()["detail"]["error"]["code"] == "budget_exceeded"
+    finally:
+        await db_session.execute(text("DELETE FROM usage_ledger WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
+        await db_session.execute(text("DELETE FROM conversations WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_chat_followup_triggers_query_rewrite_and_logs_usage(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    from app.providers.llm.base import LLMProvider
+
+    class _Rewriter(LLMProvider):
+        @property
+        def name(self) -> str:
+            return "stub-fast"
+
+        async def stream(self, messages: list[dict], **kwargs):
+            yield "What is the ACME Supplies invoice due date?"
+
+        async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
+            return {}
+
+    monkeypatch.setattr(settings, "llm_provider", "fake")
+    monkeypatch.setattr(settings, "embedding_provider", "fake")
+    monkeypatch.setattr("app.services.rewrite.get_fast_llm_provider", lambda: _Rewriter())
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    doc_id = str(uuid.uuid4())
+    conv_id = str(uuid.uuid4())
+    chunk_id = str(uuid.uuid4())
+    try:
+        db_session.add(Document(
+            id=doc_id, user_id=user_id, name="invoice.txt", mime_type="text/plain",
+            size_bytes=50, file_hash=uuid.uuid4().hex, storage_key=f"test/{doc_id}.txt",
+            status="ready", page_count=1, chunk_count=1, is_demo=False,
+        ))
+        db_session.add(Chunk(
+            id=chunk_id, document_id=doc_id, user_id=user_id, ordinal=0,
+            text="ACME Supplies invoice due date is 2026-04-30.", token_count=10,
+            section_title="Terms", page_start=1, page_end=1, char_start=0, char_end=45,
+            bboxes=[{"page": 1, "x0": 0.1, "y0": 0.1, "x1": 0.8, "y1": 0.2}],
+            embedding=[0.0] * settings.embedding_dim,
+        ))
+        db_session.add(Conversation(id=conv_id, user_id=user_id, title="Invoice chat"))
+        db_session.add(Message(
+            id=str(uuid.uuid4()), conversation_id=conv_id, role="user", content="Who is the vendor?"
+        ))
+        db_session.add(Message(
+            id=str(uuid.uuid4()), conversation_id=conv_id, role="assistant", content="ACME Supplies [1]."
+        ))
+        await db_session.commit()
+
+        # Ambiguous pronoun follow-up: without rewriting, "When is it?" has no invoice tokens.
+        res = await client.post(
+            "/api/v1/chat",
+            headers=headers,
+            json={"conversation_id": conv_id, "document_ids": [doc_id], "question": "When is it?"},
+        )
+        assert res.status_code == 200
+        events = _parse_sse(res.text)
+        assert any(name == "status" and data.get("stage") == "rewriting" for name, data in events)
+        assert dict(events)["sources"]["sources"][0]["id"] == chunk_id
+
+        kinds = (await db_session.execute(
+            text("SELECT kind FROM usage_ledger WHERE user_id = :u"), {"u": user_id}
+        )).scalars().all()
+        assert "rewrite" in kinds
+    finally:
+        await db_session.execute(text("DELETE FROM usage_ledger WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
+        await db_session.execute(text("DELETE FROM conversations WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
