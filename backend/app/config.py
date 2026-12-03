@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     s3_secret_key: str | None = None
     s3_region: str = "us-east-1"
 
-    llm_provider: Literal["openai", "anthropic", "groq", "ollama", "opencode-go", "fake"] = "fake"
-    embedding_provider: Literal["openai", "local", "fake"] = "fake"
+    llm_provider: Literal["openai", "anthropic", "gemini", "groq", "ollama", "opencode-go", "fake"] = "fake"
+    embedding_provider: Literal["openai", "gemini", "local", "fake"] = "fake"
     reranker: Literal["none", "local"] = "none"
     llm_model_chat: str = "gpt-4o-mini"
     llm_model_fast: str = "gpt-4o-mini"
@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     embedding_dim: int = 1536
     openai_api_key: str | None = None
     openai_base_url: str | None = None
+    gemini_api_key: str | None = None
     groq_api_key: str | None = None
     groq_base_url: str = "https://api.groq.com/openai/v1"
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
@@ -93,6 +94,8 @@ class Settings(BaseSettings):
             raise ValueError("OPENCODE_API_KEY is required when LLM_PROVIDER=opencode-go")
         if self.llm_provider == "anthropic" and not self.anthropic_api_key:
             raise ValueError("ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic")
+        if (self.llm_provider == "gemini" or self.embedding_provider == "gemini") and not self.gemini_api_key:
+            raise ValueError("GEMINI_API_KEY is required when using gemini provider")
         return self
 
 

@@ -81,6 +81,8 @@ def test_should_abstain_rules():
     assert should_abstain([], 0.03, "local") is True
     assert should_abstain([], 0.5, "local") is False
     assert should_abstain([], 0.1, "openai") is True
+    assert should_abstain([], 0.1, "gemini") is True
+    assert should_abstain([], 0.5, "gemini") is False
     assert should_abstain(["c1"], 0.0, "openai") is False
 
 

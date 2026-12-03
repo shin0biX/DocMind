@@ -4,6 +4,7 @@ from app.config import settings
 from app.providers.llm.anthropic import AnthropicProvider
 from app.providers.llm.base import LLMProvider
 from app.providers.llm.fake import FakeLLMProvider
+from app.providers.llm.gemini import GeminiProvider
 from app.providers.llm.openai import OpenAICompatibleProvider
 
 
@@ -37,6 +38,12 @@ def _provider_for(model: str, suffix: str = "") -> LLMProvider:
             base_url=settings.anthropic_base_url,
             model=model,
             name=f"anthropic{suffix}",
+        )
+    if settings.llm_provider == "gemini":
+        return GeminiProvider(
+            api_key=settings.gemini_api_key or "",
+            model=model,
+            name=f"gemini{suffix}",
         )
     if settings.llm_provider == "opencode-go":
         return OpenAICompatibleProvider(

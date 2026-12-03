@@ -73,7 +73,7 @@ def similarity_threshold(embedding_provider: str) -> float:
     Feature-hash and neural embeddings do not share a scale, so the floor is
     per provider instead of a single number plus a provider name check.
     """
-    if embedding_provider == "openai":
+    if embedding_provider in {"openai", "gemini"}:
         return settings.min_similarity
     return settings.local_min_similarity
 
