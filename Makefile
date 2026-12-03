@@ -13,4 +13,4 @@ lint:
 	cd backend && uv run ruff check . && cd ../frontend && npm run lint
 
 eval:
-	cd evals && python run_evals.py
+	PYTHONPATH=backend uv run python evals/run_evals.py
