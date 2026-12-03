@@ -3,14 +3,19 @@ from __future__ import annotations
 from app.config import settings
 from app.models.base import Base, TimestampMixin, UUIDMixin
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, Integer, String, Text
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 
 class DocPage(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "doc_pages"
 
-    document_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    document_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("documents.id", ondelete="CASCADE", deferrable=True, initially="DEFERRED"),
+        index=True,
+        nullable=False,
+    )
     page_no: Mapped[int] = mapped_column(Integer, nullable=False)
     width: Mapped[float | None] = mapped_column(nullable=True)
     height: Mapped[float | None] = mapped_column(nullable=True)
@@ -25,7 +30,12 @@ class DocPage(UUIDMixin, TimestampMixin, Base):
 class Chunk(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "chunks"
 
-    document_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
+    document_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("documents.id", ondelete="CASCADE", deferrable=True, initially="DEFERRED"),
+        index=True,
+        nullable=False,
+    )
     user_id: Mapped[str] = mapped_column(String, index=True, nullable=False)
     ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)

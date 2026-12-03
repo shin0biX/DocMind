@@ -173,6 +173,14 @@ async def test_tenancy_isolation_returns_404(client: AsyncClient, db_session: As
         msgs = await client.get(f"/api/v1/conversations/{conv_id}/messages", headers=h1)
         assert msgs.status_code == 200
         assert len(msgs.json()) == 1
+
+        # Creating a conversation referencing another user's document must return 404.
+        bad_conv = await client.post(
+            "/api/v1/conversations",
+            headers=h2,
+            json={"title": "Stolen ref", "document_ids": [doc_id]},
+        )
+        assert bad_conv.status_code == 404
     finally:
         await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
         await db_session.execute(text("DELETE FROM conversations WHERE id = :c"), {"c": conv_id})
@@ -646,4 +654,98 @@ async def test_readyz_rate_limit_and_guest_purge(
         await app_engine.dispose()
         await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": expired_id, "b": active_id})
         await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": expired_id, "b": active_id})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_delete_document_and_conversation_cascade(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch, tmp_path
+):
+    from app.models import ConversationDocument, Extraction, QuestionBank, QuestionBankItem, Summary
+
+    monkeypatch.setattr(settings, "storage_local_path", str(tmp_path))
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    doc_id = str(uuid.uuid4())
+    conv_id = str(uuid.uuid4())
+    bank_id = str(uuid.uuid4())
+    storage_key = f"{user_id}/{doc_id}.txt"
+    stored_file = tmp_path / storage_key
+    stored_file.parent.mkdir(parents=True, exist_ok=True)
+    stored_file.write_bytes(b"cascade test content")
+
+    try:
+        db_session.add(Document(
+            id=doc_id, user_id=user_id, name="cascade.txt", mime_type="text/plain",
+            size_bytes=20, file_hash=uuid.uuid4().hex, storage_key=storage_key,
+            status="ready", page_count=1, chunk_count=1, is_demo=False,
+        ))
+        db_session.add(DocPage(
+            id=str(uuid.uuid4()), document_id=doc_id, page_no=1,
+            text="cascade test content", char_count=20, is_scanned=False,
+        ))
+        db_session.add(Chunk(
+            id=str(uuid.uuid4()), document_id=doc_id, user_id=user_id, ordinal=0,
+            text="cascade test content", token_count=5, section_title=None,
+            page_start=1, page_end=1, char_start=0, char_end=20, bboxes=[],
+            embedding=[0.0] * settings.embedding_dim,
+        ))
+        db_session.add(Summary(
+            id=str(uuid.uuid4()), document_id=doc_id, model="fake", prompt_version="v1",
+            result={"tldr": "t", "key_points": [], "action_items": []},
+        ))
+        db_session.add(Extraction(
+            id=str(uuid.uuid4()), document_id=doc_id, user_id=user_id, name="custom",
+            schema={"type": "object"}, result={}, status="ready",
+        ))
+        db_session.add(QuestionBank(
+            id=bank_id, document_id=doc_id, user_id=user_id, name="q", source="uploaded",
+            status="ready", item_count=1,
+        ))
+        db_session.add(QuestionBankItem(
+            id=str(uuid.uuid4()), bank_id=bank_id, ordinal=1, question="What?",
+            answer="That.", status="done", citations=[],
+        ))
+        db_session.add(Conversation(id=conv_id, user_id=user_id, title="Cascade chat"))
+        db_session.add(ConversationDocument(conversation_id=conv_id, document_id=doc_id))
+        db_session.add(Message(
+            id=str(uuid.uuid4()), conversation_id=conv_id, role="user", content="What?"
+        ))
+        await db_session.commit()
+
+        del_doc = await client.delete(f"/api/v1/documents/{doc_id}", headers=headers)
+        assert del_doc.status_code == 200
+        assert not stored_file.exists()
+
+        for table, col in [
+            ("doc_pages", "document_id"),
+            ("chunks", "document_id"),
+            ("summaries", "document_id"),
+            ("extractions", "document_id"),
+            ("question_banks", "document_id"),
+            ("conversation_documents", "document_id"),
+        ]:
+            rem = (await db_session.execute(
+                text(f"SELECT count(*) FROM {table} WHERE {col} = :id"), {"id": doc_id}
+            )).scalar_one()
+            assert rem == 0, f"{table} left orphan rows after document delete"
+        item_rem = (await db_session.execute(
+            text("SELECT count(*) FROM question_bank_items WHERE bank_id = :b"), {"b": bank_id}
+        )).scalar_one()
+        assert item_rem == 0
+
+        del_conv = await client.delete(f"/api/v1/conversations/{conv_id}", headers=headers)
+        assert del_conv.status_code == 200
+        msg_rem = (await db_session.execute(
+            text("SELECT count(*) FROM messages WHERE conversation_id = :c"), {"c": conv_id}
+        )).scalar_one()
+        assert msg_rem == 0
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM conversations WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
         await db_session.commit()
