@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from asyncio import wait_for
+from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from uuid import uuid4
 
 from app.config import settings
@@ -17,7 +20,7 @@ from app.services.general import general_messages
 from app.services.retrieval import Retrieved, retrieve
 from app.services.rewrite import rewrite_question
 from app.services.routing import can_answer_without_documents, route_question
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import desc, select
@@ -90,8 +93,49 @@ def build_sources(chunks: list[Retrieved]) -> str:
     return "\n\n".join(blocks)
 
 
+async def with_sse_heartbeats(
+    producer,
+    is_disconnected: Callable[[], Awaitable[bool]],
+    interval: float = 15.0,
+):
+    """Emit SSE comment heartbeats on idle spans and abort streaming if client disconnects."""
+    iterator = producer.__aiter__()
+    next_task: asyncio.Task | None = asyncio.create_task(iterator.__anext__())
+    try:
+        while next_task is not None:
+            if await is_disconnected():
+                break
+            done, _ = await asyncio.wait({next_task}, timeout=interval)
+            if not done:
+                if await is_disconnected():
+                    break
+                yield ": heartbeat\n\n"
+                continue
+            try:
+                chunk = next_task.result()
+            except StopAsyncIteration:
+                next_task = None
+                break
+            yield chunk
+            next_task = asyncio.create_task(iterator.__anext__())
+    finally:
+        if next_task is not None and not next_task.done():
+            next_task.cancel()
+            with suppress(BaseException):
+                await next_task
+        aclose = getattr(iterator, "aclose", None)
+        if aclose is not None:
+            with suppress(BaseException):
+                await aclose()
+
+
 @router.post("/chat")
-async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def chat(
+    body: ChatIn,
+    request: Request,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     for did in body.document_ids:
         result = await db.execute(select(Document).where(Document.id == did))
         doc = result.scalar_one_or_none()
@@ -331,4 +375,7 @@ async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: Async
                       {"supported": supported, "total": total}, heat, usage)
         yield sse("done", {"ok": True})
 
-    return StreamingResponse(stream(), media_type="text/event-stream")
+    return StreamingResponse(
+        with_sse_heartbeats(stream(), request.is_disconnected),
+        media_type="text/event-stream",
+    )

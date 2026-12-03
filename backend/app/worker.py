@@ -4,16 +4,30 @@ import asyncio
 import json
 import os
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Chunk, DocPage, Document, QuestionBank, QuestionBankItem
+from app.models import (
+    ApiKey,
+    Chunk,
+    Conversation,
+    DocPage,
+    Document,
+    Extraction,
+    QuestionBank,
+    QuestionBankItem,
+    UsageLedger,
+    User,
+)
 from app.providers.embeddings import get_embedding_provider
 from app.services import ingest
-from app.services.chunking import attach_provenance, chunk_pages
+from app.services.budget import compute_cost
+from app.services.chunking import attach_provenance, chunk_pages, count_tokens
 from app.services.question_bank import answer_question
 from app.services.storage import get_storage
+from arq import cron
 from arq.connections import RedisSettings
 from redis.asyncio import Redis
 from sqlalchemy import delete, select
@@ -132,6 +146,27 @@ async def process_document(ctx, document_id: str):
                              page_end=chunk.page_end, char_start=chunk.char_start,
                              char_end=chunk.char_end, bboxes=chunk.bboxes, embedding=vec))
             doc.chunk_count = len(chunks)
+            if texts:
+                emb_tokens = sum(count_tokens(t) for t in texts)
+                emb_model = (
+                    settings.embedding_model
+                    if settings.embedding_provider in {"openai", "gemini"}
+                    else settings.embedding_provider
+                )
+                emb_cost = (
+                    compute_cost(emb_model, emb_tokens, 0)
+                    if settings.embedding_provider in {"openai", "gemini"}
+                    else 0.0
+                )
+                db.add(UsageLedger(
+                    id=str(uuid.uuid4()),
+                    user_id=doc.user_id,
+                    kind="embed",
+                    model=emb_model,
+                    prompt_tokens=emb_tokens,
+                    completion_tokens=0,
+                    cost_usd=emb_cost,
+                ))
             await db.commit()
             await _set_status(db, doc, "ready")
         except Exception as exc:
@@ -232,7 +267,46 @@ async def process_question_bank(ctx, bank_id: str):
     await _publish_bank(bank_id, "ready", 100, total, total)
 
 
+async def purge_expired_guests(ctx=None) -> int:
+    """Remove expired guest sessions and their documents, files, conversations, and ledger rows."""
+    storage = get_storage()
+    now = datetime.now(UTC)
+    async with SessionLocal() as db:
+        expired_ids = (
+            await db.execute(
+                select(User.id).where(
+                    User.is_guest.is_(True),
+                    User.expires_at.is_not(None),
+                    User.expires_at < now,
+                )
+            )
+        ).scalars().all()
+        if not expired_ids:
+            return 0
+
+        docs = (
+            await db.execute(
+                select(Document).where(Document.user_id.in_(expired_ids), Document.is_demo.is_(False))
+            )
+        ).scalars().all()
+        for doc in docs:
+            try:
+                await storage.delete(doc.storage_key)
+            except Exception:
+                pass
+            await db.delete(doc)
+
+        await db.execute(delete(Extraction).where(Extraction.user_id.in_(expired_ids)))
+        await db.execute(delete(Conversation).where(Conversation.user_id.in_(expired_ids)))
+        await db.execute(delete(UsageLedger).where(UsageLedger.user_id.in_(expired_ids)))
+        await db.execute(delete(ApiKey).where(ApiKey.user_id.in_(expired_ids)))
+        await db.execute(delete(User).where(User.id.in_(expired_ids)))
+        await db.commit()
+        return len(expired_ids)
+
+
 class WorkerSettings:
-    functions = [process_document, process_question_bank]
+    functions = [process_document, process_question_bank, purge_expired_guests]
+    cron_jobs = [cron(purge_expired_guests, minute=0)]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 4

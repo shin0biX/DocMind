@@ -318,7 +318,7 @@ async def test_budget_cap_and_chat_sse_order(
             json={"document_ids": [doc_id], "question": "What is the total?"},
         )
         assert capped.status_code == 429
-        assert capped.json()["detail"]["error"]["code"] == "budget_exceeded"
+        assert capped.json()["error"]["code"] == "budget_exceeded"
     finally:
         await db_session.execute(text("DELETE FROM usage_ledger WHERE user_id = :u"), {"u": user_id})
         await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
@@ -569,4 +569,81 @@ async def test_summary_cache_refresh_and_usage_ledger(
         await db_session.execute(text("DELETE FROM summaries WHERE document_id = :d"), {"d": doc_id})
         await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
         await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_readyz_rate_limit_and_guest_purge(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+
+    from app.worker import purge_expired_guests
+
+    ready = await client.get("/readyz")
+    assert ready.status_code == 200
+    assert ready.json()["postgres"] == "ok"
+    assert ready.json()["redis"] == "ok"
+
+    # Rate limiter test with low per-minute threshold and in-memory mock Redis
+    counts: dict[str, int] = {}
+
+    class _FakeRedis:
+        async def incr(self, key: str) -> int:
+            counts[key] = counts.get(key, 0) + 1
+            return counts[key]
+
+        async def expire(self, key: str, ttl: int) -> None:
+            return None
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr(settings, "rate_limit_per_min", 2)
+    monkeypatch.setattr("app.services.ratelimit.Redis.from_url", lambda _url: _FakeRedis())
+
+    r1 = await client.post("/api/v1/auth/guest")
+    r2 = await client.post("/api/v1/auth/guest")
+    r3 = await client.post("/api/v1/auth/guest")
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r3.status_code == 429
+    assert r3.json()["error"]["code"] == "rate_limited"
+
+    for res in (r1, r2):
+        uid = decode_token(res.json()["access_token"])["sub"]
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": uid})
+    await db_session.commit()
+
+    # Guest purge deletes expired guests and their rows, keeping active guests
+    from app.db import engine as app_engine
+
+    expired_id = str(uuid.uuid4())
+    active_id = str(uuid.uuid4())
+    exp_doc = str(uuid.uuid4())
+
+    db_session.add(User(
+        id=expired_id, is_guest=True, expires_at=datetime.now(UTC) - timedelta(hours=1),
+    ))
+    db_session.add(User(
+        id=active_id, is_guest=True, expires_at=datetime.now(UTC) + timedelta(hours=23),
+    ))
+    db_session.add(Document(
+        id=exp_doc, user_id=expired_id, name="old.txt", mime_type="text/plain",
+        size_bytes=10, file_hash=uuid.uuid4().hex, storage_key=f"nonexistent/{exp_doc}.txt",
+        status="ready", page_count=1, chunk_count=0, is_demo=False,
+    ))
+    await db_session.commit()
+
+    try:
+        purged = await purge_expired_guests()
+        assert purged >= 1
+        db_session.expire_all()
+        assert await db_session.get(User, expired_id) is None
+        assert await db_session.get(Document, exp_doc) is None
+        assert await db_session.get(User, active_id) is not None
+    finally:
+        await app_engine.dispose()
+        await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": expired_id, "b": active_id})
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": expired_id, "b": active_id})
         await db_session.commit()

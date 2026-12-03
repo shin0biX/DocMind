@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from app.config import settings
+from app.db import SessionLocal
 from app.routers import (
     api_keys,
     auth,
@@ -14,15 +15,18 @@ from app.routers import (
     summaries,
     usage,
 )
-from fastapi import FastAPI
+from app.services.ratelimit import check_rate_limit, client_identifiers
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+from sqlalchemy import text
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: verify config is loadable (already done at import).
     yield
-    # Shutdown: nothing yet.
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -34,6 +38,56 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _error_payload(code: str, message: str) -> dict:
+    return {"error": {"code": code, "message": message}}
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if request.url.path.startswith("/api/v1"):
+        host = request.client.host if request.client else "unknown"
+        identifiers = client_identifiers(
+            host,
+            request.headers.get("authorization"),
+            request.headers.get("x-api-key"),
+        )
+        for ident in identifiers:
+            allowed, _ = await check_rate_limit(ident, scope="api")
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content=_error_payload("rate_limited", "Rate limit exceeded. Try again shortly."),
+                )
+    return await call_next(request)
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException):
+    if isinstance(exc.detail, dict) and isinstance(exc.detail.get("error"), dict):
+        payload = exc.detail
+    else:
+        code = f"http_{exc.status_code}"
+        if exc.status_code == 401:
+            code = "unauthorized"
+        elif exc.status_code == 404:
+            code = "not_found"
+        elif exc.status_code == 409:
+            code = "conflict"
+        elif exc.status_code == 415:
+            code = "unsupported_media_type"
+        elif exc.status_code == 429:
+            code = "rate_limited"
+        payload = _error_payload(code, str(exc.detail))
+    return JSONResponse(status_code=exc.status_code, content=payload, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError):
+    msg = "; ".join(f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in exc.errors())
+    return JSONResponse(status_code=422, content=_error_payload("validation_error", msg))
+
 
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
@@ -53,4 +107,35 @@ async def healthz():
 
 @app.get("/readyz")
 async def readyz():
-    return {"status": "ready"}
+    pg_ok = False
+    redis_ok = False
+    try:
+        async with SessionLocal() as db:
+            await db.execute(text("SELECT 1"))
+            pg_ok = True
+    except Exception:
+        pg_ok = False
+
+    redis_client = None
+    try:
+        redis_client = Redis.from_url(settings.redis_url)
+        redis_ok = bool(await redis_client.ping())
+    except Exception:
+        redis_ok = False
+    finally:
+        if redis_client is not None:
+            try:
+                await redis_client.aclose()
+            except Exception:
+                pass
+
+    if pg_ok and redis_ok:
+        return {"status": "ready", "postgres": "ok", "redis": "ok"}
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": {"code": "not_ready", "message": "Dependencies unavailable"},
+            "postgres": "ok" if pg_ok else "error",
+            "redis": "ok" if redis_ok else "error",
+        },
+    )

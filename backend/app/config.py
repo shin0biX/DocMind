@@ -75,6 +75,7 @@ class Settings(BaseSettings):
 
     user_daily_cost_cap_usd: float = 2.00
     guest_daily_cost_cap_usd: float = 0.25
+    rate_limit_per_min: int = 120
 
     jwt_secret: str = Field(..., min_length=32)
     cors_origins: str = "http://localhost:5173"
