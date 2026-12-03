@@ -67,14 +67,17 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [isPdf, setIsPdf] = useState(false);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
   const pageCount = pdf?.numPages ?? pages.length;
 
   useEffect(() => {
     let cancelled = false;
     let loadingTask: ReturnType<typeof getDocument> | null = null;
+    let objectUrl: string | null = null;
     setPdf(null);
     setIsPdf(false);
+    setImageUrl(null);
     setError('');
 
     if (!documentId) return;
@@ -82,6 +85,13 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
       try {
         const res = await fetchFile(documentId);
         const contentType = res.headers.get('content-type') || '';
+        if (contentType.startsWith('image/')) {
+          const blob = await res.blob();
+          if (cancelled) return;
+          objectUrl = URL.createObjectURL(blob);
+          setImageUrl(objectUrl);
+          return;
+        }
         if (!contentType.includes('application/pdf')) return;
         const data = await res.arrayBuffer();
         loadingTask = getDocument({ data });
@@ -102,6 +112,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
     return () => {
       cancelled = true;
       void loadingTask?.destroy();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [documentId]);
 
@@ -207,6 +218,22 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
                 }}
               />
             ))}
+          </div>
+        ) : imageUrl ? (
+          <div className="m-4 space-y-4">
+            <img
+              src={imageUrl}
+              alt={`Document image ${current}`}
+              className="block bg-paper border-3 border-ink shadow-[8px_8px_0_#111] mx-auto max-w-full h-auto"
+            />
+            {page?.text && (
+              <div className="bg-paper border-3 border-ink p-6">
+                <p className="font-mono text-[10px] uppercase tracking-widest text-muted mb-2">TRANSCRIBED TEXT</p>
+                <p className="font-serif text-sm leading-relaxed whitespace-pre-wrap">
+                  {renderHighlightedText(page.text, highlight?.page === current ? highlight.snippet : undefined)}
+                </p>
+              </div>
+            )}
           </div>
         ) : (
           <div className="bg-paper border-3 border-ink shadow-[8px_8px_0_#111] p-8 m-4 min-h-[600px]">

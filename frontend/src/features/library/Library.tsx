@@ -63,6 +63,23 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
     }
   }
 
+  async function reprocess(id: string) {
+    setError('');
+    try {
+      await api(`/documents/${id}/reprocess`, { method: 'POST' });
+      onRefresh();
+    } catch (err) {
+      setError(`RETRY FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
+    }
+  }
+
+  const processingDoc = docs.find((d) => !['ready', 'failed'].includes(d.status));
+  const stageMessage = processingDoc?.status === 'ocr'
+    ? `OCR IN PROGRESS · TRANSCRIBING SCANNED PAGES (${processingDoc.name})`
+    : processingDoc
+      ? `${processingDoc.status.toUpperCase()} · ${processingDoc.name}`
+      : 'UPLOADING FILES';
+
   return (
     <div className="min-h-screen bg-bone text-ink font-sans flex flex-col">
       <header className="bg-ink text-bone h-14 flex items-center px-6 shrink-0">
@@ -88,7 +105,7 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
         <input
           ref={inputRef}
           type="file"
-          accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+          accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.rtf,.md,.markdown,.txt,.log,.csv,.tsv,.json,.jsonl,.html,.htm,.xml,.yaml,.yml,.png,.jpg,.jpeg,.webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/rtf,text/markdown,text/plain,text/csv,text/tab-separated-values,application/json,text/html,image/png,image/jpeg,image/webp"
           multiple
           className="hidden"
           onChange={(e) => e.target.files && upload(e.target.files)}
@@ -106,7 +123,7 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
           className={`border-3 border-dashed border-ink bg-paper p-10 md:p-16 text-center ${dragging ? 'bg-evidence' : ''}`}
         >
           <p className="font-mono text-sm font-bold mb-3">{dragging ? 'DROP TO UPLOAD' : 'DRAG FILES HERE'}</p>
-          <p className="text-muted mb-5">PDF, DOCX or TXT · up to 25 MB · multiple files supported</p>
+          <p className="text-muted mb-5">PDF, DOC/DOCX, PPT/PPTX, XLSX, MD, CSV, HTML, JSON, RTF, TXT &amp; Images · up to 25 MB</p>
           <button
             onClick={() => inputRef.current?.click()}
             disabled={uploading}
@@ -116,7 +133,7 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
           </button>
         </section>
 
-        <ProgressBar label="UPLOADING FILES" active={uploading} />
+        <ProgressBar label={stageMessage} active={uploading || Boolean(processingDoc)} />
         {error && <p className="border-3 border-ink bg-evidence p-3 mt-5 font-mono text-xs font-bold">{error}</p>}
 
         <section className="mt-10">
@@ -149,6 +166,15 @@ export default function Library({ docs, onOpen, onRefresh }: Props) {
                     >
                       OPEN
                     </button>
+                    {doc.status === 'failed' && !doc.is_demo && (
+                      <button
+                        onClick={() => void reprocess(doc.id)}
+                        aria-label={`Retry ${doc.name}`}
+                        className="border-l-3 border-ink px-4 bg-evidence font-mono text-[11px] font-bold min-h-[44px] hover:bg-action hover:text-white"
+                      >
+                        RETRY
+                      </button>
+                    )}
                     {!doc.is_demo && (
                       <button
                         onClick={() => setConfirmId(confirmId === doc.id ? null : doc.id)}

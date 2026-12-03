@@ -5,6 +5,7 @@ import PageMap from '../pagemap/PageMap';
 import Ask from '../ask/Ask';
 import Summary from '../summary/Summary';
 import Extract from '../extract/Extract';
+import Library from '../library/Library';
 
 afterEach(() => {
   cleanup();
@@ -82,5 +83,22 @@ describe('Summary & Extract', () => {
     expect(screen.getByLabelText('Field name 1')).toHaveValue('party_a');
     fireEvent.click(screen.getByRole('button', { name: '+ ADD FIELD' }));
     expect(screen.getByLabelText('Field name 3')).toBeInTheDocument();
+  });
+});
+
+describe('Library', () => {
+  it('shows active OCR progress banner and retry button on failed docs', () => {
+    render(
+      <Library
+        docs={[
+          { id: 'd1', name: 'slides.pptx', status: 'ocr', page_count: 6, chunk_count: 0 },
+          { id: 'd2', name: 'broken.doc', status: 'failed', page_count: 1, chunk_count: 0 },
+        ]}
+        onOpen={vi.fn()}
+        onRefresh={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/OCR IN PROGRESS/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry broken.doc' })).toBeInTheDocument();
   });
 });
