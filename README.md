@@ -2,7 +2,7 @@
 
 **Ask your documents. Get answers with validated citations.**
 
-DocMind is a document workbench: upload PDF, DOCX or TXT files, then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document use retrieval and validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
+DocMind is a document workbench: upload PDF, DOCX or TXT files, then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
 
 ## Why it's different
 
@@ -32,7 +32,7 @@ flowchart LR
 - **Database**: Postgres 16 + pgvector (HNSW cosine) + full-text search (tsvector/GIN).
 - **Jobs**: Redis + arq worker (state machine, retries, idempotent).
 - **Parsing**: PyMuPDF, pdfplumber, python-docx, tiktoken, optional OCR.
-- **Providers**: thin interfaces for LLM/embedding/reranker — OpenAI-compatible, Anthropic, local, and deterministic **fake** providers (the whole suite runs offline with `LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake`).
+- **Providers**: thin interfaces for LLM/embedding/reranker — native Google Gemini (`google-genai` Interactions + `embed_content`), OpenAI-compatible, Anthropic, local, and deterministic **fake** providers (the whole suite runs offline with `LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake`).
 - **Web**: React 18, Vite, TypeScript strict, Tailwind 3, TanStack Query, Zustand.
 
 ## Quick start
@@ -69,6 +69,22 @@ Pages where both produce no usable text are stamped in the viewer as `SCANNED PA
 ### Structure-aware parsing
 
 PDF text layers are usually a stream of visual lines, which used to merge a whole page into one chunk. The parser now recognises section headings (`Answers (Short Questions)`, `Q. No. Long Answer Questions`, `Unit 3: …`) even when the PDF splits them over several lines (`Q.` / `No.` / `Short Answer Questions`), and gives every numbered item its own paragraph and chunk. Asked for "the answer to short question 8", retrieval pulls the exact `8.` item from the short-answers section instead of a nearby blob.
+
+### Test with Google Gemini
+
+DocMind includes native Google Gemini LLM (`google-genai` Interactions API) and embedding (`gemini-embedding-2`) providers:
+
+```dotenv
+LLM_PROVIDER=gemini
+EMBEDDING_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_api_key
+LLM_MODEL_CHAT=gemini-4-hydrogen
+LLM_MODEL_FAST=gemini-4-hydrogen
+EMBEDDING_MODEL=gemini-embedding-2
+EMBEDDING_DIM=1536
+```
+
+Restart the API and worker (and run `scripts/reembed.py` if switching embeddings on existing documents).
 
 ### Test with OpenCode Go
 
@@ -198,7 +214,11 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 
 ## Evals
 
-`evals/dataset.jsonl` contains 30 questions over the three demo documents (including 5+ unanswerable). `make eval` runs them and writes `evals/report.md` plus a chart. CI runs a small fake-provider subset. See `evals/report.md` for the latest results.
+`evals/dataset.jsonl` contains 30 questions over the three demo documents (including 9 unanswerable). Run `make eval` for the offline retrieval/grounding baseline, or `PYTHONPATH=backend uv run python evals/run_evals.py --mode api` against a live server. Results are written to [evals/report.md](evals/report.md) and [evals/report.png](evals/report.png).
+
+Latest offline baseline (`local` embeddings + `fake` LLM): **90.5% Hit@5**, **0.803 MRR**, **0.0% false-abstain rate**, **55.6% unanswerable abstention accuracy** (median latency **23.4 ms**).
+
+![DocMind Evaluation Chart](evals/report.png)
 
 ## Status
 

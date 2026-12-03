@@ -8,9 +8,10 @@
 - [x] M5 Proof. Demo doc generator, 30-question eval dataset, eval runner, README case study with Mermaid diagram, 60-second demo video script. (Real-provider eval run pending — requires API keys.)
 
 ## Verification
-- `ruff check backend`: clean
-- `pytest`: 24 passed
+- `ruff check backend evals`: clean
+- `pytest`: 47 passed (unit, providers, query rewriting, evals, and Postgres API auth/tenancy/upload/budget/SSE tests)
 - `npm run build`: success
+- `make eval` (offline baseline): 90.5% Hit@5, 0.803 MRR, 0.0% false-abstain rate across 30 questions (`evals/report.md` + `evals/report.png`)
 - `/healthz`, `/readyz`: verified live via uvicorn
 - Playwright e2e: 6 passed (demo replay, Page Map lit tile, grounded claim chip; stale-token recovery and PDF upload/open; original PDF canvas viewer; delete with confirmation; summary survives tab switches; question bank)
 - Live OpenCode Go test: `hy4-flash-free` answered an uploaded-document question with a valid citation.
