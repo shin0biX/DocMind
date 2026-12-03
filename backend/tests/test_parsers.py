@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import io
+import struct
+
+import pytest
+from app.services.chunking import chunk_pages
+from app.services.ingest import parse_document, validate_upload, vision_ocr_image
+
+
+def _make_ole2(stream_name: str, payload: bytes) -> bytes:
+    """Build a minimal valid OLE2 Compound Binary File with a single stream >= 4096 bytes."""
+    sector_size = 512
+    # Pad payload to >= 4096 bytes so it uses regular FAT sectors (not MiniFAT).
+    stream_data = payload + b"\x00" * max(4096 - len(payload), 0)
+    stream_sectors = (len(stream_data) + sector_size - 1) // sector_size
+    stream_data = stream_data.ljust(stream_sectors * sector_size, b"\x00")
+
+    # Layout: Header (512B) | Sec 0: FAT | Sec 1: Directory | Sec 2..: Stream
+    header = bytearray(512)
+    header[0:8] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+    struct.pack_into("<HH", header, 0x18, 0x003E, 0x0003)  # minor, major v3
+    struct.pack_into("<H", header, 0x1C, 0xFFFE)  # little-endian
+    struct.pack_into("<HH", header, 0x1E, 9, 6)  # 512B sector, 64B mini sector
+    struct.pack_into("<I", header, 0x2C, 1)  # 1 FAT sector
+    struct.pack_into("<I", header, 0x30, 1)  # First dir sector = 1
+    struct.pack_into("<I", header, 0x38, 4096)  # MiniStreamCutoff
+    struct.pack_into("<II", header, 0x3C, 0xFFFFFFFE, 0)  # no miniFAT
+    struct.pack_into("<II", header, 0x44, 0xFFFFFFFE, 0)  # no DIFAT
+    for i in range(109):
+        struct.pack_into("<I", header, 0x4C + i * 4, 0 if i == 0 else 0xFFFFFFFF)
+
+    fat = bytearray(512)
+    struct.pack_into("<I", fat, 0, 0xFFFFFFFD)  # FAT sector itself
+    struct.pack_into("<I", fat, 4, 0xFFFFFFFE)  # Dir sector
+    for s in range(stream_sectors):
+        nxt = (2 + s + 1) if s + 1 < stream_sectors else 0xFFFFFFFE
+        struct.pack_into("<I", fat, (2 + s) * 4, nxt)
+    for s in range(2 + stream_sectors, 128):
+        struct.pack_into("<I", fat, s * 4, 0xFFFFFFFF)
+
+    directory = bytearray(512)
+    # Entry 0: Root Entry
+    root_name = "Root Entry".encode("utf-16-le") + b"\x00\x00"
+    directory[0:len(root_name)] = root_name
+    struct.pack_into("<H", directory, 0x40, len(root_name))
+    directory[0x42] = 5  # Root Storage
+    directory[0x43] = 1  # black
+    struct.pack_into("<III", directory, 0x44, 0xFFFFFFFF, 0xFFFFFFFF, 1)  # child = 1
+    struct.pack_into("<II", directory, 0x74, 0xFFFFFFFE, 0)
+
+    # Entry 1: Target stream
+    e1 = 128
+    sname = stream_name.encode("utf-16-le") + b"\x00\x00"
+    directory[e1:e1 + len(sname)] = sname
+    struct.pack_into("<H", directory, e1 + 0x40, len(sname))
+    directory[e1 + 0x42] = 2  # Stream
+    directory[e1 + 0x43] = 1
+    struct.pack_into("<III", directory, e1 + 0x44, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF)
+    struct.pack_into("<II", directory, e1 + 0x74, 2, len(stream_data))
+
+    return bytes(header) + bytes(fat) + bytes(directory) + stream_data
+
+
+def test_pptx_parsing_slides_tables_and_notes(tmp_path):
+    from pptx import Presentation
+
+    prs = Presentation()
+    s1 = prs.slides.add_slide(prs.slide_layouts[1])
+    s1.shapes.title.text = "Architecture Overview"
+    s1.placeholders[1].text = "FastAPI backend with pgvector hybrid retrieval."
+    s1.notes_slide.notes_text_frame.text = "Mention RRF + MMR."
+
+    s2 = prs.slides.add_slide(prs.slide_layouts[5])
+    s2.shapes.title.text = "Metrics"
+    table = s2.shapes.add_table(2, 2, 100, 100, 400, 200).table
+    table.cell(0, 0).text = "Metric"
+    table.cell(0, 1).text = "Score"
+    table.cell(1, 0).text = "Hit@5"
+    table.cell(1, 1).text = "90.5%"
+
+    path = tmp_path / "deck.pptx"
+    prs.save(str(path))
+    data = path.read_bytes()
+    mime = validate_upload(data, "deck.pptx")
+    assert mime.endswith("presentationml.presentation")
+
+    pages = parse_document(str(path), mime)
+    assert len(pages) == 2
+    assert "Architecture Overview" in pages[0].text
+    assert "Mention RRF + MMR." in pages[0].text
+    assert "| Hit@5 | 90.5% |" in pages[1].text
+    chunks = chunk_pages(pages)
+    assert chunks[0].section_title == "Slide 1: Architecture Overview"
+
+
+def test_xlsx_parsing_creates_markdown_tables(tmp_path):
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Budget"
+    ws.append(["Item", "Amount"])
+    ws.append(["Server", 1200])
+    path = tmp_path / "sheet.xlsx"
+    wb.save(str(path))
+
+    data = path.read_bytes()
+    mime = validate_upload(data, "sheet.xlsx")
+    assert mime.endswith("spreadsheetml.sheet")
+    pages = parse_document(str(path), mime)
+    assert "## Sheet: Budget" in pages[0].text
+    assert "| Server | 1200 |" in pages[0].text
+
+
+def test_markdown_csv_json_html_rtf_yaml_parsing(tmp_path):
+    md = tmp_path / "guide.md"
+    md.write_bytes(b"# Intro\nWelcome to DocMind.\n\n## Setup\nRun make up.")
+    md_mime = validate_upload(md.read_bytes(), "guide.md")
+    assert md_mime == "text/markdown"
+    md_pages = parse_document(str(md), md_mime)
+    chunks = chunk_pages(md_pages)
+    assert any(c.section_title == "Setup" for c in chunks)
+
+    csv_file = tmp_path / "data.csv"
+    csv_file.write_bytes(b"name,total\nACME,500\n")
+    csv_mime = validate_upload(csv_file.read_bytes(), "data.csv")
+    assert csv_mime == "text/csv"
+    assert "| ACME | 500 |" in parse_document(str(csv_file), csv_mime)[0].text
+
+    tsv_file = tmp_path / "data.tsv"
+    tsv_file.write_bytes(b"col1\tcol2\nalpha\tbeta\n")
+    tsv_mime = validate_upload(tsv_file.read_bytes(), "data.tsv")
+    assert "| alpha | beta |" in parse_document(str(tsv_file), tsv_mime)[0].text
+
+    js_file = tmp_path / "cfg.json"
+    js_file.write_bytes(b'{"project": "DocMind", "port": 8000}')
+    js_mime = validate_upload(js_file.read_bytes(), "cfg.json")
+    assert js_mime == "application/json"
+    assert '"project": "DocMind"' in parse_document(str(js_file), js_mime)[0].text
+
+    jsonl_file = tmp_path / "items.jsonl"
+    jsonl_file.write_bytes(b'{"q": "One"}\n{"q": "Two"}\n')
+    jsonl_mime = validate_upload(jsonl_file.read_bytes(), "items.jsonl")
+    assert "## Record 2" in parse_document(str(jsonl_file), jsonl_mime)[0].text
+
+    html_file = tmp_path / "page.html"
+    html_file.write_bytes(
+        b"<html><head><style>body{}</style></head><body><h1>Title</h1><p>Hello world</p>"
+        b"<table><tr><th>K</th><th>V</th></tr><tr><td>A</td><td>1</td></tr></table></body></html>"
+    )
+    html_mime = validate_upload(html_file.read_bytes(), "page.html")
+    html_text = parse_document(str(html_file), html_mime)[0].text
+    assert "## Title" in html_text
+    assert "| A | 1 |" in html_text
+    assert "body{}" not in html_text
+
+    rtf_file = tmp_path / "memo.rtf"
+    rtf_file.write_bytes(rb"{\rtf1\ansi{\fonttbl\f0 Arial;}\par Hello RTF World\par}")
+    rtf_mime = validate_upload(rtf_file.read_bytes(), "memo.rtf")
+    assert rtf_mime == "application/rtf"
+    assert "Hello RTF World" in parse_document(str(rtf_file), rtf_mime)[0].text
+
+
+def test_legacy_ppt_and_doc_ole2_parsing(tmp_path):
+    # Minimal PowerPoint Document stream: Slide container (0x03EE) + TextCharsAtom (0x0FA0)
+    slide_text = "Quarterly Review\rRevenue up 20%".encode("utf-16-le")
+    atom = struct.pack("<HHI", 0x0000, 0x0FA0, len(slide_text)) + slide_text
+    slide_container = struct.pack("<HHI", 0x000F, 0x03EE, len(atom)) + atom
+    ppt_bytes = _make_ole2("PowerPoint Document", slide_container)
+    ppt_path = tmp_path / "legacy.ppt"
+    ppt_path.write_bytes(ppt_bytes)
+
+    ppt_mime = validate_upload(ppt_bytes, "legacy.ppt")
+    assert ppt_mime == "application/vnd.ms-powerpoint"
+    ppt_pages = parse_document(str(ppt_path), ppt_mime)
+    assert "Quarterly Review" in ppt_pages[0].text
+
+    # Minimal WordDocument stream fallback
+    doc_payload = bytearray(512)
+    doc_payload[200:227] = b"Legacy Word Document Body!!"
+    doc_bytes = _make_ole2("WordDocument", bytes(doc_payload))
+    doc_path = tmp_path / "legacy.doc"
+    doc_path.write_bytes(doc_bytes)
+    doc_mime = validate_upload(doc_bytes, "legacy.doc")
+    assert doc_mime == "application/msword"
+    doc_pages = parse_document(str(doc_path), doc_mime)
+    assert "Legacy Word Document Body" in doc_pages[0].text
+
+
+@pytest.mark.asyncio
+async def test_image_upload_and_vision_ocr(tmp_path, monkeypatch):
+    from app.config import settings
+    from PIL import Image
+
+    img = Image.new("RGB", (200, 100), "white")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+    png_path = tmp_path / "scan.png"
+    png_path.write_bytes(png_bytes)
+
+    mime = validate_upload(png_bytes, "scan.png")
+    assert mime == "image/png"
+
+    monkeypatch.setattr(settings, "vision_ocr", True)
+    monkeypatch.setattr(settings, "llm_provider", "fake")
+    pages = await vision_ocr_image(str(png_path))
+    assert pages[0].text == "FAKE OCR TEXT"
+    assert pages[0].is_scanned is True
+
+
+def test_spoofed_extensions_rejected(tmp_path):
+    from docx import Document
+
+    doc = Document()
+    doc.add_paragraph("Real docx")
+    docx_path = tmp_path / "real.docx"
+    doc.save(str(docx_path))
+    docx_bytes = docx_path.read_bytes()
+
+    with pytest.raises(ValueError, match="Extension does not match content"):
+        validate_upload(docx_bytes, "spoofed.pptx")
+
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        validate_upload(b"plain text", "script.exe")
+
+    with pytest.raises(ValueError, match="Unsupported file type"):
+        validate_upload(b"{not valid json", "broken.json")

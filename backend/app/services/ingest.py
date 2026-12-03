@@ -9,6 +9,23 @@ from pathlib import Path
 
 from app.config import settings
 from app.services.chunking import PageText
+from app.services.parsers import (
+    IMAGE_MIMES,
+    MIME_BY_EXT,
+    parse_delimited,
+    parse_doc,
+    parse_docx,
+    parse_html,
+    parse_json_doc,
+    parse_markdown,
+    parse_ppt,
+    parse_pptx,
+    parse_rtf,
+    parse_txt,
+    parse_xlsx,
+    sniff_bytes,
+    virtual_pages,
+)
 from app.services.text_structure import structure_text
 
 OCR_PROMPT = (
@@ -20,23 +37,13 @@ OCR_PROMPT = (
     "empty string."
 )
 
-ALLOWED = {
-    "application/pdf": ".pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-    "text/plain": ".txt",
-}
+ALLOWED: dict[str, set[str]] = {}
+for _ext, _mime in MIME_BY_EXT.items():
+    ALLOWED.setdefault(_mime, set()).add(_ext)
 
 
-def sniff(data: bytes) -> str | None:
-    if data[:4] == b"%PDF":
-        return "application/pdf"
-    if data[:2] == b"PK":
-        return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    try:
-        data.decode("utf-8")
-        return "text/plain"
-    except UnicodeDecodeError:
-        return None
+def sniff(data: bytes, ext: str = "") -> str | None:
+    return sniff_bytes(data, ext)
 
 
 def sha256(data: bytes) -> str:
@@ -46,11 +53,14 @@ def sha256(data: bytes) -> str:
 def validate_upload(data: bytes, filename: str) -> str:
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise ValueError(f"File exceeds {settings.max_upload_mb}MB limit")
-    mime = sniff(data)
+    ext = Path(filename).suffix.lower()
+    expected = MIME_BY_EXT.get(ext)
+    if not expected:
+        raise ValueError("Unsupported file type")
+    mime = sniff(data, ext)
     if mime not in ALLOWED:
         raise ValueError("Unsupported file type")
-    ext = Path(filename).suffix.lower()
-    if ext != ALLOWED[mime]:
+    if ext not in ALLOWED[mime]:
         raise ValueError("Extension does not match content")
     return mime
 
@@ -249,66 +259,118 @@ def ocr_pdf(path: str) -> str:
     return output
 
 
-def _docx_blocks(doc):
-    """Yield paragraphs and tables in document order (python-docx separates them)."""
-    from docx.oxml.ns import qn
-    from docx.table import Table
-    from docx.text.paragraph import Paragraph
+def _preprocess_pil_image(image, strong: bool = False) -> bytes:
+    import io
 
-    for child in doc.element.body.iterchildren():
-        if child.tag == qn("w:p"):
-            yield Paragraph(child, doc)
-        elif child.tag == qn("w:tbl"):
-            yield Table(child, doc)
+    from PIL import Image, ImageFilter, ImageOps
 
-
-def parse_docx(path: str) -> list[PageText]:
-    from docx import Document
-    from docx.table import Table
-
-    doc = Document(path)
-    blocks: list[str] = []
-    for block in _docx_blocks(doc):
-        if isinstance(block, Table):
-            rows = [
-                "| " + " | ".join(" ".join(c.text.split()) for c in row.cells) + " |"
-                for row in block.rows
-            ]
-            if len(rows) > 1:
-                separator = "| " + " | ".join("---" for _ in block.columns) + " |"
-                rows.insert(1, separator)
-            if rows:
-                blocks.append("\n".join(rows))
-            continue
-        text = block.text.strip()
-        if not text:
-            continue
-        style = (block.style.name or "").lower() if block.style is not None else ""
-        if style.startswith("heading") or style == "title":
-            # Mark headings so the chunker records them as section titles.
-            blocks.append(f"## {text}")
-        else:
-            blocks.append(text)
-    text = "\n\n".join(blocks)
-    return virtual_pages(text)
+    image = ImageOps.autocontrast(ImageOps.grayscale(image))
+    width, height = image.size
+    if width < 1600:
+        scale = 1600 / width
+        image = image.resize((1600, max(int(height * scale), 1)), Image.LANCZOS)
+    if strong:
+        image = image.point(lambda value: 0 if value < 170 else 255)
+    else:
+        image = image.filter(ImageFilter.SHARPEN)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
-def parse_txt(path: str) -> list[PageText]:
-    text = Path(path).read_text(encoding="utf-8", errors="replace")
-    return virtual_pages(structure_text(text))
+async def vision_ocr_image(path: str) -> list[PageText]:
+    """Transcribe a standalone uploaded image using the vision model when enabled."""
+    from PIL import Image
+
+    with Image.open(path) as img:
+        width, height = float(img.size[0]), float(img.size[1])
+        png_bytes = _preprocess_pil_image(img, strong=False)
+
+    if not settings.vision_ocr:
+        return [
+            PageText(
+                page_no=1,
+                text="",
+                width=width,
+                height=height,
+                is_scanned=True,
+                ocr_applied=False,
+                ocr_failed=False,
+            )
+        ]
+
+    from app.providers.llm import get_vision_provider
+
+    provider = get_vision_provider()
+    text = ""
+    failed = False
+    try:
+        text = clean_ocr_text(await provider.transcribe_image(png_bytes, OCR_PROMPT))
+    except Exception:
+        text = ""
+        failed = True
+    return [
+        PageText(
+            page_no=1,
+            text=structure_text(text) if text else "",
+            width=width,
+            height=height,
+            is_scanned=True,
+            ocr_applied=len(text.strip()) >= settings.ocr_min_chars,
+            ocr_failed=failed,
+        )
+    ]
 
 
-def virtual_pages(text: str, size: int = 2500) -> list[PageText]:
-    paragraphs = text.split("\n\n")
-    pages: list[PageText] = []
-    current: list[str] = []
-    total = 0
-    for para in paragraphs:
-        if total + len(para) > size and current:
-            pages.append(PageText(page_no=len(pages) + 1, text="\n\n".join(current)))
-            current, total = [], 0
-        current.append(para)
-        total += len(para)
-    if current:
-        pages.append(PageText(page_no=len(pages) + 1, text="\n\n".join(current)))
-    return pages or [PageText(page_no=1, text="")]
+def parse_document(path: str, mime_type: str) -> list[PageText]:
+    """Dispatch non-PDF, non-image document parsing by verified MIME type."""
+    if mime_type == MIME_BY_EXT[".docx"]:
+        return parse_docx(path)
+    if mime_type == MIME_BY_EXT[".doc"]:
+        return parse_doc(path)
+    if mime_type == MIME_BY_EXT[".pptx"]:
+        return parse_pptx(path)
+    if mime_type == MIME_BY_EXT[".ppt"]:
+        return parse_ppt(path)
+    if mime_type == MIME_BY_EXT[".xlsx"]:
+        return parse_xlsx(path)
+    if mime_type == MIME_BY_EXT[".rtf"]:
+        return parse_rtf(path)
+    if mime_type == MIME_BY_EXT[".md"]:
+        return parse_markdown(path)
+    if mime_type == MIME_BY_EXT[".csv"]:
+        return parse_delimited(path, ",")
+    if mime_type == MIME_BY_EXT[".tsv"]:
+        return parse_delimited(path, "\t")
+    if mime_type == MIME_BY_EXT[".json"]:
+        return parse_json_doc(path, is_lines=False)
+    if mime_type == MIME_BY_EXT[".jsonl"]:
+        return parse_json_doc(path, is_lines=True)
+    if mime_type == MIME_BY_EXT[".html"]:
+        return parse_html(path)
+    return parse_txt(path)
+
+
+__all__ = [
+    "ALLOWED",
+    "IMAGE_MIMES",
+    "MIME_BY_EXT",
+    "parse_delimited",
+    "parse_doc",
+    "parse_document",
+    "parse_docx",
+    "parse_html",
+    "parse_json_doc",
+    "parse_markdown",
+    "parse_pdf",
+    "parse_ppt",
+    "parse_pptx",
+    "parse_rtf",
+    "parse_txt",
+    "parse_xlsx",
+    "sha256",
+    "sniff",
+    "validate_upload",
+    "virtual_pages",
+    "vision_ocr_image",
+]

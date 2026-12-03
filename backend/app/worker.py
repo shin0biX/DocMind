@@ -118,10 +118,13 @@ async def process_document(ctx, document_id: str):
                             doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
                         finally:
                             os.unlink(ocr_path)
-            elif doc.mime_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-                pages = ingest.parse_docx(path)
+            elif doc.mime_type in ingest.IMAGE_MIMES:
+                await _set_status(db, doc, "ocr")
+                pages = await ingest.vision_ocr_image(path)
+                doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
+                doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
             else:
-                pages = ingest.parse_txt(path)
+                pages = ingest.parse_document(path, doc.mime_type)
             doc.page_count = len(pages)
             await db.commit()
 
