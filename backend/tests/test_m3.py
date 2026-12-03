@@ -108,3 +108,55 @@ async def test_summary_repair_retry_validates_schema(monkeypatch):
     assert result["tldr"] == "Short summary."
     assert result["key_points"][0]["pages"] == [6]
     assert prompt_tok > 0 and comp_tok > 0
+
+
+def test_pdf_export_for_chat_and_summary():
+    import fitz
+    from app.services.pdf_export import build_chat_pdf, build_summary_markdown, build_summary_pdf
+
+    chat_pdf = build_chat_pdf(
+        title="Integrity Audit Q&A",
+        document_names=["report.pdf"],
+        messages=[
+            {"role": "user", "content": "What changed?"},
+            {
+                "role": "assistant",
+                "headline": "report.txt altered",
+                "content": "SHA-256 mismatch on report.txt [1].",
+                "citations": [
+                    {"n": 1, "page_start": 5, "document_name": "report.pdf", "snippet": "report.txt FAILED"}
+                ],
+                "grounding": {"supported": 1, "total": 1},
+                "usage": {"model": "glm-5.3-flash", "latency_ms": 1200},
+            },
+        ],
+    )
+    assert chat_pdf.startswith(b"%PDF-")
+    with fitz.open(stream=chat_pdf, filetype="pdf") as pdf:
+        extracted = "\n".join(page.get_text() for page in pdf)
+    assert "CONVERSATION SUMMARY" in extracted
+    assert "What changed?" in extracted
+    assert "report.txt altered" in extracted
+    assert "p.5" in extracted
+
+    sum_pdf = build_summary_pdf(
+        document_name="report.pdf",
+        model="glm-5.3-flash",
+        result={
+            "tldr": "One file failed hash verification.",
+            "key_points": [{"text": "report.txt changed", "pages": [5]}],
+            "action_items": [{"text": "Rotate baseline", "owner": "SecOps", "due": "2026-12-05", "pages": [6]}],
+        },
+    )
+    assert sum_pdf.startswith(b"%PDF-")
+    with fitz.open(stream=sum_pdf, filetype="pdf") as pdf:
+        sum_text = "\n".join(page.get_text() for page in pdf)
+    assert "One file failed hash verification." in sum_text
+    assert "Rotate baseline" in sum_text
+
+    md = build_summary_markdown(
+        document_name="report.pdf",
+        model="glm-5.3-flash",
+        result={"tldr": "Short.", "key_points": [], "action_items": []},
+    )
+    assert "# Summary: report.pdf" in md

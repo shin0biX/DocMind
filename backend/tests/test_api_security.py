@@ -574,8 +574,35 @@ async def test_summary_cache_refresh_and_usage_ledger(
             text("SELECT kind FROM usage_ledger WHERE user_id = :u"), {"u": user_id}
         )).scalars().all()
         assert kinds.count("summary") == 2
+
+        pdf_sum = await client.get(f"/api/v1/documents/{doc_id}/summarize/export?format=pdf", headers=headers)
+        assert pdf_sum.status_code == 200
+        assert pdf_sum.headers["content-type"].startswith("application/pdf")
+        assert pdf_sum.content.startswith(b"%PDF-")
+
+        md_sum = await client.get(f"/api/v1/documents/{doc_id}/summarize/export?format=md", headers=headers)
+        assert md_sum.status_code == 200
+        assert "Summary v2" in md_sum.text
+
+        # Chat PDF export returns a valid PDF report with tenancy protection.
+        conv_res = await client.post(
+            "/api/v1/conversations",
+            headers=headers,
+            json={"title": "Audit brief", "document_ids": [doc_id]},
+        )
+        assert conv_res.status_code == 200
+        conv_id = conv_res.json()["id"]
+        db_session.add(Message(id=str(uuid.uuid4()), conversation_id=conv_id, role="user", content="Summary?"))
+        db_session.add(Message(id=str(uuid.uuid4()), conversation_id=conv_id, role="assistant", headline="Agreement", content="Looks valid [1]."))
+        await db_session.commit()
+
+        pdf_chat = await client.get(f"/api/v1/conversations/{conv_id}/export?format=pdf", headers=headers)
+        assert pdf_chat.status_code == 200
+        assert pdf_chat.headers["content-type"].startswith("application/pdf")
+        assert pdf_chat.content.startswith(b"%PDF-")
     finally:
         await db_session.execute(text("DELETE FROM usage_ledger WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM conversations WHERE user_id = :u"), {"u": user_id})
         await db_session.execute(text("DELETE FROM summaries WHERE document_id = :d"), {"d": doc_id})
         await db_session.execute(text("DELETE FROM documents WHERE id = :d"), {"d": doc_id})
         await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})

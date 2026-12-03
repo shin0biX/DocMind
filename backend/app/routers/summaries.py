@@ -8,10 +8,12 @@ from app.deps import get_current_user
 from app.models import DocPage, Document, Summary, UsageLedger
 from app.providers.llm import get_llm_provider
 from app.services.budget import compute_cost, enforce_cap
+from app.services.pdf_export import build_summary_markdown, build_summary_pdf
 from app.services.summarize import PROMPT_VERSION, summarize_document_with_usage
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["summaries"])
@@ -105,3 +107,59 @@ async def summarize(
         "usage": usage,
         "cached": False,
     }
+
+
+@router.get("/documents/{document_id}/summarize/export")
+async def export_summary(
+    document_id: str,
+    format: str = "pdf",
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if format not in {"pdf", "md"}:
+        raise HTTPException(status_code=400, detail="Unsupported export format; use format=pdf or format=md")
+    result = await db.execute(select(Document).where(Document.id == document_id))
+    doc = result.scalar_one_or_none()
+    if not doc or (doc.user_id != user_id and not doc.is_demo):
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    provider = get_llm_provider()
+    preferred_model = "fake" if provider.name == "fake" else settings.llm_model_chat
+    summary = (
+        await db.execute(
+            select(Summary).where(
+                Summary.document_id == document_id,
+                Summary.model == preferred_model,
+                Summary.prompt_version == PROMPT_VERSION,
+            )
+        )
+    ).scalar_one_or_none()
+    if summary is None:
+        summary = (
+            await db.execute(
+                select(Summary)
+                .where(Summary.document_id == document_id)
+                .order_by(desc(Summary.created_at))
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    if summary is None:
+        raise HTTPException(status_code=404, detail="Generate a summary before exporting")
+
+    if format == "md":
+        md = build_summary_markdown(
+            document_name=doc.name, model=summary.model, result=summary.result
+        )
+        return Response(
+            md,
+            media_type="text/markdown",
+            headers={"Content-Disposition": f'attachment; filename="summary-{document_id[:8]}.md"'},
+        )
+    pdf_bytes = build_summary_pdf(
+        document_name=doc.name, model=summary.model, result=summary.result
+    )
+    return Response(
+        pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="summary-{document_id[:8]}.pdf"'},
+    )

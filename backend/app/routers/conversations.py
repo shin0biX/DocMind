@@ -5,6 +5,7 @@ import uuid
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import Conversation, ConversationDocument, Document, Message
+from app.services.pdf_export import build_chat_pdf
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -61,16 +62,59 @@ async def messages(conversation_id: str, user_id: str = Depends(get_current_user
 
 @router.get("/{conversation_id}/export")
 async def export_conversation(conversation_id: str, format: str = "md", user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    if format != "md":
-        raise HTTPException(status_code=400, detail="Unsupported export format; use format=md")
+    if format not in {"md", "pdf"}:
+        raise HTTPException(status_code=400, detail="Unsupported export format; use format=md or format=pdf")
     conv = await db.get(Conversation, conversation_id)
     if not conv or conv.user_id != user_id:
         raise HTTPException(status_code=404, detail="Conversation not found")
-    result = await db.execute(select(Message).where(Message.conversation_id == conversation_id).order_by(Message.created_at))
+    msgs = (
+        await db.execute(
+            select(Message).where(Message.conversation_id == conversation_id).order_by(Message.created_at)
+        )
+    ).scalars().all()
+    doc_names = (
+        await db.execute(
+            select(Document.name)
+            .join(ConversationDocument, ConversationDocument.document_id == Document.id)
+            .where(ConversationDocument.conversation_id == conversation_id)
+        )
+    ).scalars().all()
+
+    if format == "pdf":
+        pdf_bytes = build_chat_pdf(
+            title=conv.title,
+            document_names=[str(name) for name in doc_names],
+            messages=[
+                {
+                    "role": m.role,
+                    "content": m.content,
+                    "headline": m.headline,
+                    "citations": m.citations,
+                    "grounding": m.grounding,
+                    "usage": m.usage,
+                }
+                for m in msgs
+            ],
+        )
+        return Response(
+            pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="chat-{conv.id[:8]}.pdf"'},
+        )
+
     lines = [f"# {conv.title}", ""]
-    for m in result.scalars().all():
+    if doc_names:
+        lines.append(f"_Documents: {', '.join(str(name) for name in doc_names)}_")
+        lines.append("")
+    for m in msgs:
         lines.append(f"## {m.role.upper()}")
+        if m.headline:
+            lines.append(f"**{m.headline}**")
+            lines.append("")
         lines.append(m.content)
+        if m.citations:
+            cites = ", ".join(f"[{c.get('n')}] p.{c.get('page_start')}" for c in m.citations)
+            lines.append(f"\n_Sources: {cites}_")
         lines.append("")
     return Response(
         "\n".join(lines),
