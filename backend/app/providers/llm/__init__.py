@@ -56,9 +56,14 @@ def get_llm_provider() -> LLMProvider:
     return _provider_for(settings.llm_model_chat)
 
 
+def get_fast_llm_provider() -> LLMProvider:
+    """Fast, cheap model used for query rewriting and lightweight tasks."""
+    return _provider_for(settings.llm_model_fast, "-fast")
+
+
 def get_vision_provider() -> LLMProvider:
     """Provider used for image transcription; defaults to the chat model."""
     return _provider_for(settings.vision_model or settings.llm_model_chat, "-vision")
 
 
-__all__ = ["get_llm_provider", "get_vision_provider"]
+__all__ = ["get_fast_llm_provider", "get_llm_provider", "get_vision_provider"]

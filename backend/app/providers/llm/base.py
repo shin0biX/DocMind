@@ -35,6 +35,13 @@ class LLMProvider(ABC):
     async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
         ...
 
+    async def complete_text(self, messages: list[dict], **kwargs) -> str:
+        """Return a complete text response for short non-streamed prompts."""
+        parts: list[str] = []
+        async for token in self.stream(messages, **kwargs):
+            parts.append(token)
+        return "".join(parts).strip()
+
     @property
     @abstractmethod
     def name(self) -> str:

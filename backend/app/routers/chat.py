@@ -15,6 +15,7 @@ from app.services.chunking import count_tokens
 from app.services.citations import grounding, parse_headline, parse_markers
 from app.services.general import general_messages
 from app.services.retrieval import Retrieved, retrieve
+from app.services.rewrite import rewrite_question
 from app.services.routing import can_answer_without_documents, route_question
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -128,9 +129,9 @@ async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: Async
         await db.commit()
 
     async def record_usage(kind: str, prompt_tokens: int, completion_tokens: int,
-                           cost: float | None) -> None:
+                           cost: float | None, model: str | None = None) -> None:
         db.add(UsageLedger(
-            id=str(uuid4()), user_id=user_id, kind=kind, model=settings.llm_model_chat,
+            id=str(uuid4()), user_id=user_id, kind=kind, model=model or settings.llm_model_chat,
             prompt_tokens=prompt_tokens, completion_tokens=completion_tokens, cost_usd=cost,
         ))
         await db.commit()
@@ -184,8 +185,18 @@ async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: Async
             yield sse("done", {"ok": True, "general": True})
             return
 
+        search_question = body.question
+        if history:
+            yield sse("status", {"stage": "rewriting", "message": "Understanding follow-up"})
+            search_question, rw_in, rw_out = await rewrite_question(body.question, history)
+            if rw_in or rw_out:
+                rw_cost = compute_cost(settings.llm_model_fast, rw_in, rw_out)
+                await record_usage(
+                    "rewrite", rw_in, rw_out, rw_cost, model=settings.llm_model_fast
+                )
+
         yield sse("status", {"stage": "retrieving", "message": "Searching documents"})
-        chunks = await retrieve(db, user_id, body.document_ids, body.question)
+        chunks = await retrieve(db, user_id, body.document_ids, search_question)
 
         heat: dict[str, int] = {}
         for chunk in chunks:
@@ -199,7 +210,7 @@ async def chat(body: ChatIn, user_id: str = Depends(get_current_user), db: Async
         ]})
 
         if not chunks:
-            if await can_answer_without_documents(body.question, history):
+            if await can_answer_without_documents(search_question, history):
                 yield sse("status", {
                     "stage": "general",
                     "message": "No matching passage — answering from general knowledge",
