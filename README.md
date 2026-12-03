@@ -216,18 +216,19 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 
 ## Security notes
 
-- Every query is scoped by owner; cross-user access returns **404**, never 403.
-- Document text is untrusted: sources are delimited, the model has no tools, and output is rendered as text only.
-- Uploads are size/extension/MIME sniffed; storage keys are random; no URL fetching anywhere (no SSRF).
-- Spend caps are enforced per user and per guest before any LLM/embedding call. Guests expire after 24h and are purged by the worker cron job.
+- Every query is scoped by owner (`POST /conversations` also verifies `document_ids` ownership); cross-user access returns **404**, never 403.
+- Deleting documents or conversations cascades across Postgres tables (`0005_cascade_fks`) and deletes stored files together.
+- Document text is untrusted: sources are delimited, the model has no tools, output is rendered as text only, and `GET /documents/{id}/file` serves active HTML/XML uploads as sandboxed attachments with `X-Content-Type-Options: nosniff`.
+- Uploads are bounded during streaming, extension/content sniffed, checked for encrypted or over-limit PDFs, and assigned random storage keys; no URL fetching anywhere (no SSRF).
+- Spend caps and guest quotas (`GUEST_MAX_FILES`, `GUEST_MAX_UPLOAD_MB`, `GUEST_MAX_PAGES`) are enforced before expensive operations; guests expire after 24h and are purged by the worker cron job.
 - Redis fixed-window rate limiting (`RATE_LIMIT_PER_MIN`) guards `/api/v1` per IP and per auth credential.
-- Secrets come only from env; JWT secret is required at startup.
+- Production mode rejects placeholder `JWT_SECRET` or wildcard `CORS_ORIGINS`; Nginx sets `nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and strict CSP headers on the web container.
 
 ## Evals
 
 `evals/dataset.jsonl` contains 30 questions over the three demo documents (including 9 unanswerable). Run `make eval` for the offline retrieval/grounding baseline, or `PYTHONPATH=backend uv run python evals/run_evals.py --mode api` against a live server. Results are written to [evals/report.md](evals/report.md) and [evals/report.png](evals/report.png).
 
-Latest offline baseline (`local` embeddings + `fake` LLM): **90.5% Hit@5**, **0.803 MRR**, **0.0% false-abstain rate**, **55.6% unanswerable abstention accuracy** (median latency **23.4 ms**).
+Latest offline baseline (`local` embeddings + `fake` LLM): **90.5% Hit@5**, **0.803 MRR**, **0.0% false-abstain rate**, **55.6% unanswerable abstention accuracy** (median latency **23.0 ms**).
 
 ![DocMind Evaluation Chart](evals/report.png)
 

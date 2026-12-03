@@ -8,7 +8,7 @@
 - **Supported-claim rate**: 100.0%
 - **Abstention accuracy**: 55.6%
 - **False-abstain rate**: 0.0%
-- **Median latency**: 23.4 ms
+- **Median latency**: 23.0 ms
 - **Mean cost per query**: $0.000000
 
 ![DocMind Evaluation Chart](report.png)
