@@ -2,7 +2,7 @@ from app.services.chunking import PageText, chunk_pages
 from app.services.citations import grounding, parse_headline, parse_markers
 from app.services.general import is_greeting
 from app.services.ingest import needs_ocr
-from app.services.rerank import mmr, reciprocal_rank_fusion
+from app.services.rerank import LocalReranker, lexical_rerank, mmr, reciprocal_rank_fusion
 from app.services.retrieval import as_vector, should_abstain
 from app.services.routing import obvious_route
 from app.services.text_structure import extract_questions, structure_text
@@ -19,6 +19,23 @@ def test_mmr_respects_top_n():
     out = mmr(["a", "b", "c"], emb, [1.0, 0.0], 2)
     assert len(out) == 2
     assert "a" in out
+
+
+def test_local_rerank_lexical_and_cross_encoder(monkeypatch):
+    candidates = [
+        ("c1", "Payment terms are described here."),
+        ("c2", "Termination notice period is 30 days written notice."),
+    ]
+    out = lexical_rerank("termination notice period", candidates, 1)
+    assert out == ["c2"]
+
+    class _FakeCrossEncoder:
+        def predict(self, pairs):
+            return [0.9 if "Payment" in text else 0.1 for _, text in pairs]
+
+    monkeypatch.setattr("app.services.rerank._load_cross_encoder", lambda _name: _FakeCrossEncoder())
+    ranked = LocalReranker("fake-ce").score_sync("payment terms", candidates, 1)
+    assert ranked == ["c1"]
 
 
 def test_citation_markers_and_grounding():

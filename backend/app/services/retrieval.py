@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from app.config import settings
 from app.providers.embeddings import get_embedding_provider
-from app.services.rerank import mmr, reciprocal_rank_fusion
+from app.services.rerank import mmr, reciprocal_rank_fusion, rerank_candidates
 from app.services.text_structure import is_answers_section
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -242,10 +242,14 @@ async def retrieve(
         for cand, vec in zip(missing, await provider.embed(texts)):
             embeddings[cand.id] = vec
 
-    if settings.reranker == "none":
-        ranked = mmr(fused, embeddings, qvec, settings.rerank_top_n)
+    if settings.reranker == "local":
+        ranked = await rerank_candidates(
+            question,
+            [(cid, meta[cid].text) for cid in fused if cid in meta],
+            settings.rerank_top_n,
+        )
     else:
-        ranked = fused[: settings.rerank_top_n]
+        ranked = mmr(fused, embeddings, qvec, settings.rerank_top_n)
 
     order = exact_ids + [cid for cid in ranked if cid not in exact_ids]
     order = _prefer_question_matches(order, meta, question)

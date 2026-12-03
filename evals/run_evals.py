@@ -35,7 +35,7 @@ from app.services.budget import compute_cost
 from app.services.chunking import Chunk, chunk_pages, count_tokens
 from app.services.citations import MARKER_RE, grounding, parse_markers
 from app.services.ingest import parse_pdf
-from app.services.rerank import mmr, reciprocal_rank_fusion
+from app.services.rerank import mmr, reciprocal_rank_fusion, rerank_candidates
 from app.services.retrieval import STOPWORDS, should_abstain
 from PIL import Image, ImageDraw, ImageFont
 
@@ -383,7 +383,14 @@ async def run_offline_eval(
             continue
 
         fused = reciprocal_rank_fusion([vector_ids, lexical_ids])[:20]
-        selected_ids = mmr(fused, vectors, qvec, settings.rerank_top_n)
+        if settings.reranker == "local":
+            selected_ids = await rerank_candidates(
+                item["question"],
+                [(cid, chunks[int(cid)].text) for cid in fused],
+                settings.rerank_top_n,
+            )
+        else:
+            selected_ids = mmr(fused, vectors, qvec, settings.rerank_top_n)
         selected_chunks = [chunks[int(cid)] for cid in selected_ids]
         retrieved_pages = ranked_unique_pages(selected_chunks)
 

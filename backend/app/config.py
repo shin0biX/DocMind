@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     llm_provider: Literal["openai", "anthropic", "gemini", "groq", "ollama", "opencode-go", "fake"] = "fake"
     embedding_provider: Literal["openai", "gemini", "local", "fake"] = "fake"
     reranker: Literal["none", "local"] = "none"
+    rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     llm_model_chat: str = "gpt-4o-mini"
     llm_model_fast: str = "gpt-4o-mini"
     embedding_model: str = "text-embedding-3-small"
