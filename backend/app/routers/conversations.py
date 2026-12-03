@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-router = APIRouter(tags=["conversations"])
+router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 
 class ConversationIn(BaseModel):
