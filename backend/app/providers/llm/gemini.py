@@ -77,10 +77,14 @@ class GeminiProvider(LLMProvider):
             if getattr(event, "event_type", None) != "step.delta":
                 continue
             delta = getattr(event, "delta", None)
-            if getattr(delta, "type", None) == "text":
+            delta_type = getattr(delta, "type", None)
+            if delta_type == "text":
                 text = getattr(delta, "text", None)
                 if text:
                     yield text
+            elif delta_type == "thought":
+                # Keep the stream alive while thinking models emit hidden thought deltas.
+                yield ""
 
     async def complete_text(self, messages: list[dict], **kwargs) -> str:
         request = self._build_request(messages, stream=False, **kwargs)

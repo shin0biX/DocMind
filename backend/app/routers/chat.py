@@ -52,20 +52,37 @@ async def stream_with_retry(provider, messages: list[dict], session_id: str):
     """Stream tokens with a first-token deadline and an idle deadline.
 
     A total timeout kills legitimately long answers, so guard progress instead:
-    the first token must arrive within LLM_FIRST_TOKEN_SECONDS and every later
-    token within LLM_IDLE_SECONDS. If nothing was emitted, retry once; a stalled
-    free model usually succeeds on the second attempt.
+    the first chunk (text or keepalive during hidden model reasoning) must
+    arrive within LLM_FIRST_TOKEN_SECONDS, visible text before
+    max(LLM_TIMEOUT_SECONDS, LLM_FIRST_TOKEN_SECONDS), and every later chunk
+    within LLM_IDLE_SECONDS. If no visible text was emitted, retry once; a
+    stalled free model usually succeeds on the second attempt.
     """
     attempts = 2
+    thinking_cap = float(max(settings.llm_timeout_seconds, settings.llm_first_token_seconds))
     for attempt in range(attempts):
         emitted = False
+        seen_activity = False
+        thinking_started: float | None = None
         iterator = provider.stream(messages, session_id=session_id).__aiter__()
         try:
             while True:
-                deadline = (
-                    settings.llm_first_token_seconds if not emitted else settings.llm_idle_seconds
-                )
+                if not seen_activity:
+                    deadline = float(settings.llm_first_token_seconds)
+                elif not emitted:
+                    elapsed = time.monotonic() - (thinking_started or time.monotonic())
+                    remaining = thinking_cap - elapsed
+                    if remaining <= 0:
+                        raise TimeoutError
+                    deadline = min(float(settings.llm_idle_seconds), remaining)
+                else:
+                    deadline = float(settings.llm_idle_seconds)
                 token = await wait_for(iterator.__anext__(), deadline)
+                if not seen_activity:
+                    seen_activity = True
+                    thinking_started = time.monotonic()
+                if not token:
+                    continue
                 emitted = True
                 yield token
         except StopAsyncIteration:

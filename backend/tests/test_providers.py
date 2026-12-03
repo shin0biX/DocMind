@@ -126,6 +126,10 @@ async def test_gemini_provider_stream_json_and_vision():
                     yield SimpleNamespace(event_type="interaction.created")
                     yield SimpleNamespace(
                         event_type="step.delta",
+                        delta=SimpleNamespace(type="thought", text="thinking..."),
+                    )
+                    yield SimpleNamespace(
+                        event_type="step.delta",
                         delta=SimpleNamespace(type="text", text="Hello "),
                     )
                     yield SimpleNamespace(
@@ -184,3 +188,67 @@ async def test_gemini_embedding_provider_batches_and_normalizes():
     assert [len(b) for b in batches] == [64, 6]
     assert len(vecs[0]) == 4
     assert math.isclose(sum(x * x for x in vecs[0]), 1.0, rel_tol=1e-6)
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_stream_emits_keepalive_for_reasoning_chunks():
+    from types import SimpleNamespace
+
+    async def _fake_stream():
+        yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=None, model_extra={"reasoning_content": "step 1"}))])
+        yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Hello ", model_extra={}))])
+        yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="world", model_extra={}))])
+
+    class _FakeCompletions:
+        async def create(self, **kwargs):
+            return _fake_stream()
+
+    provider = OpenAICompatibleProvider(
+        api_key="test-key", base_url="https://example.com/v1", model="hy4-flash", name="test"
+    )
+    provider._client = SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions()))
+
+    chunks = [tok async for tok in provider.stream([{"role": "user", "content": "Hi"}])]
+    assert chunks == ["", "Hello ", "world"]
+    assert await provider.complete_text([{"role": "user", "content": "Hi"}]) == "Hello world"
+
+
+@pytest.mark.asyncio
+async def test_stream_with_retry_tolerates_reasoning_keepalives_past_first_token_deadline(monkeypatch):
+    import asyncio
+
+    from app.routers import chat as chat_router
+
+    monkeypatch.setattr(chat_router.settings, "llm_first_token_seconds", 0.05)
+    monkeypatch.setattr(chat_router.settings, "llm_idle_seconds", 0.1)
+    monkeypatch.setattr(chat_router.settings, "llm_timeout_seconds", 0.5)
+
+    class _ReasoningProvider:
+        async def stream(self, messages, **kwargs):
+            # Each thinking chunk arrives before first-token deadline, spanning >0.05s total
+            for _ in range(4):
+                await asyncio.sleep(0.025)
+                yield ""
+            yield "Final answer"
+
+    tokens = [
+        tok async for tok in chat_router.stream_with_retry(
+            _ReasoningProvider(), [{"role": "user", "content": "Q"}], "conv-1"
+        )
+    ]
+    assert tokens == ["Final answer"]
+
+    class _SilentProvider:
+        def __init__(self):
+            self.calls = 0
+
+        async def stream(self, messages, **kwargs):
+            self.calls += 1
+            await asyncio.sleep(0.2)
+            yield "too late"
+
+    silent = _SilentProvider()
+    with pytest.raises(TimeoutError):
+        async for _ in chat_router.stream_with_retry(silent, [{"role": "user", "content": "Q"}], "conv-2"):
+            pass
+    assert silent.calls == 2

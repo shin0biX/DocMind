@@ -49,9 +49,19 @@ class OpenAICompatibleProvider(LLMProvider):
         async for event in stream:
             if not event.choices:
                 continue
-            delta = event.choices[0].delta.content
+            delta_obj = event.choices[0].delta
+            delta = delta_obj.content
             if delta:
                 yield delta
+                continue
+            extra = getattr(delta_obj, "model_extra", None) or {}
+            if (
+                getattr(delta_obj, "reasoning_content", None)
+                or extra.get("reasoning_content")
+                or extra.get("reasoning")
+            ):
+                # Keep the stream alive while thinking models emit hidden reasoning chunks.
+                yield ""
 
     async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
         options = dict(kwargs)
