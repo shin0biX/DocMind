@@ -20,9 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
-      - run: cd backend && uv sync --extra dev
-      - run: cd backend && uv run ruff check .
-      - run: cd backend && DATABASE_URL=postgresql+asyncpg://docmind:docmind@localhost:5432/docmind REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long CORS_ORIGINS=http://localhost:5173 LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run pytest -q
+      - run: uv sync --extra dev
+      - run: uv run ruff check backend evals scripts
+      - run: DATABASE_URL=postgresql+asyncpg://docmind:docmind@localhost:5432/docmind REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long CORS_ORIGINS=http://localhost:5173 LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run pytest -q
+      - run: PYTHONPATH=backend DATABASE_URL=postgresql+asyncpg://docmind:docmind@localhost:5432/docmind REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run python evals/run_evals.py --mode offline
+
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }

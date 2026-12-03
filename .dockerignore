@@ -1,0 +1,13 @@
+.git
+.venv
+.env
+frontend/node_modules
+frontend/dist
+frontend/test-results
+data/storage
+backend/data
+brag-output
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc

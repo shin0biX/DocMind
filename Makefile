@@ -1,4 +1,4 @@
-.PHONY: up down test lint
+.PHONY: up down test lint eval
 
 up:
 	docker compose up -d --build
@@ -7,10 +7,10 @@ down:
 	docker compose down
 
 test:
-	cd backend && uv run pytest -q
+	uv run pytest -q
 
 lint:
-	cd backend && uv run ruff check . && cd ../frontend && npm run lint
+	uv run ruff check backend evals scripts && cd frontend && npm run lint
 
 eval:
-	PYTHONPATH=backend uv run python evals/run_evals.py
+	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline

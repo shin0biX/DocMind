@@ -16,6 +16,11 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   minio:
     image: minio/minio:latest
@@ -25,6 +30,11 @@ services:
       MINIO_ROOT_PASSWORD: minioadmin
     ports: ["9000:9000", "9001:9001"]
     volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   api:
     build: { context: ., dockerfile: backend/Dockerfile }
@@ -32,10 +42,18 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://docmind:docmind@postgres:5432/docmind
       REDIS_URL: redis://redis:6379/0
+      STORAGE_LOCAL_PATH: /app/data/storage
     ports: ["8000:8000"]
+    volumes: [appdata:/app/data]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
     depends_on:
       postgres: { condition: service_healthy }
-      redis: { condition: service_started }
+      redis: { condition: service_healthy }
 
   worker:
     build: { context: ., dockerfile: backend/Dockerfile }
@@ -44,15 +62,20 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://docmind:docmind@postgres:5432/docmind
       REDIS_URL: redis://redis:6379/0
+      STORAGE_LOCAL_PATH: /app/data/storage
+    volumes: [appdata:/app/data]
     depends_on:
       postgres: { condition: service_healthy }
-      redis: { condition: service_started }
+      redis: { condition: service_healthy }
+      api: { condition: service_healthy }
 
   web:
     build: { context: ./frontend, dockerfile: Dockerfile }
     ports: ["5173:80"]
-    depends_on: [api]
+    depends_on:
+      api: { condition: service_healthy }
 
 volumes:
   pgdata:
   miniodata:
+  appdata:
