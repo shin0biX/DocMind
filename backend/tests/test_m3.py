@@ -114,6 +114,8 @@ async def test_summary_repair_retry_validates_schema(monkeypatch):
 
 
 def test_pdf_export_for_chat_and_summary():
+    import unicodedata
+
     import fitz
     from app.services.pdf_export import build_chat_pdf, build_summary_markdown, build_summary_pdf
 
@@ -153,7 +155,7 @@ def test_pdf_export_for_chat_and_summary():
     )
     assert sum_pdf.startswith(b"%PDF-")
     with fitz.open(stream=sum_pdf, filetype="pdf") as pdf:
-        sum_text = "\n".join(page.get_text() for page in pdf)
+        sum_text = unicodedata.normalize("NFKC", "\n".join(page.get_text() for page in pdf))
     assert "One file failed hash verification." in sum_text
     assert "Rotate baseline" in sum_text
 
@@ -202,3 +204,50 @@ async def test_multi_doc_summary_balances_every_document():
     assert "invoice" in seen_prompts[0] and "Ujjawal" in seen_prompts[0] and "Slide 29 content" in seen_prompts[0]
     assert len(result["key_points"]) == 2
     assert p_tok > 0 and c_tok > 0
+
+
+def test_chat_pdf_renders_markdown_tables_unicode_and_clean_title():
+    import fitz
+    from app.services.pdf_export import build_chat_pdf
+
+    md_body = (
+        "HEADLINE: Self and Body Co-existence\n\n"
+        "## Chapter 1: Basics\n\n"
+        "- A human being is co-existence of **Self (मैं)** and **Body (शरीर)**. [1]\n\n"
+        "| Need (आवश्यकता) | Self (मैं) | Body (शरीर) |\n"
+        "| --- | --- | --- |\n"
+        "| Happiness | Respect (सम्मान) | Physical Facility |\n"
+    )
+    pdf_bytes = build_chat_pdf(
+        title="do one thing create chapters of this pdf and teach me the wh",
+        document_names=["Unit-2.ppt"],
+        messages=[
+            {
+                "role": "user",
+                "content": "do one thing create chapters of this pdf and teach me the whole contents cleanly",
+            },
+            {
+                "role": "assistant",
+                "headline": "Self and Body Co-existence",
+                "content": md_body,
+                "citations": [
+                    {
+                        "n": p,
+                        "page_start": p,
+                        "document_name": "Unit-2.ppt",
+                        "snippet": "| Need | Happiness | Full phrase without midword clipping test string.",
+                    }
+                    for p in [1, 2, 3, 4, 10]
+                ],
+            },
+        ],
+    )
+    assert pdf_bytes.startswith(b"%PDF-")
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf:
+        full_text = "\n".join(page.get_text() for page in pdf)
+    assert "whole contents cleanly" in full_text
+    assert "HEADLINE:" not in full_text
+    assert "| --- |" not in full_text
+    assert "p.1–4, p.10" in full_text
+    assert "■" not in full_text
+    assert "Chapter 1: Basics" in full_text

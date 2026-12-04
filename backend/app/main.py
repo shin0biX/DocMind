@@ -58,6 +58,10 @@ def _error_payload(code: str, message: str) -> dict:
 async def rate_limit_middleware(request: Request, call_next):
     if request.url.path.startswith("/api/v1"):
         host = request.client.host if request.client else "unknown"
+        if host in {"127.0.0.1", "::1"}:
+            forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+            if forwarded:
+                host = forwarded
         identifiers = client_identifiers(
             host,
             request.headers.get("authorization"),

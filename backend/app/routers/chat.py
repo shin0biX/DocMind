@@ -296,7 +296,9 @@ async def chat(
         if not conv or conv.user_id != user_id:
             raise HTTPException(status_code=404, detail="Conversation not found")
     else:
-        conv = Conversation(id=str(uuid4()), user_id=user_id, title=body.question[:60])
+        raw_title = " ".join(body.question.split())
+        title = raw_title if len(raw_title) <= 100 else (raw_title[:100].rsplit(" ", 1)[0] or raw_title[:100]) + "…"
+        conv = Conversation(id=str(uuid4()), user_id=user_id, title=title)
         db.add(conv)
         for did in body.document_ids:
             db.add(ConversationDocument(conversation_id=conv.id, document_id=did))
