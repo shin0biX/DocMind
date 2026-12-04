@@ -121,7 +121,7 @@ export default function Summary({ documentId, onJumpPage }: Props) {
         <ProgressBar label="SUMMARIZING DOCUMENT" active={loading} />
       </div>
       {error && (
-        <p className="rounded-lg border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 p-3 font-mono text-xs mt-4">
+        <p className="rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-3 font-mono text-xs mt-4">
           {error}
         </p>
       )}

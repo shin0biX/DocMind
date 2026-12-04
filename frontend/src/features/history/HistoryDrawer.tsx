@@ -75,7 +75,7 @@ export default function HistoryDrawer({ open, onClose, onSelect }: Props) {
 
         {loading && <p className="font-mono text-xs text-muted">LOADING CONVERSATIONS…</p>}
         {error && (
-          <p className="rounded-lg border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 p-3 font-mono text-xs mb-4">
+          <p className="rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-3 font-mono text-xs mb-4">
             {error}
           </p>
         )}

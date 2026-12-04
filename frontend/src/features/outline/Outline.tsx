@@ -131,7 +131,7 @@ export default function Outline({
                 onClick={() => onJumpPage(p)}
                 className={`rounded-md border px-2 py-1 font-mono text-[10px] min-h-[32px] ${
                   failedPages.includes(p)
-                    ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 font-semibold'
+                    ? 'border-danger-edge bg-danger-bg text-danger-ink font-semibold'
                     : 'border-edge bg-surface text-ink hover:border-action'
                 }`}
               >

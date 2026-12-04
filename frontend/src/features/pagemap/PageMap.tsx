@@ -92,7 +92,7 @@ export default function PageMap({
                       </span>
                     )}
                   </span>
-                  <span className="block text-[10px] text-muted/80 truncate mt-0.5">
+                  <span className={`block text-[10px] truncate mt-0.5 ${state === 'hit' ? 'text-evidence-ink/80 font-medium' : 'text-muted/80'}`}>
                     {state === 'hit' ? 'Answer evidence' : state === 'warm' ? 'Related context' : `Page ${page}`}
                   </span>
                 </span>

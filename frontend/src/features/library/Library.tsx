@@ -248,7 +248,7 @@ export default function Library({
           <ProgressBar label={stageMessage} active={uploading || Boolean(processingDoc)} />
         </div>
         {error && (
-          <p className="rounded-lg border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 p-3.5 mt-4 font-mono text-xs font-medium">
+          <p className="rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-3.5 mt-4 font-mono text-xs font-medium">
             {error}
           </p>
         )}
@@ -273,60 +273,62 @@ export default function Library({
           ) : (
             <div className="space-y-2.5">
               {docs.map((doc) => (
-                <div key={doc.id} className="rounded-xl border border-edge bg-surface shadow-soft overflow-hidden">
-                  <div className="flex items-stretch">
+                <div key={doc.id} className="rounded-xl border border-edge bg-surface shadow-soft overflow-hidden transition-colors hover:border-muted/50">
+                  <div className="flex items-center gap-2 pr-3">
                     <button
                       type="button"
                       onClick={() => doc.status === 'ready' && onOpen(doc.id)}
                       disabled={doc.status !== 'ready'}
-                      className="flex-1 px-4 py-3.5 flex items-center justify-between gap-4 text-left min-h-[48px] enabled:hover:bg-subtle disabled:opacity-70 transition-colors"
+                      className="flex-1 px-4 py-3.5 flex items-center justify-between gap-4 text-left min-h-[52px] enabled:hover:bg-subtle/60 disabled:opacity-70 transition-colors rounded-l-xl"
                     >
                       <span className="font-medium text-sm text-ink break-all">{doc.name}</span>
                       <span
-                        className={`font-mono text-[11px] uppercase tracking-wider shrink-0 px-2 py-0.5 rounded-full border ${
+                        className={`font-mono text-[11px] font-medium uppercase tracking-wider shrink-0 px-2.5 py-0.5 rounded-full border ${
                           doc.status === 'ready'
-                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                            ? 'bg-success-bg text-success-ink border-success-edge'
                             : doc.status === 'failed'
-                              ? 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25'
-                              : 'bg-subtle text-muted border-edge'
+                              ? 'bg-danger-bg text-danger-ink border-danger-edge'
+                              : 'bg-warn-bg text-warn-ink border-warn-edge'
                         }`}
                       >
                         {doc.status} · {doc.page_count ?? '—'} PP
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(doc.id)}
-                      disabled={doc.status !== 'ready'}
-                      aria-label={`Open ${doc.name}`}
-                      className="border-l border-edge px-4 bg-subtle text-action font-mono text-[11px] font-semibold min-h-[48px] hover:bg-action hover:text-white disabled:opacity-40 transition-colors"
-                    >
-                      OPEN
-                    </button>
-                    {doc.status === 'failed' && !doc.is_demo && (
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => void reprocess(doc.id)}
-                        aria-label={`Retry ${doc.name}`}
-                        className="border-l border-edge px-4 bg-evidence text-evidence-ink font-mono text-[11px] font-semibold min-h-[48px] hover:opacity-90"
+                        onClick={() => onOpen(doc.id)}
+                        disabled={doc.status !== 'ready'}
+                        aria-label={`Open ${doc.name}`}
+                        className="rounded-lg px-3.5 bg-action text-white font-mono text-[11px] font-semibold min-h-[36px] hover:opacity-95 disabled:opacity-35 transition-opacity shadow-soft"
                       >
-                        RETRY
+                        OPEN
                       </button>
-                    )}
-                    {!doc.is_demo && (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmId(confirmId === doc.id ? null : doc.id)}
-                        disabled={deleting}
-                        aria-label={`Delete ${doc.name}`}
-                        className="border-l border-edge px-4 bg-surface text-muted font-mono text-[11px] min-h-[48px] hover:text-red-600 hover:bg-red-500/5 disabled:opacity-50"
-                      >
-                        DELETE
-                      </button>
-                    )}
+                      {doc.status === 'failed' && !doc.is_demo && (
+                        <button
+                          type="button"
+                          onClick={() => void reprocess(doc.id)}
+                          aria-label={`Retry ${doc.name}`}
+                          className="rounded-lg border border-warn-edge px-3 bg-warn-bg text-warn-ink font-mono text-[11px] font-semibold min-h-[36px] hover:opacity-90"
+                        >
+                          RETRY
+                        </button>
+                      )}
+                      {!doc.is_demo && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmId(confirmId === doc.id ? null : doc.id)}
+                          disabled={deleting}
+                          aria-label={`Delete ${doc.name}`}
+                          className="rounded-lg border border-edge px-3 bg-subtle text-muted font-mono text-[11px] min-h-[36px] hover:text-danger-ink hover:bg-danger-bg hover:border-danger-edge disabled:opacity-50 transition-colors"
+                        >
+                          DELETE
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {doc.status === 'failed' && doc.error && (
-                    <div className="border-t border-edge bg-subtle px-4 py-2 font-mono text-[11px] text-red-700 dark:text-red-300 break-words">
+                    <div className="border-t border-danger-edge bg-danger-bg px-4 py-2 font-mono text-[11px] text-danger-ink break-words">
                       ERROR · {doc.error}
                     </div>
                   )}
@@ -337,14 +339,14 @@ export default function Library({
                         type="button"
                         onClick={() => remove(doc.id)}
                         disabled={deleting}
-                        className="rounded-md bg-red-600 text-white px-3 min-h-[36px] font-semibold hover:bg-red-700 disabled:opacity-50"
+                        className="rounded-md bg-red-600 text-white px-3 min-h-[34px] font-semibold hover:bg-red-700 disabled:opacity-50"
                       >
                         {deleting ? 'DELETING…' : 'CONFIRM DELETE'}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmId(null)}
-                        className="rounded-md border border-edge bg-surface px-3 min-h-[36px] text-muted hover:text-ink"
+                        className="rounded-md border border-edge bg-surface px-3 min-h-[34px] text-muted hover:text-ink"
                       >
                         CANCEL
                       </button>

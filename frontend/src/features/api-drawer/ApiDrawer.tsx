@@ -121,7 +121,7 @@ export default function ApiDrawer({ open, onClose }: { open: boolean; onClose: (
         </div>
 
         {error && (
-          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 p-2.5 font-mono text-xs">
+          <p className="mt-3 rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-2.5 font-mono text-xs">
             {error}
           </p>
         )}

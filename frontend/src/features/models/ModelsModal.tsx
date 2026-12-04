@@ -400,12 +400,12 @@ export default function ModelsModal({ open, onClose, onSaved, onOpenAuth, onOpen
             </div>
 
             {error && (
-              <p className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 font-mono text-xs text-red-700 dark:text-red-300">
+              <p className="rounded-lg border border-danger-edge bg-danger-bg p-3 font-mono text-xs text-danger-ink">
                 {error}
               </p>
             )}
             {notice && (
-              <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 font-mono text-xs text-emerald-700 dark:text-emerald-300">
+              <p className="rounded-lg border border-success-edge bg-success-bg p-3 font-mono text-xs text-success-ink">
                 {notice}
               </p>
             )}

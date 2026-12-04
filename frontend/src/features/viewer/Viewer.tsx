@@ -211,12 +211,12 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
 
       <div className="flex-1 overflow-auto bg-stage dm-subtle-grid p-4 md:p-6">
         {page?.ocr_failed && !error && (
-          <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-3.5 py-2.5 mb-4 font-mono text-[11px] font-medium">
+          <p className="rounded-lg border border-warn-edge bg-warn-bg text-warn-ink px-3.5 py-2.5 mb-4 font-mono text-[11px] font-medium">
             OCR FAILED ON THIS PAGE · TEXT MAY BE INCOMPLETE — TRY REPROCESSING
           </p>
         )}
         {page?.is_scanned && !page?.ocr_failed && (page.text ?? '').trim().length < 20 && !error && (
-          <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-3.5 py-2.5 mb-4 font-mono text-[11px] font-medium">
+          <p className="rounded-lg border border-warn-edge bg-warn-bg text-warn-ink px-3.5 py-2.5 mb-4 font-mono text-[11px] font-medium">
             SCANNED PAGE · NO TEXT LAYER · OCR MAY IMPROVE THIS PAGE
           </p>
         )}

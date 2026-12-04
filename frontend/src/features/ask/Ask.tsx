@@ -177,7 +177,7 @@ export default function Ask({
               )}
 
               {grounding && grounding.total > 0 && (
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-success-bg border border-success-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-success-ink">
                   GROUNDED {grounding.supported}/{grounding.total} CLAIMS
                 </p>
               )}
@@ -218,7 +218,7 @@ export default function Ask({
         )}
 
         {error && (
-          <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3.5 font-mono text-xs text-red-700 dark:text-red-300">
+          <div className="rounded-lg border border-danger-edge bg-danger-bg p-3.5 font-mono text-xs text-danger-ink">
             {error}
           </div>
         )}
