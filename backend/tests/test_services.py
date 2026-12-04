@@ -4,7 +4,11 @@ from app.services.general import is_greeting
 from app.services.ingest import needs_ocr
 from app.services.rerank import LocalReranker, lexical_rerank, mmr, reciprocal_rank_fusion
 from app.services.retrieval import (
+    EXHAUSTIVE_RE,
     Retrieved,
+    _balance_multi_doc,
+    _has_strong_lexical_match,
+    _or_tsquery_str,
     _sample_comprehensive_chunks,
     as_vector,
     is_comprehensive_query,
@@ -134,6 +138,59 @@ def test_comprehensive_study_detection_and_sampling():
     assert 2 <= len(sampled) < 20
     assert sampled[0].page_start == 1
     assert sampled[-1].page_start == 20
+
+
+def test_exhaustive_query_and_multi_doc_balancing():
+    assert EXHAUSTIVE_RE.search("list all gross misunderstandings in this unit")
+    assert EXHAUSTIVE_RE.search("compare every requirement across both documents")
+    assert not EXHAUSTIVE_RE.search("what is the invoice number?")
+
+    meta = {
+        f"d1_{i}": Retrieved(
+            id=f"d1_{i}", document_id="d1", document_name="a.pdf",
+            text="alpha", page_start=i, page_end=i, section_title=None,
+        )
+        for i in range(1, 8)
+    }
+    meta.update({
+        f"d2_{i}": Retrieved(
+            id=f"d2_{i}", document_id="d2", document_name="b.ppt",
+            text="beta", page_start=i, page_end=i, section_title=None,
+        )
+        for i in range(1, 5)
+    })
+    # Even if ranked results are initially dominated by d1, balancing guarantees d2 chunks too.
+    ranked = [f"d1_{i}" for i in range(1, 7)] + ["d2_1", "d2_2"]
+    fused = ranked + ["d2_3", "d2_4"]
+    balanced = _balance_multi_doc(ranked, fused, meta, ["d1", "d2"], target_n=10)
+    assert "d2_1" in balanced and "d2_2" in balanced
+    assert balanced[:6] == ranked[:6]  # Top relevance slots preserve original rank order
+
+
+def test_chunk_pages_overlap_advances_page_start():
+    # Six pages of plain prose (no markdown headings) must advance page_start across pages.
+    pages = [
+        PageText(
+            page_no=i,
+            text=f"Page {i} sentence alpha explaining component {i}. Page {i} sentence beta details.",
+        )
+        for i in range(1, 7)
+    ]
+    chunks = chunk_pages(pages, target=24, overlap=8)
+    assert any(c.page_start >= 4 for c in chunks)
+    assert chunks[-1].page_start >= 5
+
+
+def test_relaxed_lexical_query_and_abstention_guard():
+    q = "How many attention heads does the base Transformer use?"
+    or_q = _or_tsquery_str(q)
+    assert "attention" in or_q and "heads" in or_q and "many" not in or_q
+    assert _has_strong_lexical_match(q, [], ["We employ h = 8 parallel attention heads."]) is True
+    assert _has_strong_lexical_match(
+        "What was the GPS latitude of the coffee shop next door on Tuesday?",
+        [],
+        ["In the next section we examine scaling."],
+    ) is False
 
 
 def test_local_embeddings_put_related_text_closer():

@@ -9,6 +9,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Chunk, DocPage, Document, Extraction, UsageLedger
 from app.providers.llm import get_llm_provider
+from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
 from app.services.chunking import count_tokens
 from app.services.extract import (
@@ -135,9 +136,15 @@ async def extract(
                 completion_tokens += count_tokens(json.dumps(raw))
                 if isinstance(raw, dict) and (raw or attempt == 1):
                     break
+            except TimeoutError:
+                if attempt == 1:
+                    raise HTTPException(
+                        status_code=504,
+                        detail="Extraction timed out waiting for the upstream model. Try again or switch model in SETTINGS.",
+                    )
             except Exception as exc:
                 if attempt == 1:
-                    raise HTTPException(status_code=502, detail=f"Extraction failed: {type(exc).__name__}")
+                    raise HTTPException(status_code=502, detail=format_llm_error(exc, "Extraction"))
             messages.append({
                 "role": "user",
                 "content": f"Return a JSON object containing keys: {', '.join(fields)}.",

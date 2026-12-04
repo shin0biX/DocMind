@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     retrieve_k_lexical: int = 30
     rerank_top_n: int = 6
     min_similarity: float = 0.30
-    local_min_similarity: float = 0.04
+    local_min_similarity: float = 0.12
     chat_allow_general: bool = True
     summary_context_tokens: int = 60000
     study_context_tokens: int = 16000

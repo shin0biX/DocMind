@@ -10,6 +10,7 @@ from pathlib import Path
 
 from app.config import settings
 from app.services.chunking import PageText
+from app.services.font_cleanup import clean_tesseract_tsv, clean_unicode_pua, extract_pdf_page_text
 from app.services.parsers import (
     IMAGE_MIMES,
     MIME_BY_EXT,
@@ -152,7 +153,7 @@ def parse_pdf(path: str) -> list[PageText]:
         if len(doc) > settings.max_pages:
             raise ValueError(f"PDF exceeds {settings.max_pages} pages")
         for i, page in enumerate(doc, start=1):
-            raw = page.get_text("text")
+            raw = extract_pdf_page_text(page)
             words = [list(word[:5]) for word in page.get_text("words")]
             pages.append(PageText(
                 page_no=i,
@@ -192,7 +193,7 @@ def page_image_png(pix, strong: bool = False) -> bytes:
 
 
 def clean_ocr_text(text: str) -> str:
-    text = text.strip()
+    text = clean_unicode_pua(text.strip())
     if text.startswith("```"):
         text = re.sub(r"^```[a-zA-Z]*\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
@@ -295,14 +296,21 @@ def tesseract_ocr_pdf_pages(path: str, pages: list[PageText]) -> list[PageText]:
             os.close(fd)
             try:
                 pix.save(png_path)
-                proc = subprocess.run(
-                    [tesseract_bin, png_path, "stdout", "--psm", "6"],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                    timeout=60,
-                )
-                ocr_text = clean_ocr_text(proc.stdout) if proc.returncode == 0 else ""
+                ocr_text = ""
+                for psm in ("3", "6"):
+                    proc = subprocess.run(
+                        [tesseract_bin, png_path, "stdout", "--psm", psm, "tsv"],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=60,
+                    )
+                    if proc.returncode == 0:
+                        candidate = clean_tesseract_tsv(proc.stdout)
+                        if len(candidate) > len(ocr_text):
+                            ocr_text = candidate
+                    if len(ocr_text.strip()) >= settings.ocr_min_chars:
+                        break
             finally:
                 Path(png_path).unlink(missing_ok=True)
             if len(ocr_text.strip()) >= settings.ocr_min_chars:
@@ -406,37 +414,57 @@ def _preprocess_pil_image(image, strong: bool = False) -> bytes:
     return buffer.getvalue()
 
 
+def tesseract_ocr_image(path: str) -> str:
+    """Run local Tesseract OCR on a standalone image path."""
+    tesseract_bin = shutil.which("tesseract")
+    if not tesseract_bin:
+        return ""
+    best = ""
+    for psm in ("3", "6"):
+        proc = subprocess.run(
+            [tesseract_bin, path, "stdout", "--psm", psm, "tsv"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if proc.returncode == 0:
+            cand = clean_tesseract_tsv(proc.stdout)
+            if len(cand) > len(best):
+                best = cand
+        if len(best.strip()) >= settings.ocr_min_chars:
+            break
+    return best
+
+
 async def vision_ocr_image(path: str) -> list[PageText]:
-    """Transcribe a standalone uploaded image using the vision model when enabled."""
+    """Transcribe a standalone uploaded image via vision model with Tesseract fallback."""
+    import asyncio
+
     from PIL import Image
 
     with Image.open(path) as img:
         width, height = float(img.size[0]), float(img.size[1])
         png_bytes = _preprocess_pil_image(img, strong=False)
 
-    if not settings.vision_ocr:
-        return [
-            PageText(
-                page_no=1,
-                text="",
-                width=width,
-                height=height,
-                is_scanned=True,
-                ocr_applied=False,
-                ocr_failed=False,
-            )
-        ]
-
-    from app.providers.llm import get_vision_provider
-
-    provider = get_vision_provider()
     text = ""
     failed = False
-    try:
-        text = clean_ocr_text(await provider.transcribe_image(png_bytes, OCR_PROMPT))
-    except Exception:
-        text = ""
-        failed = True
+    if settings.vision_ocr:
+        from app.providers.llm import get_vision_provider
+
+        provider = get_vision_provider()
+        try:
+            text = clean_ocr_text(await provider.transcribe_image(png_bytes, OCR_PROMPT))
+        except Exception:
+            text = ""
+            failed = True
+
+    if len(text.strip()) < settings.ocr_min_chars and settings.ocr_enabled:
+        fallback = await asyncio.to_thread(tesseract_ocr_image, path)
+        if len(fallback.strip()) >= settings.ocr_min_chars:
+            text = fallback
+            failed = False
+
     return [
         PageText(
             page_no=1,

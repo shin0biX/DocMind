@@ -15,6 +15,7 @@ from pathlib import Path
 
 from app.config import settings
 from app.services.chunking import PageText
+from app.services.font_cleanup import extract_pptx_paragraph_text, extract_pptx_text_frame
 from app.services.text_structure import structure_text
 
 MIME_BY_EXT: dict[str, str] = {
@@ -64,8 +65,50 @@ IMAGE_MIMES = {"image/png", "image/jpeg", "image/webp"}
 OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 
+def _split_oversized_block(block: str, size: int) -> list[str]:
+    if len(block) <= size:
+        return [block]
+    parts: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for line in block.split("\n"):
+        if len(line) > size:
+            if cur:
+                parts.append("\n".join(cur))
+                cur, cur_len = [], 0
+            # Wrap unusually long unbroken lines cleanly at spaces.
+            words = line.split(" ")
+            wbuf: list[str] = []
+            wlen = 0
+            for w in words:
+                add = len(w) + (1 if wbuf else 0)
+                if wlen + add > size and wbuf:
+                    parts.append(" ".join(wbuf))
+                    wbuf, wlen = [w], len(w)
+                else:
+                    wbuf.append(w)
+                    wlen += add
+            if wbuf:
+                parts.append(" ".join(wbuf))
+            continue
+        add = len(line) + (1 if cur else 0)
+        if cur_len + add > size and cur:
+            parts.append("\n".join(cur))
+            cur, cur_len = [line], len(line)
+        else:
+            cur.append(line)
+            cur_len += add
+    if cur:
+        parts.append("\n".join(cur))
+    return parts or [block]
+
+
 def virtual_pages(text: str, size: int = 2500) -> list[PageText]:
-    paragraphs = text.split("\n\n")
+    paragraphs: list[str] = []
+    for raw_para in text.split("\n\n"):
+        if not raw_para.strip():
+            continue
+        paragraphs.extend(_split_oversized_block(raw_para, size))
     pages: list[PageText] = []
     current: list[str] = []
     total = 0
@@ -129,7 +172,7 @@ def sniff_bytes(data: bytes, ext: str = "") -> str | None:
     if b"\x00" in data:
         return None
     try:
-        text = data.decode("utf-8")
+        text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return None
 
@@ -212,14 +255,6 @@ def parse_docx(path: str) -> list[PageText]:
     return virtual_pages("\n\n".join(blocks))
 
 
-def _clean_slide_text(text: str, *, single_line: bool = False) -> str:
-    cleaned = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", " " if single_line else "\n")
-    if single_line:
-        return " ".join(cleaned.split())
-    lines = [" ".join(line.split()) for line in cleaned.split("\n")]
-    return "\n".join(line for line in lines if line).strip()
-
-
 def _iter_pptx_shapes(shapes):
     """Yield leaf shapes depth-first, including shapes nested inside groups."""
     for shape in shapes:
@@ -239,8 +274,9 @@ def parse_pptx(path: str) -> list[PageText]:
     for idx, slide in enumerate(prs.slides, start=1):
         blocks: list[str] = []
         title_shape = getattr(slide.shapes, "title", None)
+        title_id = getattr(title_shape, "shape_id", None)
         title_text = (
-            _clean_slide_text(title_shape.text, single_line=True)
+            extract_pptx_text_frame(title_shape.text_frame, single_line=True)
             if title_shape and title_shape.has_text_frame
             else ""
         )
@@ -252,7 +288,7 @@ def parse_pptx(path: str) -> list[PageText]:
         body_chars = 0
         pic_area = 0.0
         for shape in _iter_pptx_shapes(slide.shapes):
-            if shape is title_shape:
+            if title_id is not None and getattr(shape, "shape_id", None) == title_id:
                 continue
             if getattr(shape, "shape_type", None) == 13 or str(
                 getattr(shape, "shape_type", "")
@@ -263,7 +299,7 @@ def parse_pptx(path: str) -> list[PageText]:
                 continue
             if getattr(shape, "has_table", False):
                 rows = [
-                    [_clean_slide_text(cell.text, single_line=True) for cell in row.cells]
+                    [extract_pptx_text_frame(cell.text_frame, single_line=True) for cell in row.cells]
                     for row in shape.table.rows
                 ]
                 table_md = _markdown_table(rows)
@@ -273,7 +309,7 @@ def parse_pptx(path: str) -> list[PageText]:
                 continue
             if getattr(shape, "has_text_frame", False):
                 lines = [
-                    _clean_slide_text(p.text)
+                    extract_pptx_paragraph_text(p)
                     for p in shape.text_frame.paragraphs
                     if p.text.strip()
                 ]
@@ -285,7 +321,7 @@ def parse_pptx(path: str) -> list[PageText]:
                     body_chars += len(joined)
 
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
-            notes = _clean_slide_text(slide.notes_slide.notes_text_frame.text)
+            notes = extract_pptx_text_frame(slide.notes_slide.notes_text_frame)
             if notes:
                 blocks.append(f"Notes: {notes}")
 
@@ -409,7 +445,8 @@ def _ole2_word_text(path: str) -> str:
         flags = struct.unpack_from("<H", wd, 0x000A)[0]
         tbl_name = "1Table" if (flags >> 9) & 1 else "0Table"
         if not ole.exists(tbl_name):
-            return wd.decode("latin-1", errors="ignore")
+            runs = re.findall(rb"[ -~\r\n\t]{6,}", wd)
+            return "\n".join(r.decode("latin-1", errors="ignore").strip() for r in runs)
         tbl = ole.openstream(tbl_name).read()
         fc_clx, lcb_clx = struct.unpack_from("<II", wd, 0x01A2)
         if fc_clx + lcb_clx <= len(tbl) and lcb_clx > 0:
@@ -464,7 +501,7 @@ def parse_doc(path: str) -> list[PageText]:
             timeout=60,
             check=False,
         )
-        if res.returncode == 0 and res.stdout.strip():
+        if res.returncode == 0 and "\x00" not in res.stdout and res.stdout.strip():
             return virtual_pages(structure_text(res.stdout))
 
     antiword = shutil.which("antiword")
@@ -472,7 +509,7 @@ def parse_doc(path: str) -> list[PageText]:
         res = subprocess.run(
             [antiword, path], capture_output=True, text=True, timeout=60, check=False
         )
-        if res.returncode == 0 and res.stdout.strip():
+        if res.returncode == 0 and "\x00" not in res.stdout and res.stdout.strip():
             return virtual_pages(structure_text(res.stdout))
 
     return virtual_pages(structure_text(_ole2_word_text(path)))
@@ -535,7 +572,7 @@ def parse_ppt(path: str) -> list[PageText]:
 
 
 def parse_markdown(path: str) -> list[PageText]:
-    raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    raw = Path(path).read_text(encoding="utf-8-sig", errors="replace")
     raw = raw.replace("\r\n", "\n").replace("\r", "\n")
     # Ensure ATX headings stand as separate blocks so chunk_pages tracks section titles.
     normalized = re.sub(r"(?m)^(#{1,6}\s+.+)$", r"\n\1\n", raw)
@@ -544,7 +581,7 @@ def parse_markdown(path: str) -> list[PageText]:
 
 
 def parse_delimited(path: str, delimiter: str = ",") -> list[PageText]:
-    raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    raw = Path(path).read_text(encoding="utf-8-sig", errors="replace")
     rows = list(csv.reader(io.StringIO(raw), delimiter=delimiter))
     if not rows:
         return [PageText(page_no=1, text="")]
@@ -559,7 +596,7 @@ def parse_delimited(path: str, delimiter: str = ",") -> list[PageText]:
 
 
 def parse_json_doc(path: str, *, is_lines: bool = False) -> list[PageText]:
-    raw = Path(path).read_text(encoding="utf-8", errors="replace").strip()
+    raw = Path(path).read_text(encoding="utf-8-sig", errors="replace").strip()
     if not raw:
         return [PageText(page_no=1, text="")]
     if is_lines:
@@ -575,7 +612,21 @@ def parse_json_doc(path: str, *, is_lines: bool = False) -> list[PageText]:
             blocks.append(f"## Record {idx}\n\n{formatted}")
         return virtual_pages("\n\n".join(blocks))
     try:
-        formatted = json.dumps(json.loads(raw), indent=2, ensure_ascii=False)
+        obj = json.loads(raw)
+        formatted = json.dumps(obj, indent=2, ensure_ascii=False)
+        if isinstance(obj, list) and len(obj) > 10 and len(formatted) > 2500:
+            blocks = [
+                f"## Records {start + 1}-{min(start + 10, len(obj))}\n\n"
+                + json.dumps(obj[start:start + 10], indent=2, ensure_ascii=False)
+                for start in range(0, len(obj), 10)
+            ]
+            return virtual_pages("\n\n".join(blocks))
+        if isinstance(obj, dict) and len(obj) > 1 and len(formatted) > 2500:
+            blocks = [
+                f"## {key}\n\n{json.dumps(val, indent=2, ensure_ascii=False)}"
+                for key, val in obj.items()
+            ]
+            return virtual_pages("\n\n".join(blocks))
     except Exception:
         formatted = raw
     return virtual_pages(formatted)
@@ -588,6 +639,7 @@ class _HTMLBlockParser(HTMLParser):
         self._blocks: list[str] = []
         self._buf: list[str] = []
         self._in_heading = False
+        self._in_pre = False
         self._in_table = False
         self._rows: list[list[str]] = []
         self._row: list[str] = []
@@ -595,8 +647,17 @@ class _HTMLBlockParser(HTMLParser):
         self._in_cell = False
 
     def _flush_buf(self) -> None:
-        text = re.sub(r"\s+", " ", "".join(self._buf)).strip()
+        raw_text = "".join(self._buf)
         self._buf.clear()
+        if not raw_text.strip():
+            return
+        if self._in_pre and not self._in_heading:
+            for part in re.split(r"\n\s*\n", raw_text.replace("\r\n", "\n")):
+                lines = [ln.rstrip() for ln in part.splitlines() if ln.strip()]
+                if lines:
+                    self._blocks.append("\n".join(lines))
+            return
+        text = re.sub(r"\s+", " ", raw_text).strip()
         if not text:
             return
         self._blocks.append(f"## {text}" if self._in_heading else text)
@@ -611,6 +672,9 @@ class _HTMLBlockParser(HTMLParser):
         if t in {"h1", "h2", "h3", "h4", "h5", "h6"}:
             self._flush_buf()
             self._in_heading = True
+        elif t == "pre":
+            self._flush_buf()
+            self._in_pre = True
         elif t == "table":
             self._flush_buf()
             self._in_table = True
@@ -637,6 +701,9 @@ class _HTMLBlockParser(HTMLParser):
         if t in {"h1", "h2", "h3", "h4", "h5", "h6"}:
             self._flush_buf()
             self._in_heading = False
+        elif t == "pre":
+            self._flush_buf()
+            self._in_pre = False
         elif t in {"th", "td"} and self._in_table and self._in_cell:
             self._row.append("".join(self._cell).strip())
             self._in_cell = False
@@ -665,7 +732,7 @@ class _HTMLBlockParser(HTMLParser):
 
 
 def parse_html(path: str) -> list[PageText]:
-    raw = Path(path).read_text(encoding="utf-8", errors="replace")
+    raw = Path(path).read_text(encoding="utf-8-sig", errors="replace")
     parser = _HTMLBlockParser()
     parser.feed(raw)
     parser.close()
@@ -724,5 +791,5 @@ def parse_rtf(path: str) -> list[PageText]:
 
 
 def parse_txt(path: str) -> list[PageText]:
-    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
     return virtual_pages(structure_text(text))

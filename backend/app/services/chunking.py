@@ -66,43 +66,41 @@ def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int
     """Structure-aware chunking. Splits on paragraphs then sentences, never mid-sentence.
 
     Headings start a new chunk so each chunk carries the section it belongs to and
-    retrieval can cite the right section.
+    retrieval can cite the right section. Tracks exact per-sentence page numbers so
+    overlap never pins page_start to stale earlier pages.
     """
     chunks: list[Chunk] = []
-    buf: list[str] = []
+    buf: list[tuple[str, int]] = []
     tokens = 0
     section: str | None = None
-    buf_pages: set[int] = set()
 
     def emit(add_overlap: bool) -> None:
-        nonlocal buf, tokens, buf_pages
+        nonlocal buf, tokens
         if not buf:
             return
-        text = "\n".join(buf)
+        text = "\n".join(part for part, _ in buf)
         chunks.append(Chunk(
             text=text,
             token_count=count_tokens(text),
-            page_start=min(buf_pages) if buf_pages else 1,
-            page_end=max(buf_pages) if buf_pages else 1,
+            page_start=min(pg for _, pg in buf),
+            page_end=max(pg for _, pg in buf),
             char_start=0,
             char_end=len(text),
             section_title=section,
             bboxes=[],
         ))
         if not add_overlap:
-            buf, tokens, buf_pages = [], 0, set()
+            buf, tokens = [], 0
             return
-        kept: list[str] = []
+        kept: list[tuple[str, int]] = []
         kept_tokens = 0
-        for sentence in reversed(buf):
+        for sentence, pg in reversed(buf):
             n = count_tokens(sentence)
             if kept_tokens + n > overlap:
                 break
-            kept.insert(0, sentence)
+            kept.insert(0, (sentence, pg))
             kept_tokens += n
         buf, tokens = kept, kept_tokens
-        if not kept:
-            buf_pages = set()
 
     for page in pages:
         paragraphs = [p.strip() for p in page.text.split("\n\n") if p.strip()]
@@ -110,9 +108,8 @@ def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int
             if para.startswith("#"):
                 emit(add_overlap=False)
                 section = para.lstrip("#").strip() or section
-                buf = [para]
+                buf = [(para, page.page_no)]
                 tokens = count_tokens(para)
-                buf_pages = {page.page_no}
                 continue
             if ITEM_RE.match(para) and count_tokens(para) <= 240:
                 # A numbered question or answer list item stays a chunk on its own,
@@ -133,11 +130,8 @@ def chunk_pages(pages: list[PageText], target: int = TARGET_TOKENS, overlap: int
                 n = count_tokens(sentence)
                 if tokens + n > target and buf:
                     emit(add_overlap=True)
-                    if not buf:
-                        buf_pages = set()
-                buf.append(sentence)
+                buf.append((sentence, page.page_no))
                 tokens += n
-                buf_pages.add(page.page_no)
     emit(add_overlap=False)
     return _fold_heading_only(chunks)
 

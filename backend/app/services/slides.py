@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from app.services.font_cleanup import extract_pptx_paragraph_text, extract_pptx_text_frame
 from app.services.parsers import _convert_with_soffice
 
 PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -86,7 +87,7 @@ def _clamp_box(x: float, y: float, w: float, h: float) -> tuple[float, float, fl
 def _extract_paragraphs(text_frame: Any, is_title: bool) -> list[dict[str, Any]]:
     paras: list[dict[str, Any]] = []
     for para in text_frame.paragraphs:
-        text = para.text.strip()
+        text = extract_pptx_paragraph_text(para)
         if not text:
             continue
         font_pt: float | None = None
@@ -170,7 +171,7 @@ def _collect_pptx_shapes(
 
         if getattr(shape, "has_table", False):
             rows = [
-                [cell.text.strip() for cell in row.cells]
+                [extract_pptx_text_frame(cell.text_frame, single_line=True) for cell in row.cells]
                 for row in shape.table.rows
             ]
             if any(any(c for c in r) for r in rows):
@@ -185,7 +186,8 @@ def _collect_pptx_shapes(
             continue
 
         if getattr(shape, "has_text_frame", False):
-            is_title = shape is title_shape
+            title_id = getattr(title_shape, "shape_id", None)
+            is_title = title_id is not None and getattr(shape, "shape_id", None) == title_id
             paras = _extract_paragraphs(shape.text_frame, is_title)
             if paras:
                 elements.append({
@@ -212,7 +214,7 @@ def _slides_from_pptx_bytes(data: bytes) -> dict[str, Any]:
     for idx, slide in enumerate(prs.slides, start=1):
         title_shape = getattr(slide.shapes, "title", None)
         title_text = (
-            title_shape.text.strip()
+            extract_pptx_text_frame(title_shape.text_frame, single_line=True)
             if title_shape is not None and getattr(title_shape, "has_text_frame", False)
             else ""
         )
@@ -220,7 +222,7 @@ def _slides_from_pptx_bytes(data: bytes) -> dict[str, Any]:
         _collect_pptx_shapes(slide.shapes, slide_w, slide_h, title_shape, elements)
         notes = ""
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
-            notes = slide.notes_slide.notes_text_frame.text.strip()
+            notes = extract_pptx_text_frame(slide.notes_slide.notes_text_frame)
         slides_out.append({
             "slide_no": idx,
             "bg_color": _slide_bg_hex(slide) or "#FFFFFF",

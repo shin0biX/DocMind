@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 from app.config import settings
@@ -43,8 +44,10 @@ NUMBER_RE = re.compile(r"\b(?:question|q)\s*(?:no\.?)?\s*#?(\d{1,3})\b", re.IGNO
 
 STOPWORDS = {
     "the", "and", "for", "with", "what", "which", "how", "why", "when", "where",
-    "does", "this", "that", "from", "are", "was", "were", "has", "have", "not",
-    "you", "your", "its", "into", "give", "explain", "describe", "answer", "question",
+    "does", "did", "can", "could", "would", "should", "this", "that", "from",
+    "are", "was", "were", "has", "have", "had", "not", "you", "your", "its",
+    "into", "give", "explain", "describe", "answer", "question", "many", "much",
+    "use", "using", "used", "tell", "show", "find", "list", "about", "there",
 }
 
 
@@ -61,9 +64,15 @@ def _is_heading_only(text: str) -> bool:
 
 
 OVERVIEW_RE = re.compile(
-    r"\b(what is (this|the) (document|file|pdf|ppt|pptx|presentation|deck|slides) about|"
+    r"\b("
+    r"what is (this|the) (document|file|pdf|ppt|pptx|presentation|deck|slides) about|"
     r"what does (this|the) (document|file|pdf|ppt|pptx|presentation|deck|slides)"
-    r" (cover|contain|describe)|summar(y|ise|ize)|overview|main (topic|point|idea)|table of contents)\b",
+    r" (cover|contain|describe)|"
+    r"summar(y|ise|ize)|overview|table of contents|"
+    r"(main|key) (topic|topics|point|points|idea|ideas|subject|subjects|fact|facts|theme|themes|finding|findings|takeaway|takeaways)|"
+    r"(compare|contrast|synthesize)\b.*\b(documents?|files?|pdfs?|slides?|ppts?)|"
+    r"across (all|every|these|selected) (documents?|files?)"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -82,9 +91,59 @@ COMPREHENSIVE_RE = re.compile(
 )
 
 
+EXHAUSTIVE_RE = re.compile(
+    r"\b("
+    r"all|every|list|complete|entire|exhaustive|throughout|everything|each|compare|"
+    r"differences|distinguish|types\s+of|kinds\s+of|categories|points|principles|"
+    r"stages|steps|clauses|requirements|misunderstandings|topics|"
+    r"summar(?:y|ise|ize)|end\s+to\s+end|whole"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
 def is_comprehensive_query(question: str) -> bool:
     """Return True when the user wants a full-document lesson, walkthrough, or complete slide coverage."""
     return bool(COMPREHENSIVE_RE.search(question))
+
+
+def _balance_multi_doc(
+    ranked_ids: list[str],
+    candidate_pool: list[str],
+    meta: dict[str, Retrieved],
+    document_ids: list[str],
+    target_n: int,
+) -> list[str]:
+    """Preserve top relevance while guaranteeing multi-doc coverage across every matching file."""
+    if len(document_ids) <= 1:
+        return ranked_ids[:target_n]
+    out: list[str] = list(ranked_ids[: settings.rerank_top_n])
+    seen = set(out)
+    # Ensure every matching document has at least up to 2 chunks represented in context.
+    per_doc: dict[str, int] = {}
+    for cid in out:
+        item = meta.get(cid)
+        if item is not None:
+            per_doc[item.document_id] = per_doc.get(item.document_id, 0) + 1
+    for did in document_ids:
+        for cid in candidate_pool:
+            if len(out) >= target_n:
+                break
+            item = meta.get(cid)
+            if item is None or item.document_id != did or cid in seen:
+                continue
+            if per_doc.get(did, 0) >= 2:
+                break
+            out.append(cid)
+            seen.add(cid)
+            per_doc[did] = per_doc.get(did, 0) + 1
+    for cid in ranked_ids:
+        if len(out) >= target_n:
+            break
+        if cid not in seen:
+            out.append(cid)
+            seen.add(cid)
+    return out[:target_n]
 
 
 def _sample_comprehensive_chunks(
@@ -134,6 +193,29 @@ def similarity_threshold(embedding_provider: str) -> float:
     return settings.local_min_similarity
 
 
+def _or_tsquery_str(question: str) -> str:
+    """Build a safe Postgres OR tsquery from alphanumeric content tokens."""
+    tokens = sorted(_content_tokens(question))
+    safe = [re.sub(r"[^a-z0-9]", "", t) for t in tokens if len(t) >= 3]
+    return " | ".join(safe[:12])
+
+
+def _has_strong_lexical_match(question: str, strict_ids: list[str], relaxed_texts: list[str]) -> bool:
+    if strict_ids:
+        return True
+    q_tokens = _content_tokens(question)
+    if not q_tokens or not relaxed_texts:
+        return False
+    needed = 1 if len(q_tokens) <= 1 else 2
+    for txt in relaxed_texts:
+        low = txt.lower()
+        hits = sum(
+            1 for tok in q_tokens
+            if tok in low or (len(tok) > 4 and tok.endswith("s") and tok[:-1] in low)
+        )
+        if hits >= needed:
+            return True
+    return False
 def should_abstain(lexical_ids: list[str], best_similarity: float, embedding_provider: str) -> bool:
     """Abstain when nothing matched lexically and the dense signal is unusable or weak."""
     if lexical_ids:
@@ -210,6 +292,20 @@ LEXICAL_SQL = text("""
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
 
+LEXICAL_OR_SQL = text("""
+    SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
+           c.bboxes, c.char_start, c.char_end, d.name,
+           ts_rank_cd(c.tsv, to_tsquery('english', :or_q)) AS similarity,
+           NULL
+    FROM chunks c
+    JOIN documents d ON d.id = c.document_id
+    WHERE (c.user_id = :uid OR d.is_demo)
+      AND c.document_id IN :document_ids
+      AND c.tsv @@ to_tsquery('english', :or_q)
+    ORDER BY similarity DESC
+    LIMIT :k
+""").bindparams(bindparam("document_ids", expanding=True))
+
 
 def _row_meta(row) -> Retrieved:
     return Retrieved(
@@ -251,6 +347,22 @@ async def retrieve(
             return _sample_comprehensive_chunks(
                 chunks_by_doc, token_counts, settings.study_context_tokens
             )
+    # Widen pgvector HNSW candidate graph & enable iterative scan so filtered multi-doc
+    # queries still search every page/document cleanly without graph starvation.
+    with suppress(Exception):
+        async with db.begin_nested():
+            await db.execute(text("SET LOCAL hnsw.ef_search = 200"))
+            await db.execute(text("SET LOCAL hnsw.iterative_scan = 'relaxed_order'"))
+
+    is_exhaustive = bool(EXHAUSTIVE_RE.search(question))
+    k_vec = max(settings.retrieve_k_vector, 60) if is_exhaustive else settings.retrieve_k_vector
+    k_lex = max(settings.retrieve_k_lexical, 60) if is_exhaustive else settings.retrieve_k_lexical
+    target_top_n = max(settings.rerank_top_n, 12)
+    if len(document_ids) > 1:
+        target_top_n = max(target_top_n, min(len(document_ids) * 4, 24))
+    if is_exhaustive:
+        target_top_n = max(target_top_n, min(max(settings.rerank_top_n * 3, 18), 24))
+
     provider = get_embedding_provider()
     qvec = (await provider.embed([question]))[0]
     params = {
@@ -260,35 +372,52 @@ async def retrieve(
         "q": question,
     }
 
-    vector_rows = (await db.execute(
-        VECTOR_SQL, {**params, "k": settings.retrieve_k_vector}
-    )).fetchall()
-    lexical_rows = (await db.execute(
-        LEXICAL_SQL, {**params, "k": settings.retrieve_k_lexical}
-    )).fetchall()
+    vector_rows = (await db.execute(VECTOR_SQL, {**params, "k": k_vec})).fetchall()
+    strict_lex_rows = (await db.execute(LEXICAL_SQL, {**params, "k": k_lex})).fetchall()
+    strict_lex_ids = [str(r[0]) for r in strict_lex_rows]
+
+    lexical_rows = list(strict_lex_rows)
+    or_q = _or_tsquery_str(question)
+    if len(strict_lex_rows) < 8 and or_q:
+        relaxed_rows = (await db.execute(LEXICAL_OR_SQL, {**params, "or_q": or_q, "k": k_lex})).fetchall()
+        seen_lex = set(strict_lex_ids)
+        for row in relaxed_rows:
+            cid = str(row[0])
+            if cid not in seen_lex:
+                lexical_rows.append(row)
+                seen_lex.add(cid)
 
     vector_ids = [str(r[0]) for r in vector_rows]
     lexical_ids = [str(r[0]) for r in lexical_rows]
+    strong_lexical = _has_strong_lexical_match(
+        question, strict_lex_ids, [str(r[2]) for r in lexical_rows[:12]]
+    )
     best_similarity = max((float(r[10] or 0.0) for r in vector_rows), default=0.0)
 
-    if should_abstain(lexical_ids, best_similarity, settings.embedding_provider):
+    if should_abstain(lexical_ids if strong_lexical else [], best_similarity, settings.embedding_provider):
         if not OVERVIEW_RE.search(question):
             return []
-        # "What is this document about?" has no content terms to match. Answer it
-        # from the opening chunks so the model can describe the document.
-        opening_rows = (await db.execute(
-            OPENING_SQL, {**params, "k": settings.rerank_top_n * 3}
-        )).fetchall()
-        per_document: dict[str, int] = {}
-        opening: list[Retrieved] = []
-        for row in opening_rows:
-            document_id = str(row[1])
-            per_document[document_id] = per_document.get(document_id, 0) + 1
-            if per_document[document_id] <= 2:
-                item = _row_meta(row)
-                item.similarity = 0.0
-                opening.append(item)
-        return opening[: settings.rerank_top_n]
+        # Sample opening, middle, and closing chunks across all selected files so
+        # overview/summary queries cover the whole document instead of only page 1.
+        full_rows = (
+            await db.execute(
+                FULL_ORDERED_SQL,
+                {"uid": user_id, "document_ids": document_ids},
+            )
+        ).fetchall()
+        chunks_by_doc: dict[str, list[Retrieved]] = {}
+        token_counts: dict[str, int] = {}
+        for row in full_rows:
+            item = _row_meta(row)
+            if _is_heading_only(item.text):
+                continue
+            item.similarity = 0.0
+            chunks_by_doc.setdefault(item.document_id, []).append(item)
+            token_counts[item.id] = max(1, len(item.text) // 4)
+        if chunks_by_doc:
+            overview_budget = min(max(settings.study_context_tokens // 2, 4000), 6000)
+            return _sample_comprehensive_chunks(chunks_by_doc, token_counts, overview_budget)
+        return []
 
     number = NUMBER_RE.search(question)
     exact_rows = []
@@ -302,7 +431,8 @@ async def retrieve(
     rankings = [lexical_ids]
     if settings.embedding_provider != "fake":
         rankings = [vector_ids, lexical_ids]
-    fused = reciprocal_rank_fusion(rankings)[:20]
+    fused_limit = max(20, target_top_n * 2)
+    fused = reciprocal_rank_fusion(rankings)[:fused_limit]
     if not fused and not exact_rows:
         return []
 
@@ -333,12 +463,13 @@ async def retrieve(
         ranked = await rerank_candidates(
             question,
             [(cid, meta[cid].text) for cid in fused if cid in meta],
-            settings.rerank_top_n,
+            target_top_n,
         )
     else:
-        ranked = mmr(fused, embeddings, qvec, settings.rerank_top_n)
+        ranked = mmr(fused, embeddings, qvec, target_top_n)
 
-    order = exact_ids + [cid for cid in ranked if cid not in exact_ids]
+    balanced = _balance_multi_doc(ranked, fused, meta, document_ids, target_top_n)
+    order = exact_ids + [cid for cid in balanced if cid not in exact_ids]
     order = _prefer_question_matches(order, meta, question)
 
     by_id = {c.id: c for c in candidates}

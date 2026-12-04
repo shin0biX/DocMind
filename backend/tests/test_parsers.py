@@ -320,10 +320,100 @@ def test_pptx_group_shapes_control_chars_and_picture_detection(tmp_path):
     pages = parse_document(str(pptx_path), validate_upload(pptx_path.read_bytes(), pptx_path.name))
     assert len(pages) == 2
     assert "Part One Overview" in pages[0].text
+    assert pages[0].text.count("Part One Overview") == 1  # No duplicate title block
     assert "\x0b" not in pages[0].text
     assert "Grouped\nDiagram Label" in pages[0].text
     assert pages[0].is_scanned is False
     assert pages[1].is_scanned is True
+
+
+def test_kruti_dev_and_symbolic_font_cleanup_in_pptx_and_tsv(tmp_path):
+    from app.services.font_cleanup import clean_tesseract_tsv, kruti_to_unicode
+    from pptx import Presentation
+
+    assert kruti_to_unicode("Ekkuo") == "मानव"
+    assert kruti_to_unicode("eSa") == "मैं"
+    assert kruti_to_unicode("“kjhj") == "शरीर"
+    assert kruti_to_unicode("lgvfLrRo") == "सहअस्तित्व"
+    assert kruti_to_unicode("vko';drk") == "आवश्यकता"
+
+    prs = Presentation()
+    s1 = prs.slides.add_slide(prs.slide_layouts[1])
+    s1.shapes.title.text = "Legacy Hindi"
+    p = s1.placeholders[1].text_frame.paragraphs[0]
+    r1 = p.add_run()
+    r1.text = "Self "
+    r1.font.name = "Arial"
+    r2 = p.add_run()
+    r2.text = "eSa"
+    r2.font.name = "Kruti Dev 010"
+    r3 = p.add_run()
+    r3.text = "\uf0e0"
+    r3.font.name = "Wingdings"
+
+    pptx_path = tmp_path / "kruti.pptx"
+    prs.save(str(pptx_path))
+    pages = parse_document(str(pptx_path), validate_upload(pptx_path.read_bytes(), pptx_path.name))
+    assert "मैं" in pages[0].text
+    assert "eSa" not in pages[0].text
+    assert "->" in pages[0].text
+    assert "\uf0e0" not in pages[0].text
+
+    tsv = (
+        "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n"
+        "5\t1\t1\t1\t1\t1\t0\t0\t10\t10\t91\tRIGHT\n"
+        "5\t1\t1\t1\t1\t2\t15\t0\t20\t10\t88\tUNDERSTANDING\n"
+        "5\t1\t1\t1\t2\t1\t0\t20\t10\t10\t18\t2H\n"
+        "5\t1\t1\t1\t3\t1\t0\t40\t10\t10\t22\teee"
+    )
+    cleaned_ocr = clean_tesseract_tsv(tsv)
+    assert cleaned_ocr == "RIGHT UNDERSTANDING"
+
+
+def test_json_array_html_pre_virtual_pages_and_utf8_bom(tmp_path):
+    import json
+
+    items = [{"id": i, "description": "item payload " * 15} for i in range(1, 26)]
+    json_path = tmp_path / "records.json"
+    json_path.write_text(json.dumps(items), encoding="utf-8-sig")
+    j_pages = parse_document(str(json_path), validate_upload(json_path.read_bytes(), json_path.name))
+    assert len(j_pages) >= 2
+    assert "## Records 1-10" in j_pages[0].text
+
+    txt_path = tmp_path / "bom.txt"
+    txt_path.write_bytes(b"\xef\xbb\xbfHello BOM World")
+    t_pages = parse_document(str(txt_path), validate_upload(txt_path.read_bytes(), txt_path.name))
+    assert t_pages[0].text == "Hello BOM World"
+
+    html_path = tmp_path / "spec.html"
+    pre_body = "\n\n".join(f"Section {i}: " + ("specification text " * 20) for i in range(1, 10))
+    html_path.write_text(f"<html><body><pre>{pre_body}</pre></body></html>", encoding="utf-8")
+    h_pages = parse_document(str(html_path), validate_upload(html_path.read_bytes(), html_path.name))
+    assert len(h_pages) >= 2
+
+
+@pytest.mark.asyncio
+async def test_vision_ocr_image_falls_back_to_tesseract(tmp_path, monkeypatch):
+    from app.config import settings
+    from app.services import ingest
+    from PIL import Image
+
+    img_path = tmp_path / "scan.png"
+    Image.new("RGB", (200, 100), "white").save(img_path)
+
+    class _FailVision:
+        async def transcribe_image(self, _png: bytes, _prompt: str) -> str:
+            raise RuntimeError("rate limit")
+
+    monkeypatch.setattr(settings, "vision_ocr", True)
+    monkeypatch.setattr(settings, "ocr_enabled", True)
+    monkeypatch.setattr("app.providers.llm.get_vision_provider", lambda: _FailVision())
+    monkeypatch.setattr(ingest, "tesseract_ocr_image", lambda _p: "Transcribed via Tesseract fallback")
+
+    pages = await vision_ocr_image(str(img_path))
+    assert pages[0].ocr_applied is True
+    assert pages[0].ocr_failed is False
+    assert "Transcribed via Tesseract fallback" in pages[0].text
 
 
 @pytest.mark.asyncio
