@@ -221,9 +221,16 @@ async def get_pdf_preview(
     async with lock:
         try:
             cached = await storage.get(preview_key)
-            return Response(content=cached, media_type="application/pdf")
+            stale = False
+            if doc.page_count:
+                import fitz
+
+                with fitz.open(stream=cached, filetype="pdf") as preview_doc:
+                    stale = len(preview_doc) != doc.page_count
+            if not stale:
+                return Response(content=cached, media_type="application/pdf")
         except Exception:
-            pass
+            cached = None
         try:
             raw = await storage.get(doc.storage_key)
         except FileNotFoundError:
@@ -232,6 +239,8 @@ async def get_pdf_preview(
             convert_office_to_pdf, raw, Path(doc.name).suffix or ".pptx"
         )
         if not pdf_bytes:
+            if cached:
+                return Response(content=cached, media_type="application/pdf")
             return Response(status_code=204)
         await storage.put(preview_key, pdf_bytes)
         return Response(content=pdf_bytes, media_type="application/pdf")
@@ -313,6 +322,8 @@ async def reprocess(document_id: str, user_id: str = Depends(get_current_user), 
     doc.status, doc.error = "uploaded", None
     doc.ocr_pages, doc.ocr_failed_pages = 0, 0
     await db.commit()
+    with suppress(Exception):
+        await get_storage().delete(f"{doc.storage_key}.preview.pdf")
     await _enqueue("process_document", doc.id)
     return {"ok": True}
 

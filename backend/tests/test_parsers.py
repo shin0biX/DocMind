@@ -289,3 +289,99 @@ def test_spoofed_extensions_rejected(tmp_path):
 
     with pytest.raises(ValueError, match="Unsupported file type"):
         validate_upload(b"{not valid json", "broken.json")
+
+
+def test_pptx_group_shapes_control_chars_and_picture_detection(tmp_path):
+    from PIL import Image
+    from pptx import Presentation
+    from pptx.util import Emu
+
+    prs = Presentation()
+    s1 = prs.slides.add_slide(prs.slide_layouts[5])
+    s1.shapes.title.text = "Part One\x0bOverview"
+    grp = s1.shapes.add_group_shape()
+    tb = grp.shapes.add_textbox(Emu(100000), Emu(100000), Emu(2000000), Emu(500000))
+    tb.text_frame.text = "Grouped\x0bDiagram Label"
+
+    # Slide 2: large picture with no substantive text -> flagged as scanned for OCR.
+    s2 = prs.slides.add_slide(prs.slide_layouts[6])
+    img_path = tmp_path / "diagram.png"
+    Image.new("RGB", (400, 300), "white").save(img_path)
+    s2.shapes.add_picture(
+        str(img_path),
+        Emu(0),
+        Emu(0),
+        width=int(prs.slide_width * 0.8),
+        height=int(prs.slide_height * 0.8),
+    )
+
+    pptx_path = tmp_path / "groups_and_images.pptx"
+    prs.save(str(pptx_path))
+    pages = parse_document(str(pptx_path), validate_upload(pptx_path.read_bytes(), pptx_path.name))
+    assert len(pages) == 2
+    assert "Part One Overview" in pages[0].text
+    assert "\x0b" not in pages[0].text
+    assert "Grouped\nDiagram Label" in pages[0].text
+    assert pages[0].is_scanned is False
+    assert pages[1].is_scanned is True
+
+
+@pytest.mark.asyncio
+async def test_ocr_presentation_vision_and_tesseract_fallback(tmp_path, monkeypatch):
+    import fitz
+    from app.config import settings
+    from app.services import ingest
+    from app.services.chunking import PageText
+
+    pdf_dir = tmp_path / "soffice_out"
+    pdf_dir.mkdir()
+    pdf_path = pdf_dir / "deck.pdf"
+    pdf = fitz.open()
+    p1 = pdf.new_page()
+    p1.insert_text((72, 72), "Digital slide 1")
+    p2 = pdf.new_page()
+    p2.insert_text((72, 120), "Harmony in Self and Body", fontsize=28)
+    pdf.save(str(pdf_path))
+    pdf.close()
+
+    monkeypatch.setattr(ingest, "_convert_with_soffice", lambda _p, _ext: str(pdf_path))
+    monkeypatch.setattr(settings, "vision_ocr", True)
+    monkeypatch.setattr(settings, "ocr_enabled", True)
+
+    class _FailingVision:
+        async def transcribe_image(self, _png: bytes, _prompt: str) -> str:
+            raise RuntimeError("vision unsupported")
+
+    monkeypatch.setattr("app.providers.llm.get_vision_provider", lambda: _FailingVision())
+    monkeypatch.setattr(
+        ingest,
+        "tesseract_ocr_pdf_pages",
+        lambda _p, pages: [
+            PageText(
+                page_no=pg.page_no,
+                text=(
+                    ingest._merge_ocr_text(pg.text, "Harmony in Self and Body Diagram Text")
+                    if pg.is_scanned
+                    else pg.text
+                ),
+                width=pg.width,
+                height=pg.height,
+                is_scanned=pg.is_scanned,
+                ocr_applied=pg.is_scanned,
+                ocr_failed=False,
+            )
+            for pg in pages
+        ],
+    )
+
+    pages = [
+        PageText(page_no=1, text="## Slide 1\n\nDigital slide 1", is_scanned=False),
+        PageText(page_no=2, text="## Slide 2: Overview", is_scanned=True),
+    ]
+    out = await ingest.ocr_presentation(str(tmp_path / "deck.pptx"), pages)
+    assert out[0].text == pages[0].text
+    assert out[1].ocr_applied is True
+    assert out[1].ocr_failed is False
+    assert out[1].width is None
+    assert out[1].text.startswith("## Slide 2: Overview")
+    assert "Harmony in Self and Body Diagram Text" in out[1].text

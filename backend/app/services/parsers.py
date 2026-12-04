@@ -13,6 +13,7 @@ import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
+from app.config import settings
 from app.services.chunking import PageText
 from app.services.text_structure import structure_text
 
@@ -211,41 +212,89 @@ def parse_docx(path: str) -> list[PageText]:
     return virtual_pages("\n\n".join(blocks))
 
 
+def _clean_slide_text(text: str, *, single_line: bool = False) -> str:
+    cleaned = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x0b", " " if single_line else "\n")
+    if single_line:
+        return " ".join(cleaned.split())
+    lines = [" ".join(line.split()) for line in cleaned.split("\n")]
+    return "\n".join(line for line in lines if line).strip()
+
+
+def _iter_pptx_shapes(shapes):
+    """Yield leaf shapes depth-first, including shapes nested inside groups."""
+    for shape in shapes:
+        nested = getattr(shape, "shapes", None)
+        if nested is not None:
+            yield from _iter_pptx_shapes(nested)
+        else:
+            yield shape
+
+
 def parse_pptx(path: str) -> list[PageText]:
     from pptx import Presentation
 
     prs = Presentation(path)
+    slide_area = float((prs.slide_width or 1) * (prs.slide_height or 1))
     pages: list[PageText] = []
     for idx, slide in enumerate(prs.slides, start=1):
         blocks: list[str] = []
         title_shape = getattr(slide.shapes, "title", None)
-        title_text = title_shape.text.strip() if title_shape and title_shape.has_text_frame else ""
+        title_text = (
+            _clean_slide_text(title_shape.text, single_line=True)
+            if title_shape and title_shape.has_text_frame
+            else ""
+        )
         if title_text:
             blocks.append(f"## Slide {idx}: {title_text}")
         else:
             blocks.append(f"## Slide {idx}")
 
-        for shape in slide.shapes:
+        body_chars = 0
+        pic_area = 0.0
+        for shape in _iter_pptx_shapes(slide.shapes):
             if shape is title_shape:
                 continue
+            if getattr(shape, "shape_type", None) == 13 or str(
+                getattr(shape, "shape_type", "")
+            ).startswith("PICTURE"):
+                w = float(getattr(shape, "width", 0) or 0)
+                h = float(getattr(shape, "height", 0) or 0)
+                pic_area += abs(w * h)
+                continue
             if getattr(shape, "has_table", False):
-                table_md = _markdown_table(
-                    [[cell.text for cell in row.cells] for row in shape.table.rows]
-                )
+                rows = [
+                    [_clean_slide_text(cell.text, single_line=True) for cell in row.cells]
+                    for row in shape.table.rows
+                ]
+                table_md = _markdown_table(rows)
                 if table_md:
                     blocks.append(table_md)
+                    body_chars += len(table_md)
                 continue
             if getattr(shape, "has_text_frame", False):
-                lines = [p.text.strip() for p in shape.text_frame.paragraphs if p.text.strip()]
-                if lines:
-                    blocks.append("\n".join(lines))
+                lines = [
+                    _clean_slide_text(p.text)
+                    for p in shape.text_frame.paragraphs
+                    if p.text.strip()
+                ]
+                # Skip standalone footer slide numbers when estimating substantive slide text.
+                substantive = [line for line in lines if line and line != str(idx)]
+                if substantive:
+                    joined = "\n".join(substantive)
+                    blocks.append(joined)
+                    body_chars += len(joined)
 
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
-            notes = slide.notes_slide.notes_text_frame.text.strip()
+            notes = _clean_slide_text(slide.notes_slide.notes_text_frame.text)
             if notes:
                 blocks.append(f"Notes: {notes}")
 
-        pages.append(PageText(page_no=idx, text="\n\n".join(blocks)))
+        pic_coverage = min(pic_area / slide_area, 1.0)
+        raw_chars = len(title_text) + body_chars
+        is_scanned = (pic_coverage >= 0.10 and raw_chars < settings.ocr_min_chars) or (
+            raw_chars < settings.ocr_sparse_chars and pic_coverage >= settings.ocr_image_coverage
+        )
+        pages.append(PageText(page_no=idx, text="\n\n".join(blocks), is_scanned=is_scanned))
     return pages or [PageText(page_no=1, text="")]
 
 
@@ -289,6 +338,40 @@ def _find_soffice() -> str | None:
 _SOFFICE_SEMAPHORE = threading.BoundedSemaphore(2)
 
 
+def _run_soffice(
+    soffice: str,
+    profile_dir: str,
+    tmp_dir: str,
+    convert_spec: str,
+    target_ext: str,
+    path: str,
+) -> str | None:
+    with _SOFFICE_SEMAPHORE:
+        res = subprocess.run(
+            [
+                soffice,
+                f"-env:UserInstallation=file://{profile_dir}",
+                "--headless",
+                "--norestore",
+                "--nolockcheck",
+                "--nodefault",
+                "--convert-to",
+                convert_spec,
+                "--outdir",
+                tmp_dir,
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    if res.returncode != 0:
+        return None
+    produced = list(Path(tmp_dir).glob(f"*.{target_ext}"))
+    return str(produced[0]) if produced else None
+
+
 def _convert_with_soffice(path: str, target_ext: str) -> str | None:
     soffice = _find_soffice()
     if not soffice:
@@ -296,34 +379,19 @@ def _convert_with_soffice(path: str, target_ext: str) -> str | None:
     tmp_dir = tempfile.mkdtemp(prefix="docmind-conv-")
     profile_dir = tempfile.mkdtemp(prefix="docmind-lo-prof-")
     try:
-        with _SOFFICE_SEMAPHORE:
-            res = subprocess.run(
-                [
-                    soffice,
-                    f"-env:UserInstallation=file://{profile_dir}",
-                    "--headless",
-                    "--norestore",
-                    "--nolockcheck",
-                    "--nodefault",
-                    "--convert-to",
-                    target_ext,
-                    "--outdir",
-                    tmp_dir,
-                    path,
-                ],
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
+        specs = [target_ext]
+        if target_ext == "pdf" and Path(path).suffix.lower() in {".ppt", ".pptx", ".odp"}:
+            # Keep hidden slides aligned 1:1 with python-pptx page numbers.
+            specs.insert(
+                0,
+                'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}',
             )
-        if res.returncode != 0:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            return None
-        produced = list(Path(tmp_dir).glob(f"*.{target_ext}"))
-        if not produced:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            return None
-        return str(produced[0])
+        for spec in specs:
+            produced = _run_soffice(soffice, profile_dir, tmp_dir, spec, target_ext, path)
+            if produced:
+                return produced
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        return None
     except Exception:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         return None

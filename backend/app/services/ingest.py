@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -12,6 +13,7 @@ from app.services.chunking import PageText
 from app.services.parsers import (
     IMAGE_MIMES,
     MIME_BY_EXT,
+    _convert_with_soffice,
     parse_delimited,
     parse_doc,
     parse_docx,
@@ -40,6 +42,7 @@ OCR_PROMPT = (
 ALLOWED: dict[str, set[str]] = {}
 for _ext, _mime in MIME_BY_EXT.items():
     ALLOWED.setdefault(_mime, set()).add(_ext)
+PRESENTATION_MIMES: set[str] = {MIME_BY_EXT[".ppt"], MIME_BY_EXT[".pptx"]}
 
 
 def sniff(data: bytes, ext: str = "") -> str | None:
@@ -197,6 +200,18 @@ def clean_ocr_text(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def _merge_ocr_text(original_text: str, ocr_text: str) -> str:
+    """Keep any existing slide header while appending OCR'd diagram text."""
+    existing = original_text.strip()
+    cleaned = ocr_text.strip()
+    if not existing:
+        return cleaned
+    first_line = existing.splitlines()[0].strip()
+    if first_line.startswith("## Slide") and not cleaned.startswith("## Slide"):
+        return f"{existing}\n\n{cleaned}"
+    return cleaned
+
+
 async def vision_ocr_pdf(path: str, pages: list[PageText]) -> list[PageText]:
     """Transcribe scanned/handwritten pages with the vision model.
 
@@ -248,18 +263,90 @@ async def vision_ocr_pdf(path: str, pages: list[PageText]) -> list[PageText]:
             result.append(original)
             continue
         text, failed = by_page.get(index, ("", False))
-        if len(text.strip()) < settings.ocr_min_chars:
-            text = original.text
+        got_ocr = len(text.strip()) >= settings.ocr_min_chars and not failed
+        final_text = _merge_ocr_text(original.text, text) if got_ocr else original.text
         result.append(PageText(
             page_no=index + 1,
-            text=structure_text(text),
+            text=structure_text(final_text),
             width=original.width,
             height=original.height,
             is_scanned=True,
-            ocr_applied=len(text.strip()) >= settings.ocr_min_chars,
+            ocr_applied=got_ocr,
             ocr_failed=failed,
         ))
     return result
+
+
+def tesseract_ocr_pdf_pages(path: str, pages: list[PageText]) -> list[PageText]:
+    """Run local Tesseract OCR only on scanned pages still lacking OCR text."""
+    tesseract_bin = shutil.which("tesseract")
+    if not tesseract_bin:
+        return pages
+
+    import fitz
+
+    result = list(pages)
+    with fitz.open(path) as doc:
+        for index, original in enumerate(pages):
+            if not original.is_scanned or original.ocr_applied or index >= len(doc):
+                continue
+            pix = doc[index].get_pixmap(dpi=settings.ocr_dpi)
+            fd, png_path = tempfile.mkstemp(prefix="docmind-tess-", suffix=".png")
+            os.close(fd)
+            try:
+                pix.save(png_path)
+                proc = subprocess.run(
+                    [tesseract_bin, png_path, "stdout", "--psm", "6"],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                ocr_text = clean_ocr_text(proc.stdout) if proc.returncode == 0 else ""
+            finally:
+                Path(png_path).unlink(missing_ok=True)
+            if len(ocr_text.strip()) >= settings.ocr_min_chars:
+                merged = structure_text(_merge_ocr_text(original.text, ocr_text))
+                result[index] = PageText(
+                    page_no=original.page_no,
+                    text=merged,
+                    width=original.width,
+                    height=original.height,
+                    is_scanned=True,
+                    ocr_applied=True,
+                    ocr_failed=False,
+                )
+    return result
+
+
+async def ocr_presentation(path: str, pages: list[PageText]) -> list[PageText]:
+    """Transcribe sparse image-only slides of a PPT/PPTX using LibreOffice + OCR."""
+    import asyncio
+
+    pdf_path = await asyncio.to_thread(_convert_with_soffice, path, "pdf")
+    if not pdf_path:
+        return pages
+    try:
+        updated = pages
+        if settings.vision_ocr:
+            updated = await vision_ocr_pdf(pdf_path, updated)
+        if settings.ocr_enabled and any(p.is_scanned and not p.ocr_applied for p in updated):
+            updated = await asyncio.to_thread(tesseract_ocr_pdf_pages, pdf_path, updated)
+        # Preserve original non-PDF width/height (None) so downstream provenance aligns.
+        return [
+            PageText(
+                page_no=orig.page_no,
+                text=upd.text,
+                width=orig.width,
+                height=orig.height,
+                is_scanned=upd.is_scanned,
+                ocr_applied=upd.ocr_applied,
+                ocr_failed=upd.ocr_failed,
+            )
+            for orig, upd in zip(pages, updated)
+        ] + updated[len(pages):]
+    finally:
+        shutil.rmtree(Path(pdf_path).parent, ignore_errors=True)
 
 
 def needs_ocr(path: str) -> bool:
@@ -396,6 +483,8 @@ __all__ = [
     "ALLOWED",
     "IMAGE_MIMES",
     "MIME_BY_EXT",
+    "PRESENTATION_MIMES",
+    "ocr_presentation",
     "parse_delimited",
     "parse_doc",
     "parse_document",

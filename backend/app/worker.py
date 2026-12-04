@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import uuid
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -92,6 +93,8 @@ async def process_document(ctx, document_id: str):
             await db.execute(delete(DocPage).where(DocPage.document_id == document_id))
             await db.commit()
             await _set_status(db, doc, "parsing")
+            with suppress(Exception):
+                await storage.delete(f"{doc.storage_key}.preview.pdf")
             data = await storage.get(doc.storage_key)
             with tempfile.NamedTemporaryFile(delete=False, suffix=Path(doc.name).suffix) as tmp:
                 tmp.write(data)
@@ -142,6 +145,16 @@ async def process_document(ctx, document_id: str):
                 doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
             else:
                 pages = await asyncio.to_thread(ingest.parse_document, path, doc.mime_type)
+                if (
+                    doc.mime_type in ingest.PRESENTATION_MIMES
+                    and any(p.is_scanned for p in pages)
+                    and (settings.vision_ocr or settings.ocr_enabled)
+                ):
+                    await _set_status(db, doc, "ocr")
+                    async with user_llm_context(db, doc.user_id):
+                        pages = await ingest.ocr_presentation(path, pages)
+                    doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
+                    doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
             doc.page_count = len(pages)
             await db.commit()
 
