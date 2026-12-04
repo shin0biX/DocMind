@@ -26,6 +26,7 @@ from app.providers.embeddings import get_embedding_provider
 from app.services import ingest
 from app.services.budget import compute_cost
 from app.services.chunking import attach_provenance, chunk_pages, count_tokens
+from app.services.model_config import apply_llm_config, load_user_llm_config, user_llm_context
 from app.services.question_bank import answer_question
 from app.services.storage import get_storage
 from arq import cron
@@ -101,7 +102,8 @@ async def process_document(ctx, document_id: str):
                 if scanned:
                     if settings.vision_ocr:
                         await _set_status(db, doc, "ocr")
-                        pages = await ingest.vision_ocr_pdf(path, pages)
+                        async with user_llm_context(db, doc.user_id):
+                            pages = await ingest.vision_ocr_pdf(path, pages)
                         doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
                         doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
                     if settings.ocr_enabled and any(
@@ -134,7 +136,8 @@ async def process_document(ctx, document_id: str):
                             os.unlink(ocr_path)
             elif doc.mime_type in ingest.IMAGE_MIMES:
                 await _set_status(db, doc, "ocr")
-                pages = await ingest.vision_ocr_image(path)
+                async with user_llm_context(db, doc.user_id):
+                    pages = await ingest.vision_ocr_image(path)
                 doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
                 doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
             else:
@@ -228,6 +231,7 @@ async def process_question_bank(ctx, bank_id: str):
         total = len(items)
         document_id = bank.document_id
         user_id = bank.user_id
+        user_cfg = await load_user_llm_config(db, user_id)
 
     # Answer a few questions at once: a 20-question bank used to be 20 serial
     # model calls, so one slow call stalled everything after it. Each item gets
@@ -238,7 +242,7 @@ async def process_question_bank(ctx, bank_id: str):
 
     async def answer_item(item_id: str, question: str) -> None:
         nonlocal answered
-        async with semaphore:
+        async with semaphore, apply_llm_config(user_cfg):
             failure: str | None = None
             for attempt in range(settings.question_bank_retries + 1):
                 try:

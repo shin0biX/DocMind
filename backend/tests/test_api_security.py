@@ -875,3 +875,68 @@ def test_production_settings_reject_weak_jwt_and_wildcard_cors():
             cors_origins="*",
             _env_file=None,
         )
+
+
+@pytest.mark.asyncio
+async def test_model_settings_isolation_discovery_and_secret_masking(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    g1 = await client.post("/api/v1/auth/guest")
+    t1 = g1.json()["access_token"]
+    u1 = decode_token(t1)["sub"]
+    h1 = {"Authorization": f"Bearer {t1}"}
+
+    g2 = await client.post("/api/v1/auth/guest")
+    t2 = g2.json()["access_token"]
+    u2 = decode_token(t2)["sub"]
+    h2 = {"Authorization": f"Bearer {t2}"}
+
+    async def _fake_discover(provider: str, api_key: str | None = None) -> list[str]:
+        return ["glm-5.3-flash", "claude-haiku-5-5"]
+
+    monkeypatch.setattr("app.routers.models.discover_models", _fake_discover)
+
+    try:
+        initial = await client.get("/api/v1/models/settings", headers=h1)
+        assert initial.status_code == 200
+        assert initial.json()["is_custom"] is False
+
+        disc = await client.post(
+            "/api/v1/models/discover",
+            headers=h1,
+            json={"provider": "openai", "api_key": "sk-secret-value-9999"},
+        )
+        assert disc.status_code == 200
+        assert disc.json()["models"] == ["glm-5.3-flash", "claude-haiku-5-5"]
+
+        saved = await client.put(
+            "/api/v1/models/settings",
+            headers=h1,
+            json={
+                "provider": "openai",
+                "chat_model": "gpt-4.1",
+                "fast_model": "gpt-4.1-mini",
+                "vision_model": "gpt-4.1",
+                "api_key": "sk-secret-value-9999",
+            },
+        )
+        assert saved.status_code == 200
+        body = saved.json()
+        assert body["is_custom"] is True
+        assert body["provider"] == "openai"
+        assert body["chat_model"] == "gpt-4.1"
+        assert body["has_custom_key"] is True
+        assert "sk-secret-value-9999" not in saved.text
+
+        # User 2 remains completely isolated from User 1's key and model choice.
+        other = await client.get("/api/v1/models/settings", headers=h2)
+        assert other.status_code == 200
+        assert other.json()["is_custom"] is False
+        assert "sk-secret-value-9999" not in other.text
+
+        reset = await client.delete("/api/v1/models/settings", headers=h1)
+        assert reset.status_code == 200
+        assert reset.json()["is_custom"] is False
+    finally:
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.commit()

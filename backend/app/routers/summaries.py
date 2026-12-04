@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document, Summary, UsageLedger
 from app.providers.llm import get_llm_provider
 from app.services.budget import compute_cost, enforce_cap
+from app.services.model_config import active_chat_model, user_llm_context
 from app.services.pdf_export import build_summary_markdown, build_summary_pdf
 from app.services.summarize import PROMPT_VERSION, summarize_document_with_usage
 from fastapi import APIRouter, Depends, HTTPException
@@ -35,78 +35,79 @@ async def summarize(
     if not doc or (doc.user_id != user_id and not doc.is_demo):
         raise HTTPException(status_code=404, detail="Document not found")
 
-    provider = get_llm_provider()
-    model = "fake" if provider.name == "fake" else settings.llm_model_chat
-    existing = (
-        await db.execute(
-            select(Summary).where(
-                Summary.document_id == document_id,
-                Summary.model == model,
-                Summary.prompt_version == PROMPT_VERSION,
+    async with user_llm_context(db, user_id):
+        provider = get_llm_provider()
+        model = "fake" if provider.name == "fake" else active_chat_model()
+        existing = (
+            await db.execute(
+                select(Summary).where(
+                    Summary.document_id == document_id,
+                    Summary.model == model,
+                    Summary.prompt_version == PROMPT_VERSION,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing and not body.refresh:
+            return {
+                "document_id": document_id,
+                "model": model,
+                "prompt_version": PROMPT_VERSION,
+                "result": existing.result,
+                "usage": existing.usage,
+                "cached": True,
+            }
+
+        await enforce_cap(db, user_id)
+        pages = (
+            await db.execute(
+                select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
+            )
+        ).scalars().all()
+        data, prompt_tokens, completion_tokens = await summarize_document_with_usage(
+            doc.name, [p.text for p in pages]
+        )
+        cost = compute_cost(model, prompt_tokens, completion_tokens)
+        usage = {
+            "model": model,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "cost_usd": cost,
+        }
+
+        if existing is not None:
+            existing.result = data
+            existing.usage = usage
+        else:
+            db.add(
+                Summary(
+                    id=uuid4().hex,
+                    document_id=document_id,
+                    model=model,
+                    prompt_version=PROMPT_VERSION,
+                    result=data,
+                    usage=usage,
+                )
+            )
+        db.add(
+            UsageLedger(
+                id=uuid4().hex,
+                user_id=user_id,
+                kind="summary",
+                model=model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cost_usd=cost,
             )
         )
-    ).scalar_one_or_none()
-    if existing and not body.refresh:
+        await db.commit()
         return {
             "document_id": document_id,
             "model": model,
             "prompt_version": PROMPT_VERSION,
-            "result": existing.result,
-            "usage": existing.usage,
-            "cached": True,
+            "result": data,
+            "usage": usage,
+            "cached": False,
         }
-
-    await enforce_cap(db, user_id)
-    pages = (
-        await db.execute(
-            select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
-        )
-    ).scalars().all()
-    data, prompt_tokens, completion_tokens = await summarize_document_with_usage(
-        doc.name, [p.text for p in pages]
-    )
-    cost = compute_cost(model, prompt_tokens, completion_tokens)
-    usage = {
-        "model": model,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "cost_usd": cost,
-    }
-
-    if existing is not None:
-        existing.result = data
-        existing.usage = usage
-    else:
-        db.add(
-            Summary(
-                id=uuid4().hex,
-                document_id=document_id,
-                model=model,
-                prompt_version=PROMPT_VERSION,
-                result=data,
-                usage=usage,
-            )
-        )
-    db.add(
-        UsageLedger(
-            id=uuid4().hex,
-            user_id=user_id,
-            kind="summary",
-            model=model,
-            prompt_tokens=prompt_tokens,
-            completion_tokens=completion_tokens,
-            cost_usd=cost,
-        )
-    )
-    await db.commit()
-    return {
-        "document_id": document_id,
-        "model": model,
-        "prompt_version": PROMPT_VERSION,
-        "result": data,
-        "usage": usage,
-        "cached": False,
-    }
 
 
 @router.get("/documents/{document_id}/summarize/export")
@@ -123,8 +124,9 @@ async def export_summary(
     if not doc or (doc.user_id != user_id and not doc.is_demo):
         raise HTTPException(status_code=404, detail="Document not found")
 
-    provider = get_llm_provider()
-    preferred_model = "fake" if provider.name == "fake" else settings.llm_model_chat
+    async with user_llm_context(db, user_id):
+        provider = get_llm_provider()
+        preferred_model = "fake" if provider.name == "fake" else active_chat_model()
     summary = (
         await db.execute(
             select(Summary).where(

@@ -10,6 +10,7 @@ from uuid import uuid4
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document, QuestionBank, QuestionBankItem
+from app.services.model_config import user_llm_context
 from app.services.question_bank import (
     extract_document_questions,
     generate_questions,
@@ -127,7 +128,8 @@ async def generate_bank(
     )).scalars().all()
     if not pages:
         raise HTTPException(status_code=400, detail="Document has no parsed pages")
-    questions = await generate_questions([p.text for p in pages], body.count)
+    async with user_llm_context(db, user_id):
+        questions = await generate_questions([p.text for p in pages], body.count)
     if not questions:
         raise HTTPException(status_code=502, detail="Could not generate questions")
     bank = await _create_bank(db, document_id, user_id, "Generated questions", "generated", questions)
@@ -147,7 +149,8 @@ async def extract_bank(
     )).scalars().all()
     if not pages:
         raise HTTPException(status_code=400, detail="Document has no parsed pages")
-    questions = await extract_document_questions([p.text for p in pages])
+    async with user_llm_context(db, user_id):
+        questions = await extract_document_questions([p.text for p in pages])
     if not questions:
         raise HTTPException(
             status_code=400,

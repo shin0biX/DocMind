@@ -252,3 +252,66 @@ async def test_stream_with_retry_tolerates_reasoning_keepalives_past_first_token
         async for _ in chat_router.stream_with_retry(silent, [{"role": "user", "content": "Q"}], "conv-2"):
             pass
     assert silent.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_model_config_encryption_context_override_and_discovery(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.providers.llm import get_fast_llm_provider, get_llm_provider, get_vision_provider
+    from app.services.model_config import (
+        RuntimeLLMConfig,
+        active_chat_model,
+        apply_llm_config,
+        decrypt_secret,
+        discover_models,
+        encrypt_secret,
+        mask_secret,
+    )
+
+    secret = "sk-test-1234567890abcdef"
+    enc = encrypt_secret(secret)
+    assert enc != secret
+    assert secret not in enc
+    assert decrypt_secret(enc) == secret
+    assert mask_secret(secret) == "sk-t…cdef"
+
+    cfg = RuntimeLLMConfig(
+        provider="openai",
+        chat_model="gpt-4.1",
+        fast_model="gpt-4.1-mini",
+        vision_model="gpt-4.1",
+        api_key=secret,
+    )
+    async with apply_llm_config(cfg):
+        assert active_chat_model() == "gpt-4.1"
+        assert get_llm_provider().name == "openai"
+        assert get_fast_llm_provider().name == "openai-fast"
+        assert get_vision_provider().name == "openai-vision"
+
+    class _FakeHttpClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, headers=None):
+            return SimpleNamespace(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: {
+                    "data": [
+                        {"id": "gpt-4.1"},
+                        {"id": "gpt-4o-mini"},
+                        {"id": "text-embedding-3-small"},
+                    ]
+                },
+            )
+
+    monkeypatch.setattr("app.services.model_config.httpx.AsyncClient", _FakeHttpClient)
+    models = await discover_models("openai", api_key=secret)
+    assert models == ["gpt-4.1", "gpt-4o-mini"]

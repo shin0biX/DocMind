@@ -17,6 +17,12 @@ from app.services.budget import compute_cost, enforce_cap
 from app.services.chunking import count_tokens
 from app.services.citations import grounding, parse_headline, parse_markers
 from app.services.general import general_messages
+from app.services.model_config import (
+    active_chat_model,
+    active_fast_model,
+    apply_llm_config,
+    load_user_llm_config,
+)
 from app.services.retrieval import Retrieved, retrieve
 from app.services.rewrite import rewrite_question
 from app.services.routing import can_answer_without_documents, route_question
@@ -179,6 +185,7 @@ async def chat(
         .order_by(desc(Message.created_at)).limit(8)
     )).scalars().all()
     history = [{"role": m.role, "content": m.content} for m in reversed(history_rows)]
+    user_llm_cfg = await load_user_llm_config(db, user_id)
 
     async def persist(answer: str, headline: str = "", citations: list | None = None,
                       grounding: dict | None = None, page_heat: dict | None = None,
@@ -192,13 +199,16 @@ async def chat(
     async def record_usage(kind: str, prompt_tokens: int, completion_tokens: int,
                            cost: float | None, model: str | None = None) -> None:
         db.add(UsageLedger(
-            id=str(uuid4()), user_id=user_id, kind=kind, model=model or settings.llm_model_chat,
+            id=str(uuid4()), user_id=user_id, kind=kind, model=model or active_chat_model(),
             prompt_tokens=prompt_tokens, completion_tokens=completion_tokens, cost_usd=cost,
         ))
         await db.commit()
 
     async def stream():
+      async with apply_llm_config(user_llm_cfg):
         started = time.monotonic()
+        chat_model = active_chat_model()
+        fast_model = active_fast_model()
         yield sse("conversation", {"id": conversation_id})
         yield sse("status", {"stage": "routing", "message": "Understanding question"})
         source = await route_question(body.question, history) if body.document_ids else "general"
@@ -216,21 +226,22 @@ async def chat(
             except TimeoutError:
                 message = (
                     f"The model did not start answering within {settings.llm_first_token_seconds}s "
-                    "after one retry. Try again or switch LLM_MODEL_CHAT."
+                    "after one retry. Try again or switch model in MODELS."
                 )
                 yield sse("error", {"code": "generation_timeout", "message": message})
                 yield sse("done", {"ok": False, "error": "generation_timeout"})
                 return
-            except Exception:
-                yield sse("error", {"code": "generation_failed", "message": "Answer failed. Try again."})
+            except Exception as exc:
+                msg = f"Answer failed ({type(exc).__name__}). Check model/API key in MODELS or try again."
+                yield sse("error", {"code": "generation_failed", "message": msg})
                 yield sse("done", {"ok": False, "error": "generation_failed"})
                 return
             answer = "".join(parts).strip()
             prompt_tokens = count_tokens(body.question) + sum(count_tokens(t["content"]) for t in history)
             completion_tokens = count_tokens(answer)
-            cost = compute_cost(settings.llm_model_chat, prompt_tokens, completion_tokens)
+            cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
             usage = {
-                "model": settings.llm_model_chat,
+                "model": chat_model,
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
                 "tokens": prompt_tokens + completion_tokens,
@@ -251,9 +262,9 @@ async def chat(
             yield sse("status", {"stage": "rewriting", "message": "Understanding follow-up"})
             search_question, rw_in, rw_out = await rewrite_question(body.question, history)
             if rw_in or rw_out:
-                rw_cost = compute_cost(settings.llm_model_fast, rw_in, rw_out)
+                rw_cost = compute_cost(fast_model, rw_in, rw_out)
                 await record_usage(
-                    "rewrite", rw_in, rw_out, rw_cost, model=settings.llm_model_fast
+                    "rewrite", rw_in, rw_out, rw_cost, model=fast_model
                 )
 
         yield sse("status", {"stage": "retrieving", "message": "Searching documents"})
@@ -286,13 +297,14 @@ async def chat(
                 except TimeoutError:
                     message = (
                         f"The model did not start answering within {settings.llm_first_token_seconds}s "
-                        "after one retry. Try again or switch LLM_MODEL_CHAT."
+                        "after one retry. Try again or switch model in MODELS."
                     )
                     yield sse("error", {"code": "generation_timeout", "message": message})
                     yield sse("done", {"ok": False, "error": "generation_timeout"})
                     return
-                except Exception:
-                    yield sse("error", {"code": "generation_failed", "message": "Answer failed. Try again."})
+                except Exception as exc:
+                    msg = f"Answer failed ({type(exc).__name__}). Check model/API key in MODELS or try again."
+                    yield sse("error", {"code": "generation_failed", "message": msg})
                     yield sse("done", {"ok": False, "error": "generation_failed"})
                     return
                 answer = "".join(parts).strip()
@@ -300,9 +312,9 @@ async def chat(
                     count_tokens(turn["content"]) for turn in history
                 )
                 completion_tokens = count_tokens(answer)
-                cost = compute_cost(settings.llm_model_chat, prompt_tokens, completion_tokens)
+                cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
                 usage = {
-                    "model": settings.llm_model_chat,
+                    "model": chat_model,
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "tokens": prompt_tokens + completion_tokens,
@@ -319,7 +331,7 @@ async def chat(
                 return
 
             answer = "NOT FOUND IN THIS DOCUMENT"
-            usage = {"model": settings.llm_model_chat, "prompt_tokens": 0, "completion_tokens": 0,
+            usage = {"model": chat_model, "prompt_tokens": 0, "completion_tokens": 0,
                      "tokens": 0, "cost_usd": 0.0,
                      "latency_ms": int((time.monotonic() - started) * 1000)}
             yield sse("token", {"text": answer})
@@ -349,13 +361,14 @@ async def chat(
         except TimeoutError:
             message = (
                 f"The model did not start answering within {settings.llm_first_token_seconds}s "
-                "after one retry. Try again or switch LLM_MODEL_CHAT."
+                "after one retry. Try again or switch model in MODELS."
             )
             yield sse("error", {"code": "generation_timeout", "message": message})
             yield sse("done", {"ok": False, "error": "generation_timeout"})
             return
-        except Exception:
-            yield sse("error", {"code": "generation_failed", "message": "Generation failed. Try again."})
+        except Exception as exc:
+            msg = f"Generation failed ({type(exc).__name__}). Check model/API key in MODELS or try again."
+            yield sse("error", {"code": "generation_failed", "message": msg})
             yield sse("done", {"ok": False, "error": "generation_failed"})
             return
 
@@ -374,9 +387,9 @@ async def chat(
         headline, _body_text = parse_headline(answer)
         prompt_tokens = count_tokens(prompt) + count_tokens(SYSTEM_PROMPT)
         completion_tokens = count_tokens(answer)
-        cost = compute_cost(settings.llm_model_chat, prompt_tokens, completion_tokens)
+        cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
         usage = {
-            "model": settings.llm_model_chat,
+            "model": chat_model,
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
             "tokens": prompt_tokens + completion_tokens,

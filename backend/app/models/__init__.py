@@ -8,6 +8,7 @@ from app.models.question_bank import QuestionBank, QuestionBankItem
 from app.models.summary import Summary
 from app.models.usage import UsageLedger
 from app.models.user import User
+from app.models.user_model_settings import UserModelSettings
 
 __all__ = [
     "ApiKey",
@@ -24,4 +25,5 @@ __all__ = [
     "Summary",
     "UsageLedger",
     "User",
+    "UserModelSettings",
 ]

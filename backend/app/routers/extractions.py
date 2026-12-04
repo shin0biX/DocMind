@@ -17,6 +17,7 @@ from app.services.extract import (
     preset_fields,
     preset_schema,
 )
+from app.services.model_config import active_chat_model, user_llm_context
 from app.services.retrieval import retrieve
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -113,70 +114,72 @@ async def extract(
             f"[p.{c.page_start}] {c.text}" for c in seen_chunks.values()
         ) or full_text[: settings.summary_context_tokens * 4]
 
-    provider = get_llm_provider()
-    llm_schema = _build_extract_schema(fields, saved_schema)
-    messages = [
-        {"role": "system", "content": EXTRACT_SYSTEM_PROMPT},
-        {"role": "user", "content": f"DOCUMENT: {doc.name}\n\n{context_text}"},
-    ]
+    async with user_llm_context(db, user_id):
+        provider = get_llm_provider()
+        chat_model = active_chat_model()
+        llm_schema = _build_extract_schema(fields, saved_schema)
+        messages = [
+            {"role": "system", "content": EXTRACT_SYSTEM_PROMPT},
+            {"role": "user", "content": f"DOCUMENT: {doc.name}\n\n{context_text}"},
+        ]
 
-    raw: dict = {}
-    prompt_tokens = sum(count_tokens(m["content"]) for m in messages)
-    completion_tokens = 0
-    for attempt in range(2):
-        try:
-            raw = await wait_for(
-                provider.complete_json(messages, schema=llm_schema),
-                settings.llm_timeout_seconds,
-            )
-            completion_tokens += count_tokens(json.dumps(raw))
-            if isinstance(raw, dict) and (raw or attempt == 1):
-                break
-        except Exception as exc:
-            if attempt == 1:
-                raise HTTPException(status_code=502, detail=f"Extraction failed: {type(exc).__name__}")
-        messages.append({
-            "role": "user",
-            "content": f"Return a JSON object containing keys: {', '.join(fields)}.",
-        })
+        raw: dict = {}
+        prompt_tokens = sum(count_tokens(m["content"]) for m in messages)
+        completion_tokens = 0
+        for attempt in range(2):
+            try:
+                raw = await wait_for(
+                    provider.complete_json(messages, schema=llm_schema),
+                    settings.llm_timeout_seconds,
+                )
+                completion_tokens += count_tokens(json.dumps(raw))
+                if isinstance(raw, dict) and (raw or attempt == 1):
+                    break
+            except Exception as exc:
+                if attempt == 1:
+                    raise HTTPException(status_code=502, detail=f"Extraction failed: {type(exc).__name__}")
+            messages.append({
+                "role": "user",
+                "content": f"Return a JSON object containing keys: {', '.join(fields)}.",
+            })
 
-    result = normalize_extraction_result(raw, fields, pages, chunks, schema_props=schema_props)
-    cost = compute_cost(settings.llm_model_chat, prompt_tokens, completion_tokens)
-    usage = {
-        "model": settings.llm_model_chat,
-        "prompt_tokens": prompt_tokens,
-        "completion_tokens": completion_tokens,
-        "cost_usd": cost,
-    }
-    row = Extraction(
-        id=str(uuid4()),
-        document_id=document_id,
-        user_id=user_id,
-        name=extract_name,
-        schema=saved_schema,
-        result=result,
-        status="ready",
-        usage=usage,
-    )
-    db.add(row)
-    db.add(UsageLedger(
-        id=str(uuid4()),
-        user_id=user_id,
-        kind="extract",
-        model=settings.llm_model_chat,
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-        cost_usd=cost,
-    ))
-    await db.commit()
-    return {
-        "id": row.id,
-        "document_id": document_id,
-        "name": row.name,
-        "schema": row.schema,
-        "result": result,
-        "usage": usage,
-    }
+        result = normalize_extraction_result(raw, fields, pages, chunks, schema_props=schema_props)
+        cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
+        usage = {
+            "model": chat_model,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "cost_usd": cost,
+        }
+        row = Extraction(
+            id=str(uuid4()),
+            document_id=document_id,
+            user_id=user_id,
+            name=extract_name,
+            schema=saved_schema,
+            result=result,
+            status="ready",
+            usage=usage,
+        )
+        db.add(row)
+        db.add(UsageLedger(
+            id=str(uuid4()),
+            user_id=user_id,
+            kind="extract",
+            model=chat_model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cost_usd=cost,
+        ))
+        await db.commit()
+        return {
+            "id": row.id,
+            "document_id": document_id,
+            "name": row.name,
+            "schema": row.schema,
+            "result": result,
+            "usage": usage,
+        }
 
 
 @router.get("/documents/{document_id}/extractions")
