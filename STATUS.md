@@ -7,11 +7,11 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **97 passed**
+- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **98 passed**
 - **Frontend lint (`cd frontend && npm run lint`):** Clean
 - **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
 - **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
-- **Frontend E2E (`cd frontend && npm run e2e`):** **13 passed** (`Playwright`)
+- **Frontend E2E (`cd frontend && npm run e2e`):** **15 passed** (`Playwright`)
 - **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
 - **Live API eval smoke (`evals/run_evals.py --mode api`, 2026-12-05):** End-to-end `/chat` run against the running local stack completed (30 questions). Result was provider-sensitive and noisy vs offline baseline (**38.1% Hit@5**, **0.381 MRR**, **100.0% citation validity**, **93.8% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **4194 ms** median latency, **$0.000** mean cost) — report/chart were not committed as canonical baseline.
 - **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
@@ -60,6 +60,13 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
 - **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
 
+
+## Work Log (2026-12-04, local) — password reset
+
+- `POST /auth/password/forgot` mints a single-use reset token (sha256 stored, 30 min TTL, same response for unknown emails) and `POST /auth/password/reset` sets the new password, signs the caller in and bumps `users.session_version` so refresh tokens from before the reset stop working. Migration `0008_password_reset`.
+- Account modal: `FORGOT PASSWORD?` on the sign-in tab → email → new password + confirmation, with a mismatch check and an 8 character minimum. A `?reset=<token>` link opens the new-password form directly and cleans the query string once used.
+- Development builds return the token because no email provider is configured yet; production returns nothing and logs a warning. Adding an email provider later only fills in that branch (email verification can use the same plumbing).
+- Verified live in Chromium: register → forgot → `RESET LINK READY` → new password → dialog closes signed in → old password 401, new password 200, reused/bogus token 400. Tests: `test_password_reset_flow` (claims enumeration safety, single use, stale refresh rejection) and two e2e specs.
 
 ## Work Log (2026-12-04, local) — auth pass
 

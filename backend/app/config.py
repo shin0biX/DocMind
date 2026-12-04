@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     local_min_similarity: float = 0.12
     chat_allow_general: bool = True
     summary_context_tokens: int = 60000
+    password_reset_ttl_minutes: int = 30
     summary_cache_ttl_seconds: int = 86400
     study_context_tokens: int = 16000
     llm_timeout_seconds: int = 90

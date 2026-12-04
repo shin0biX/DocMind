@@ -29,9 +29,15 @@ def create_access_token(subject: str, extra: dict[str, Any] | None = None) -> st
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
-def create_refresh_token(subject: str) -> str:
+def create_refresh_token(subject: str, session_version: int = 0) -> str:
     now = datetime.now(UTC)
-    payload = {"sub": subject, "iat": now, "exp": now + timedelta(days=7), "type": "refresh"}
+    payload = {
+        "sub": subject,
+        "iat": now,
+        "exp": now + timedelta(days=7),
+        "type": "refresh",
+        "sv": int(session_version),
+    }
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 

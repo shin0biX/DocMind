@@ -1,25 +1,56 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+
+type Mode = 'login' | 'register' | 'forgot' | 'reset';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   onAuthChange: () => void;
   session?: { email: string | null; isGuest: boolean };
+  initialResetToken?: string | null;
+  onResetTokenUsed?: () => void;
 }
 
-export default function AuthModal({ open, onClose, onAuthChange, session }: Props) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+const PASSWORD_MIN_LENGTH = 8;
+
+export default function AuthModal({
+  open,
+  onClose,
+  onAuthChange,
+  session,
+  initialResetToken,
+  onResetTokenUsed,
+}: Props) {
+  const [mode, setMode] = useState<Mode>(initialResetToken ? 'reset' : 'login');
+  const [resetToken, setResetToken] = useState(initialResetToken ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const signedIn = Boolean(session && !session.isGuest && session.email);
 
+  useEffect(() => {
+    if (initialResetToken) {
+      setResetToken(initialResetToken);
+      setMode('reset');
+      setError('');
+    }
+  }, [initialResetToken]);
+
   if (!open) return null;
 
-  const submit = async (e: React.FormEvent) => {
+  const finish = (accessToken: string) => {
+    localStorage.setItem('dm_access', accessToken);
+    setPassword('');
+    setConfirm('');
+    onAuthChange();
+    onClose();
+  };
+
+  const submitCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setNotice('');
@@ -39,11 +70,60 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
-      localStorage.setItem('dm_access', res.access_token);
-      onAuthChange();
-      onClose();
+      finish(res.access_token);
     } catch (err: any) {
       setError(err?.message ?? 'AUTHENTICATION FAILED');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      const res = await api<{ reset_token?: string | null }>('/auth/password/forgot', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+      if (res.reset_token) {
+        setResetToken(res.reset_token);
+        setMode('reset');
+        setNotice('RESET LINK READY · CHOOSE A NEW PASSWORD BELOW');
+      } else {
+        setNotice('IF THAT EMAIL HAS AN ACCOUNT, A RESET LINK WAS SENT.');
+      }
+    } catch (err: any) {
+      setError(err?.message ?? 'COULD NOT START A RESET');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (password.length < PASSWORD_MIN_LENGTH) {
+      setError(`PASSWORD MUST BE AT LEAST ${PASSWORD_MIN_LENGTH} CHARACTERS`);
+      return;
+    }
+    if (password !== confirm) {
+      setError('PASSWORDS DO NOT MATCH');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await api<{ access_token: string }>('/auth/password/reset', {
+        method: 'POST',
+        body: JSON.stringify({ token: resetToken, password }),
+      });
+      setResetToken('');
+      onResetTokenUsed?.();
+      finish(res.access_token);
+    } catch (err: any) {
+      setError(err?.message ?? 'COULD NOT RESET THE PASSWORD');
     } finally {
       setBusy(false);
     }
@@ -59,6 +139,7 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
       localStorage.setItem('dm_access', res.access_token);
       setEmail('');
       setPassword('');
+      setConfirm('');
       setMode('login');
       onAuthChange();
       onClose();
@@ -69,6 +150,21 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
     }
   };
 
+  const errorBlock = error && (
+    <p className="rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-2.5 font-mono text-xs">
+      {error}
+    </p>
+  );
+  const noticeBlock = notice && (
+    <p className="rounded-lg border border-success-edge bg-success-bg text-success-ink p-2.5 font-mono text-xs">
+      {notice}
+    </p>
+  );
+  const inputClass =
+    'w-full rounded-lg border border-edge bg-subtle text-ink px-3 py-2 font-mono text-base sm:text-sm min-h-[42px]';
+  const labelClass =
+    'block font-mono text-[11px] uppercase tracking-wider text-muted mb-1.5';
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-4" onClick={onClose}>
       <div
@@ -78,7 +174,9 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center mb-5">
-          <h2 className="text-lg font-semibold tracking-tight">ACCOUNT</h2>
+          <h2 className="text-lg font-semibold tracking-tight">
+            {mode === 'reset' ? 'NEW PASSWORD' : mode === 'forgot' ? 'RESET PASSWORD' : 'ACCOUNT'}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -98,16 +196,8 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
                 Uploads, conversations and extractions belong to this account and survive signing out.
               </p>
             </div>
-            {notice && (
-              <p className="rounded-lg border border-success-edge bg-success-bg text-success-ink p-2.5 font-mono text-xs">
-                {notice}
-              </p>
-            )}
-            {error && (
-              <p className="rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-2.5 font-mono text-xs">
-                {error}
-              </p>
-            )}
+            {noticeBlock}
+            {errorBlock}
             <button
               type="button"
               onClick={() => void resetSession()}
@@ -120,6 +210,99 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
               SIGNING OUT STARTS A NEW GUEST SESSION
             </p>
           </div>
+        ) : mode === 'forgot' ? (
+          <form onSubmit={submitForgot} className="space-y-4">
+            <p className="text-xs text-muted leading-relaxed">
+              Enter the email on the account and we will start a password reset.
+            </p>
+            <div>
+              <label htmlFor="auth-email" className={labelClass}>
+                EMAIL
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            {noticeBlock}
+            {errorBlock}
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-lg bg-action text-white font-mono text-xs font-semibold min-h-[42px] hover:opacity-95 disabled:opacity-60"
+            >
+              {busy ? 'WORKING…' : 'SEND RESET LINK'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError('');
+                setNotice('');
+              }}
+              className="w-full rounded-lg border border-edge bg-subtle text-muted hover:text-ink font-mono text-xs min-h-[42px]"
+            >
+              BACK TO SIGN IN
+            </button>
+          </form>
+        ) : mode === 'reset' ? (
+          <form onSubmit={submitReset} className="space-y-4">
+            {noticeBlock}
+            <div>
+              <label htmlFor="auth-password" className={labelClass}>
+                NEW PASSWORD
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                required
+                minLength={PASSWORD_MIN_LENGTH}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="auth-confirm" className={labelClass}>
+                CONFIRM NEW PASSWORD
+              </label>
+              <input
+                id="auth-confirm"
+                type="password"
+                required
+                minLength={PASSWORD_MIN_LENGTH}
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            {errorBlock}
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-lg bg-action text-white font-mono text-xs font-semibold min-h-[42px] hover:opacity-95 disabled:opacity-60"
+            >
+              {busy ? 'WORKING…' : 'SET NEW PASSWORD'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError('');
+                setNotice('');
+              }}
+              className="w-full rounded-lg border border-edge bg-subtle text-muted hover:text-ink font-mono text-xs min-h-[42px]"
+            >
+              BACK TO SIGN IN
+            </button>
+          </form>
         ) : (
           <>
             <div className="flex gap-1.5 mb-5 rounded-lg bg-subtle border border-edge p-1">
@@ -130,6 +313,7 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
                   onClick={() => {
                     setMode(m);
                     setError('');
+                    setNotice('');
                   }}
                   className={`flex-1 min-h-[38px] rounded-md font-mono text-xs uppercase transition-colors ${
                     mode === m
@@ -141,9 +325,9 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
                 </button>
               ))}
             </div>
-            <form onSubmit={submit} className="space-y-4">
+            <form onSubmit={submitCredentials} className="space-y-4">
               <div>
-                <label htmlFor="auth-email" className="block font-mono text-[11px] uppercase tracking-wider text-muted mb-1.5">
+                <label htmlFor="auth-email" className={labelClass}>
                   EMAIL
                 </label>
                 <input
@@ -153,34 +337,26 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-lg border border-edge bg-subtle text-ink px-3 py-2 font-mono text-base sm:text-sm min-h-[42px]"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label htmlFor="auth-password" className="block font-mono text-[11px] uppercase tracking-wider text-muted mb-1.5">
+                <label htmlFor="auth-password" className={labelClass}>
                   PASSWORD
                 </label>
                 <input
                   id="auth-password"
                   type="password"
                   required
-                  minLength={4}
+                  minLength={mode === 'register' ? PASSWORD_MIN_LENGTH : 4}
                   autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-edge bg-subtle text-ink px-3 py-2 font-mono text-base sm:text-sm min-h-[42px]"
+                  className={inputClass}
                 />
               </div>
-              {notice && (
-                <p className="rounded-lg border border-success-edge bg-success-bg text-success-ink p-2.5 font-mono text-xs">
-                  {notice}
-                </p>
-              )}
-              {error && (
-                <p className="rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-2.5 font-mono text-xs">
-                  {error}
-                </p>
-              )}
+              {noticeBlock}
+              {errorBlock}
               <button
                 type="submit"
                 disabled={busy}
@@ -189,11 +365,26 @@ export default function AuthModal({ open, onClose, onAuthChange, session }: Prop
                 {busy ? 'WORKING…' : (mode === 'login' ? 'SIGN IN' : 'CREATE ACCOUNT')}
               </button>
             </form>
-            <p className="mt-3 text-[11px] leading-relaxed text-muted">
-              {mode === 'register'
-                ? 'Creating an account keeps the files you uploaded in this guest session.'
-                : 'Guest files stay in this browser session until you sign in or it expires.'}
-            </p>
+            <div className="mt-3 flex items-center justify-between gap-2">
+              <p className="text-[11px] leading-relaxed text-muted">
+                {mode === 'register'
+                  ? 'Creating an account keeps the files you uploaded in this guest session.'
+                  : 'Guest files stay in this browser session until you sign in or it expires.'}
+              </p>
+              {mode === 'login' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('forgot');
+                    setError('');
+                    setNotice('');
+                  }}
+                  className="shrink-0 font-mono text-[11px] text-action underline underline-offset-2 min-h-[32px]"
+                >
+                  FORGOT PASSWORD?
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => void resetSession()}

@@ -136,6 +136,11 @@ function Workbench() {
     email: null,
     isGuest: true,
   });
+  const [resetToken, setResetToken] = useState<string | null>(() =>
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('reset')
+  );
   const [pinnedQuestion, setPinnedQuestion] = useState('');
   const [askError, setAskError] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -163,6 +168,17 @@ function Workbench() {
       })
       .finally(() => setAuthReady(true));
   }, []);
+
+  useEffect(() => {
+    if (resetToken) setAuthOpen(true);
+  }, [resetToken]);
+
+  const clearResetToken = () => {
+    setResetToken(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('reset');
+    window.history.replaceState({}, '', url.toString());
+  };
 
   const refreshCollections = () => {
     const token = localStorage.getItem('dm_access');
@@ -553,6 +569,8 @@ function Workbench() {
         <AuthModal
           open={authOpen}
           session={account}
+          initialResetToken={resetToken}
+          onResetTokenUsed={clearResetToken}
           onClose={() => setAuthOpen(false)}
           onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }}
         />
@@ -1115,6 +1133,8 @@ function Workbench() {
             <AuthModal
         open={authOpen}
         session={account}
+        initialResetToken={resetToken}
+        onResetTokenUsed={clearResetToken}
         onClose={() => setAuthOpen(false)}
         onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }}
       />

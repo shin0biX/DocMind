@@ -1490,3 +1490,76 @@ async def test_register_claims_guest_content_and_reports_account(
             text("DELETE FROM users WHERE email LIKE 'claim-%@example.com' OR email LIKE 'anon-%@example.com'")
         )
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_password_reset_flow(client: AsyncClient, db_session: AsyncSession):
+    import uuid as _uuid
+
+    email = f"reset-{_uuid.uuid4().hex[:10]}@example.com"
+    old_password = "old-secret-123"
+    new_password = "new-secret-456"
+    try:
+        assert (
+            await client.post(
+                "/api/v1/auth/register", json={"email": email, "password": old_password}
+            )
+        ).status_code == 200
+        login = await client.post(
+            "/api/v1/auth/login", json={"email": email, "password": old_password}
+        )
+        assert login.status_code == 200
+        old_cookie = client.cookies.get("refresh_token")
+        assert old_cookie
+
+        # Unknown emails get the same response without a token, so accounts cannot be enumerated.
+        unknown = await client.post(
+            "/api/v1/auth/password/forgot",
+            json={"email": f"nobody-{_uuid.uuid4().hex[:8]}@example.com"},
+        )
+        assert unknown.status_code == 200
+        assert unknown.json()["reset_token"] is None
+
+        forgot = await client.post("/api/v1/auth/password/forgot", json={"email": email})
+        assert forgot.status_code == 200
+        token = forgot.json()["reset_token"]
+        assert token
+
+        long_enough = await client.post(
+            "/api/v1/auth/password/reset", json={"token": token, "password": "short"}
+        )
+        assert long_enough.status_code == 422
+
+        reset = await client.post(
+            "/api/v1/auth/password/reset", json={"token": token, "password": new_password}
+        )
+        assert reset.status_code == 200
+        assert reset.json()["email"] == email
+        assert reset.json()["access_token"]
+
+        # The reset signs you in, and the old password and old refresh session stop working.
+        assert (
+            await client.post(
+                "/api/v1/auth/login", json={"email": email, "password": old_password}
+            )
+        ).status_code == 401
+        assert (
+            await client.post(
+                "/api/v1/auth/login", json={"email": email, "password": new_password}
+            )
+        ).status_code == 200
+        stale = await client.post(
+            "/api/v1/auth/refresh", cookies={"refresh_token": old_cookie}
+        )
+        assert stale.status_code == 401
+
+        # Tokens are single use.
+        reuse = await client.post(
+            "/api/v1/auth/password/reset", json={"token": token, "password": "another-pass-789"}
+        )
+        assert reuse.status_code == 400
+    finally:
+        await db_session.execute(
+            text("DELETE FROM users WHERE email LIKE 'reset-%@example.com'")
+        )
+        await db_session.commit()
