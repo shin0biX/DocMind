@@ -209,7 +209,7 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 - Every query is scoped by owner (`POST /conversations` also verifies `document_ids` ownership); cross-user access returns **404**, never 403.
 - Deleting documents or conversations cascades across Postgres tables (`0005_cascade_fks`) and deletes stored files together.
 - Document text is untrusted: sources are delimited, the model has no tools, output is rendered as text only, and `GET /documents/{id}/file` serves active HTML/XML uploads as sandboxed attachments with `X-Content-Type-Options: nosniff`.
-- Uploads are bounded during streaming, extension/content sniffed, checked for encrypted or over-limit PDFs, and assigned random storage keys; no URL fetching anywhere (no SSRF).
+- Uploads are bounded during streaming (`MAX_UPLOAD_MB=100` for accounts, `GUEST_MAX_UPLOAD_MB=50` for guests, nginx `client_max_body_size 250m`), extension/content sniffed, checked for encrypted or over-limit PDFs, and assigned random storage keys; no URL fetching anywhere (no SSRF).
 - Spend caps and guest quotas (`GUEST_MAX_FILES`, `GUEST_MAX_UPLOAD_MB`, `GUEST_MAX_PAGES`) are enforced before expensive operations; guests expire after 24h and are purged by the worker cron job.
 - Redis fixed-window rate limiting (`RATE_LIMIT_PER_MIN`) guards `/api/v1` per IP and per auth credential.
 - Production mode rejects placeholder `JWT_SECRET` or wildcard `CORS_ORIGINS`; Nginx sets `nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`, and strict CSP headers on the web container.

@@ -955,3 +955,48 @@ async def test_model_settings_isolation_discovery_and_secret_masking(
     finally:
         await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_upload_size_defaults_usage_limits_and_413_error(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    from app.config import Settings
+
+    defaults = Settings(
+        database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+        redis_url="redis://localhost:6379/0",
+        jwt_secret="a-real-random-unit-test-secret-32chars!",
+        _env_file=None,
+    )
+    assert defaults.max_upload_mb == 100
+    assert defaults.guest_max_upload_mb == 50
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    try:
+        usage_res = await client.get("/api/v1/usage", headers=headers)
+        assert usage_res.status_code == 200
+        usage_body = usage_res.json()
+        assert usage_body["is_guest"] is True
+        assert usage_body["max_upload_mb"] == settings.guest_max_upload_mb
+        assert usage_body["account_max_upload_mb"] == settings.max_upload_mb
+        assert usage_body["max_pages"] == settings.guest_max_pages
+
+        monkeypatch.setattr(settings, "guest_max_upload_mb", 1)
+        monkeypatch.setattr(settings, "max_upload_mb", 2)
+        payload = b"a" * (1024 * 1024 + 64)
+        up = await client.post(
+            "/api/v1/documents",
+            headers=headers,
+            files={"files": ("big.txt", payload, "text/plain")},
+        )
+        assert up.status_code == 413
+        assert "1 MB guest limit (sign in for up to 2 MB)" in up.json()["error"]["message"]
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE user_id = :u"), {"u": user_id})
+        await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()

@@ -59,6 +59,7 @@ function Workbench() {
   const [authOpen, setAuthOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
   const [activeModel, setActiveModel] = useState('');
+  const [uploadLimits, setUploadLimits] = useState({ maxUploadMb: 100, accountMaxUploadMb: 100, isGuest: false });
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -93,8 +94,7 @@ function Workbench() {
       .finally(() => setAuthReady(true));
   }, []);
 
-  useEffect(() => {
-    if (!authReady) return;
+  const refreshSessionMeta = () => {
     const token = localStorage.getItem('dm_access');
     if (!token) return;
     fetch('/api/v1/models/settings', { headers: { Authorization: `Bearer ${token}` } })
@@ -104,6 +104,24 @@ function Workbench() {
         if (data.chat_model) setActiveModel(data.chat_model);
       })
       .catch(() => {});
+    fetch('/api/v1/usage', { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json() as { max_upload_mb?: number; account_max_upload_mb?: number; is_guest?: boolean };
+        if (typeof data.max_upload_mb === 'number') {
+          setUploadLimits({
+            maxUploadMb: data.max_upload_mb,
+            accountMaxUploadMb: data.account_max_upload_mb ?? data.max_upload_mb,
+            isGuest: Boolean(data.is_guest),
+          });
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!authReady) return;
+    refreshSessionMeta();
   }, [authReady]);
 
   const { data: docs = [], refetch: refetchDocs } = useQuery<Doc[]>({
@@ -280,9 +298,12 @@ function Workbench() {
           onOpenApi={() => setApiOpen(true)}
           onOpenModels={() => setModelsOpen(true)}
           activeModel={activeModel}
+          maxUploadMb={uploadLimits.maxUploadMb}
+          accountMaxUploadMb={uploadLimits.accountMaxUploadMb}
+          isGuest={uploadLimits.isGuest}
         />
         <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
-        <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => void refetchDocs()} />
+        <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }} />
         <ModelsModal
           open={modelsOpen}
           onClose={() => setModelsOpen(false)}
@@ -391,7 +412,7 @@ function Workbench() {
       </main>
       <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
       <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={(id) => void loadConversation(id)} />
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => void refetchDocs()} />
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }} />
       <ModelsModal
         open={modelsOpen}
         onClose={() => setModelsOpen(false)}

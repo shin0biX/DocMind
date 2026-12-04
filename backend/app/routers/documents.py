@@ -86,7 +86,12 @@ async def upload_documents(
         try:
             data = await read_upload_bounded(upload, max_mb)
         except ValueError as exc:
-            raise HTTPException(status_code=413, detail=str(exc))
+            msg = (
+                f"File exceeds {max_mb} MB guest limit (sign in for up to {settings.max_upload_mb} MB)"
+                if is_guest and settings.max_upload_mb > max_mb
+                else str(exc)
+            )
+            raise HTTPException(status_code=413, detail=msg)
         try:
             mime = validate_upload(
                 data, upload.filename or "file", max_mb=max_mb, max_pages=max_pages

@@ -56,10 +56,10 @@ class Settings(BaseSettings):
     llm_first_token_seconds: int = 30
     llm_idle_seconds: int = 45
 
-    max_upload_mb: int = 25
+    max_upload_mb: int = 100
     max_pages: int = 300
     guest_max_files: int = 10
-    guest_max_upload_mb: int = 10
+    guest_max_upload_mb: int = 50
     guest_max_pages: int = 100
     ocr_enabled: bool = False
     vision_ocr: bool = False

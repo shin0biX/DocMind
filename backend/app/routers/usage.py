@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import UsageLedger, User
@@ -31,4 +32,7 @@ async def usage(user_id: str = Depends(get_current_user), db: AsyncSession = Dep
         "is_guest": is_guest,
         "tokens_today": tokens_today,
         "by_kind": by_kind,
+        "max_upload_mb": settings.guest_max_upload_mb if is_guest else settings.max_upload_mb,
+        "account_max_upload_mb": settings.max_upload_mb,
+        "max_pages": settings.guest_max_pages if is_guest else settings.max_pages,
     }

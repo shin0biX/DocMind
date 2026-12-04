@@ -20,6 +20,9 @@ interface Props {
   onOpenApi?: () => void;
   onOpenModels?: () => void;
   activeModel?: string;
+  maxUploadMb?: number;
+  accountMaxUploadMb?: number;
+  isGuest?: boolean;
 }
 
 export default function Library({
@@ -30,6 +33,9 @@ export default function Library({
   onOpenApi,
   onOpenModels,
   activeModel,
+  maxUploadMb = 100,
+  accountMaxUploadMb = 100,
+  isGuest = false,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -47,6 +53,17 @@ export default function Library({
   async function upload(files: FileList | File[]) {
     const list = Array.from(files);
     if (!list.length) return;
+    const maxBytes = maxUploadMb * 1024 * 1024;
+    const oversized = list.find((file) => file.size > maxBytes);
+    if (oversized) {
+      const sizeMb = (oversized.size / (1024 * 1024)).toFixed(1);
+      const hint = isGuest && accountMaxUploadMb > maxUploadMb
+        ? ` Sign in via ACCOUNT for up to ${accountMaxUploadMb} MB.`
+        : '';
+      setError(`UPLOAD FAILED · ${oversized.name} (${sizeMb} MB) exceeds the ${maxUploadMb} MB limit.${hint}`);
+      if (inputRef.current) inputRef.current.value = '';
+      return;
+    }
     setError('');
     setUploading(true);
     try {
@@ -157,7 +174,10 @@ export default function Library({
           className={`border-3 border-dashed border-ink bg-paper p-10 md:p-16 text-center ${dragging ? 'bg-evidence' : ''}`}
         >
           <p className="font-mono text-sm font-bold mb-3">{dragging ? 'DROP TO UPLOAD' : 'DRAG FILES HERE'}</p>
-          <p className="text-muted mb-5">PDF, DOC/DOCX, PPT/PPTX, XLSX, MD, CSV, HTML, JSON, RTF, TXT &amp; Images · up to 25 MB</p>
+          <p className="text-muted mb-5">
+            PDF, DOC/DOCX, PPT/PPTX, XLSX, MD, CSV, HTML, JSON, RTF, TXT &amp; Images · up to {maxUploadMb} MB
+            {isGuest && accountMaxUploadMb > maxUploadMb ? ` (${accountMaxUploadMb} MB signed in)` : ''}
+          </p>
           <button
             onClick={() => inputRef.current?.click()}
             disabled={uploading}

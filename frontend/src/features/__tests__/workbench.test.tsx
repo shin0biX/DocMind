@@ -142,6 +142,30 @@ describe('Library, ApiDrawer & ModelsModal', () => {
     expect(onOpenModels).toHaveBeenCalledTimes(1);
   });
 
+  it('shows live guest/account upload limits and rejects oversized files before upload', () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    render(
+      <Library
+        docs={[]}
+        onOpen={vi.fn()}
+        onRefresh={vi.fn()}
+        maxUploadMb={50}
+        accountMaxUploadMb={100}
+        isGuest
+      />
+    );
+    expect(screen.getByText(/up to 50 MB \(100 MB signed in\)/)).toBeInTheDocument();
+    const bigFile = new File(['x'], 'large-report.pdf', { type: 'application/pdf' });
+    Object.defineProperty(bigFile, 'size', { value: 60 * 1024 * 1024 });
+    fireEvent.drop(screen.getByLabelText('Upload documents'), {
+      dataTransfer: { files: [bigFile] },
+    });
+    expect(
+      screen.getByText(/large-report\.pdf \(60\.0 MB\) exceeds the 50 MB limit\. Sign in via ACCOUNT for up to 100 MB\./)
+    ).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('renders upload, chat, summarize, and PDF export curl snippets in ApiDrawer', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify([{ id: 'k1', name: 'cli', prefix: 'dm_abc12', last_used_at: null }]), {
