@@ -84,16 +84,23 @@ export default function ApiDrawer({ open, onClose }: { open: boolean; onClose: (
   -H "X-API-Key: ${keyPlaceholder}" -o chat-report.pdf`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink/80 flex justify-end" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end" onClick={onClose}>
       <div
         role="dialog"
         aria-label="API access"
-        className="w-full max-w-xl bg-surface border-l-3 border-ink p-6 overflow-auto"
+        className="w-full max-w-xl bg-surface text-ink border-l border-edge p-6 overflow-auto shadow-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center mb-6">
-          <h2 className="text-2xl font-bold">TRY THE API</h2>
-          <button onClick={onClose} aria-label="Close API drawer" className="w-11 h-11 border-2 border-ink font-mono">×</button>
+          <h2 className="text-lg font-semibold tracking-tight">TRY THE API</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close API drawer"
+            className="w-9 h-9 rounded-lg border border-edge bg-subtle hover:bg-canvas font-mono text-muted hover:text-ink"
+          >
+            ×
+          </button>
         </div>
 
         <div className="flex gap-2">
@@ -102,44 +109,54 @@ export default function ApiDrawer({ open, onClose }: { open: boolean; onClose: (
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Key label"
-            className="flex-1 border-2 border-ink bg-paper px-3 font-mono text-xs min-h-[44px]"
+            className="flex-1 rounded-lg border border-edge bg-subtle text-ink px-3 font-mono text-xs min-h-[42px]"
           />
-          <button onClick={() => void create()} className="bg-action text-white px-5 font-mono text-xs font-bold min-h-[44px]">
+          <button
+            type="button"
+            onClick={() => void create()}
+            className="rounded-lg bg-action text-white px-4 font-mono text-xs font-semibold min-h-[42px] hover:opacity-95"
+          >
             CREATE API KEY
           </button>
         </div>
 
-        {error && <p className="mt-3 border-2 border-dashed border-ink bg-evidence p-2 font-mono text-xs">{error}</p>}
+        {error && (
+          <p className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 p-2.5 font-mono text-xs">
+            {error}
+          </p>
+        )}
 
         {secret && (
-          <div className="mt-4 bg-paper border-3 border-ink p-3">
+          <div className="mt-4 rounded-xl bg-subtle border border-action/40 p-3.5">
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="font-mono text-[10px] uppercase tracking-widest text-muted">COPY NOW · SHOWN ONCE</span>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-action font-semibold">
+                COPY NOW · SHOWN ONCE
+              </span>
               <button
                 type="button"
                 onClick={() => void copy('secret', secret)}
-                className="border-2 border-ink px-3 font-mono text-[10px] min-h-[44px] hover:bg-evidence"
+                className="rounded-md border border-edge bg-surface px-2.5 font-mono text-[10px] min-h-[34px] hover:border-action"
               >
                 {copied === 'secret' ? 'COPIED' : 'COPY'}
               </button>
             </div>
-            <p className="font-mono text-xs break-all">{secret}</p>
+            <p className="font-mono text-xs break-all text-ink">{secret}</p>
           </div>
         )}
 
         {keys.length > 0 && (
           <div className="mt-5 space-y-2">
-            <p className="font-mono text-xs uppercase tracking-widest text-muted">ACTIVE KEYS</p>
+            <p className="font-mono text-[11px] uppercase tracking-wider text-muted">ACTIVE KEYS</p>
             {keys.map((k) => (
-              <div key={k.id} className="border-2 border-ink bg-paper px-3 py-2 flex items-center justify-between gap-2 font-mono text-xs">
+              <div key={k.id} className="rounded-lg border border-edge bg-subtle px-3 py-2 flex items-center justify-between gap-2 font-mono text-xs">
                 <div>
-                  <span className="font-bold">{k.name}</span>
+                  <span className="font-semibold text-ink">{k.name}</span>
                   <span className="text-muted ml-2">{k.prefix}…</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => void revoke(k.id)}
-                  className="border-2 border-ink px-3 min-h-[44px] hover:bg-evidence text-[11px]"
+                  className="rounded-md border border-edge bg-surface px-2.5 min-h-[34px] hover:text-red-600 text-[11px]"
                 >
                   REVOKE
                 </button>
@@ -156,16 +173,18 @@ export default function ApiDrawer({ open, onClose }: { open: boolean; onClose: (
         ].map((item) => (
           <div key={item.id} className="mt-6">
             <div className="flex items-center justify-between mb-2">
-              <h3 className="font-mono text-xs uppercase tracking-widest">{item.title}</h3>
+              <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted">{item.title}</h3>
               <button
                 type="button"
                 onClick={() => void copy(item.id, item.cmd)}
-                className="border-2 border-ink px-3 font-mono text-[10px] min-h-[44px] hover:bg-evidence"
+                className="rounded-md border border-edge bg-subtle px-2.5 font-mono text-[10px] min-h-[32px] hover:border-action"
               >
                 {copied === item.id ? 'COPIED' : 'COPY'}
               </button>
             </div>
-            <pre className="bg-ink text-bone p-4 font-mono text-xs whitespace-pre-wrap break-all">{item.cmd}</pre>
+            <pre className="rounded-lg bg-slate-900 text-slate-100 border border-edge p-3.5 font-mono text-xs whitespace-pre-wrap break-all">
+              {item.cmd}
+            </pre>
           </div>
         ))}
       </div>

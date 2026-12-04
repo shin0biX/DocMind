@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useQuery, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api, apiBlob, apiText, refreshGuestToken } from './lib/api';
 import { useAppStore } from './app/store';
+import { resolveTheme } from './lib/theme';
 import PageMap from './features/pagemap/PageMap';
 import Viewer, { type ViewerHighlight } from './features/viewer/Viewer';
 import Ask, { type Citation } from './features/ask/Ask';
@@ -50,10 +51,49 @@ async function fetchSSE(body: unknown, handlers: Record<string, (d: any) => void
   }
 }
 
+function ThemeToggleIcon({ isDark }: { isDark: boolean }) {
+  return isDark ? (
+    <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.6">
+      <circle cx="10" cy="10" r="3.5" />
+      <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" strokeLinecap="round" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.6">
+      <path d="M16.5 11.8A6.8 6.8 0 0 1 8.2 3.5a6.8 6.8 0 1 0 8.3 8.3Z" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function useIsDesktop() {
+  const [desktop, setDesktop] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+    return window.matchMedia('(min-width: 1024px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    setDesktop(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setDesktop(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  return desktop;
+}
+
 function Workbench() {
+  const isDesktop = useIsDesktop();
   const activeId = useAppStore((s) => s.activeDocumentId);
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const isDark = resolveTheme(theme) === 'dark';
+
   const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState<'ask' | 'summary' | 'outline'>('ask');
+  const [railTab, setRailTab] = useState<'pages' | 'sources'>('pages');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [panelWidth, setPanelWidth] = useState(440);
   const [apiOpen, setApiOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -131,7 +171,9 @@ function Workbench() {
   });
   const doc = docs.find((d) => d.id === activeId);
   const { data: pages = [] } = useQuery<Page[]>({
-    queryKey: ['pages', activeId], queryFn: () => api(`/documents/${activeId}/pages`), enabled: !!activeId,
+    queryKey: ['pages', activeId],
+    queryFn: () => api(`/documents/${activeId}/pages`),
+    enabled: !!activeId,
   });
 
   useEffect(() => {
@@ -160,7 +202,10 @@ function Workbench() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(true); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -264,6 +309,22 @@ function Workbench() {
     );
   };
 
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = panelWidth;
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.min(640, Math.max(340, startW + (startX - ev.clientX)));
+      setPanelWidth(next);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
   // First visit: run a deterministic cached demo (zero cost) after documents load.
   useEffect(() => {
     if (!docs.length || localStorage.getItem(DEMO_FLAG)) return;
@@ -284,7 +345,11 @@ function Workbench() {
   const bestMatchPage = citations[0]?.page_start ?? null;
 
   if (!authReady) {
-    return <div className="min-h-screen bg-bone text-ink flex items-center justify-center font-mono text-xs uppercase tracking-widest">OPENING LIBRARY…</div>;
+    return (
+      <div className="min-h-screen bg-canvas text-ink flex items-center justify-center font-mono text-xs uppercase tracking-widest">
+        OPENING LIBRARY…
+      </div>
+    );
   }
 
   if (!activeId) {
@@ -296,7 +361,7 @@ function Workbench() {
           onRefresh={() => void refetchDocs()}
           onOpenAuth={() => setAuthOpen(true)}
           onOpenApi={() => setApiOpen(true)}
-          onOpenModels={() => setModelsOpen(true)}
+          onOpenSettings={() => setModelsOpen(true)}
           activeModel={activeModel}
           maxUploadMb={uploadLimits.maxUploadMb}
           accountMaxUploadMb={uploadLimits.accountMaxUploadMb}
@@ -308,42 +373,181 @@ function Workbench() {
           open={modelsOpen}
           onClose={() => setModelsOpen(false)}
           onSaved={(state) => setActiveModel(state.chat_model)}
+          onOpenAuth={() => setAuthOpen(true)}
+          onOpenApi={() => setApiOpen(true)}
         />
       </>
     );
   }
 
   return (
-    <div className="min-h-screen bg-bone text-ink font-sans flex flex-col">
-      <header className="bg-ink text-bone h-14 flex items-center px-4 md:px-6 justify-between shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="h-screen bg-canvas text-ink font-sans flex flex-col overflow-hidden">
+      <header className="bg-surface border-b border-edge h-12 flex items-center px-3 md:px-4 justify-between shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label="Toggle sidebar"
+            className="w-8 h-8 rounded-md border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-muted hover:text-ink max-[1024px]:hidden"
+          >
+            ☰
+          </button>
+          <button
+            type="button"
             onClick={() => useAppStore.getState().setActiveDocument(null)}
             aria-label="Back to library"
-            className="w-11 h-11 border-2 border-bone flex items-center justify-center text-lg hover:bg-bone hover:text-ink shrink-0"
+            className="w-8 h-8 rounded-md border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-ink shrink-0"
           >
             ←
           </button>
-          <div className="w-5 h-5 bg-evidence shrink-0" />
-          <span className="font-bold tracking-tight">DOCMIND</span>
-          <span className="font-mono text-xs text-bone/70 ml-2 truncate max-[640px]:hidden">{doc?.name ?? 'NO DOCUMENT'} · {doc?.page_count ?? 0} PP</span>
+          <div className="w-5 h-5 rounded-md bg-action text-white flex items-center justify-center font-mono text-[10px] font-bold shrink-0">
+            D
+          </div>
+          <span className="font-semibold text-sm tracking-tight">DOCMIND</span>
+          <span className="text-edge max-[640px]:hidden">/</span>
+          <span className="font-mono text-xs text-muted truncate max-[640px]:hidden">
+            {doc?.name ?? 'NO DOCUMENT'} · {doc?.page_count ?? 0} pp
+          </span>
         </div>
-        <div className="flex items-center gap-2 md:gap-4 font-mono text-xs uppercase tracking-widest shrink-0">
-          <button onClick={() => setModelsOpen(true)} className="min-h-[44px] px-2 hover:text-evidence max-[900px]:hidden">
-            {activeModel ? `MODELS · ${activeModel}` : 'MODELS'}
+
+        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            aria-label="Toggle dark mode"
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="w-8 h-8 rounded-md border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-muted hover:text-ink"
+          >
+            <ThemeToggleIcon isDark={isDark} />
           </button>
-          <button onClick={() => setHistoryOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">HISTORY</button>
-          <button onClick={() => useAppStore.getState().setActiveDocument(null)} className="min-h-[44px] px-2 hover:text-evidence">LIBRARY</button>
-          <button onClick={() => setApiOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">API</button>
-          <button onClick={() => setAuthOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">ACCOUNT</button>
-          <span className="max-[640px]:hidden">${usage?.cost_usd ?? '—'}</span>
-          <button onClick={() => setPaletteOpen(true)} aria-label="Open command palette" className="min-h-[44px] px-2 border border-bone/40 hover:bg-bone hover:text-ink">⌘K</button>
+          <button
+            type="button"
+            onClick={() => setModelsOpen(true)}
+            className="h-8 px-2.5 rounded-md border border-edge bg-subtle hover:border-action font-mono text-[11px] text-ink max-[900px]:hidden flex items-center gap-1.5"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>{activeModel ? `SETTINGS · ${activeModel}` : 'SETTINGS'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            className="h-8 px-2 rounded-md hover:bg-subtle font-mono text-[11px] text-muted hover:text-ink"
+          >
+            HISTORY
+          </button>
+          <button
+            type="button"
+            onClick={() => useAppStore.getState().setActiveDocument(null)}
+            className="h-8 px-2 rounded-md hover:bg-subtle font-mono text-[11px] text-muted hover:text-ink max-[640px]:hidden"
+          >
+            LIBRARY
+          </button>
+          <button
+            type="button"
+            onClick={() => setApiOpen(true)}
+            className="h-8 px-2 rounded-md hover:bg-subtle font-mono text-[11px] text-muted hover:text-ink max-[768px]:hidden"
+          >
+            API
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuthOpen(true)}
+            className="h-8 px-2 rounded-md hover:bg-subtle font-mono text-[11px] text-muted hover:text-ink"
+          >
+            ACCOUNT
+          </button>
+          <span className="font-mono text-[11px] text-muted px-1 max-[640px]:hidden">
+            ${usage?.cost_usd ?? '—'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Open command palette"
+            className="h-8 px-2 rounded-md border border-edge bg-subtle hover:bg-canvas font-mono text-[11px] text-muted hover:text-ink"
+          >
+            ⌘K
+          </button>
         </div>
       </header>
 
-      <main className="flex-1 grid grid-cols-[1fr_480px] max-[1280px]:grid-cols-[1fr_400px] max-[1024px]:grid-cols-1 overflow-hidden">
-        <div className="p-6 overflow-auto border-r-3 border-ink max-[1024px]:border-r-0 max-[1024px]:border-b-3">
-          <PageMap pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
+      <main className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+        {isDesktop && sidebarOpen && (
+          <aside className="w-56 shrink-0 border-r border-edge bg-surface flex flex-col overflow-hidden">
+            <div className="p-2 border-b border-edge flex gap-1 bg-subtle/60 shrink-0">
+              {(['pages', 'sources'] as const).map((rt) => (
+                <button
+                  key={rt}
+                  type="button"
+                  onClick={() => setRailTab(rt)}
+                  className={`flex-1 py-1.5 rounded-md font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+                    railTab === rt ? 'bg-surface text-ink shadow-soft border border-edge' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {rt === 'pages' ? 'Pages' : `Sources (${docs.length})`}
+                </button>
+              ))}
+            </div>
+
+            {railTab === 'pages' ? (
+              <PageMap layout="rail" pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
+            ) : (
+              <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+                {docs.filter((d) => d.status === 'ready').map((d) => {
+                  const isActive = d.id === activeId;
+                  const included = selectedDocIds.includes(d.id);
+                  return (
+                    <div
+                      key={d.id}
+                      className={`rounded-lg border p-2 transition-colors ${
+                        isActive ? 'border-action bg-action/5' : 'border-edge bg-paper'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => useAppStore.getState().setActiveDocument(d.id)}
+                        className="w-full text-left text-xs font-medium text-ink truncate hover:text-action"
+                      >
+                        {d.name}
+                      </button>
+                      <div className="flex items-center justify-between mt-1.5">
+                        <span className="font-mono text-[10px] text-muted">{d.page_count ?? '—'} pp</span>
+                        {!isActive && (
+                          <button
+                            type="button"
+                            onClick={() => toggleContextDoc(d.id)}
+                            className={`rounded px-1.5 py-0.5 font-mono text-[9px] border ${
+                              included
+                                ? 'bg-action text-white border-action'
+                                : 'bg-subtle text-muted border-edge hover:text-ink'
+                            }`}
+                          >
+                            {included ? 'IN CHAT' : '+ ADD'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => useAppStore.getState().setActiveDocument(null)}
+                  className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
+                >
+                  + Upload in Library
+                </button>
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Mobile / tablet horizontal Page Map fallback */}
+        {!isDesktop && (
+          <div className="px-4 pt-3 border-b border-edge bg-surface shrink-0">
+            <PageMap pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
+          </div>
+        )}
+
+        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
           <Viewer
             documentId={activeId}
             pages={pages}
@@ -353,15 +557,36 @@ function Workbench() {
             bestMatchPage={bestMatchPage}
           />
         </div>
-        <div className="bg-surface overflow-hidden flex flex-col max-[1024px]:border-t-3 max-[1024px]:border-ink">
-          <div className="flex border-b-3 border-ink shrink-0">
+
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize panel"
+          onMouseDown={startResize}
+          className="w-1.5 bg-transparent hover:bg-action/30 active:bg-action/50 cursor-col-resize shrink-0 transition-colors max-[1024px]:hidden"
+        />
+
+        <div
+          style={{ width: panelWidth }}
+          className="bg-surface border-l border-edge overflow-hidden flex flex-col shrink-0 max-[1024px]:!w-full max-[1024px]:h-[46vh] max-[1024px]:border-l-0 max-[1024px]:border-t"
+        >
+          <div className="p-2 m-3 mb-0 rounded-lg bg-subtle border border-edge flex gap-1 shrink-0">
             {(['ask', 'summary', 'outline'] as const).map((t) => (
-              <button key={t} onClick={() => setTab(t)}
-                className={`flex-1 px-4 py-3 font-mono text-xs uppercase tracking-widest min-h-[44px] ${tab === t ? 'bg-ink text-bone' : 'bg-surface'}`}>
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTab(t)}
+                className={`flex-1 px-3 py-2 rounded-md font-mono text-xs uppercase tracking-wider min-h-[38px] transition-colors ${
+                  tab === t
+                    ? 'bg-surface text-ink font-semibold shadow-soft border border-edge'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
                 {t}
               </button>
             ))}
           </div>
+
           <div className={`flex-1 overflow-hidden ${tab === 'ask' ? '' : 'hidden'}`}>
             <Ask
               onSubmit={ask}
@@ -410,6 +635,7 @@ function Workbench() {
           </div>
         </div>
       </main>
+
       <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
       <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={(id) => void loadConversation(id)} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }} />
@@ -417,21 +643,28 @@ function Workbench() {
         open={modelsOpen}
         onClose={() => setModelsOpen(false)}
         onSaved={(state) => setActiveModel(state.chat_model)}
+        onOpenAuth={() => setAuthOpen(true)}
+        onOpenApi={() => setApiOpen(true)}
       />
-      <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={[
-        { label: 'Open library', run: () => useAppStore.getState().setActiveDocument(null) },
-        { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); } },
-        { label: 'Open history', run: () => setHistoryOpen(true) },
-        ...(conversationId ? [
-          { label: 'Export chat (.pdf)', run: () => void exportCurrentChat('pdf') },
-          { label: 'Export chat (.md)', run: () => void exportCurrentChat('md') },
-        ] : []),
-        { label: 'Summarize document', run: () => setTab('summary') },
-        { label: 'Open document outline', run: () => setTab('outline') },
-        { label: 'Switch AI model / provider', run: () => setModelsOpen(true) },
-        { label: 'Open API drawer', run: () => setApiOpen(true) },
-        { label: 'Account settings', run: () => setAuthOpen(true) },
-      ]} />
+      <Palette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        actions={[
+          { label: 'Open library', run: () => useAppStore.getState().setActiveDocument(null) },
+          { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); } },
+          { label: 'Toggle dark / light mode', run: () => setTheme(isDark ? 'light' : 'dark') },
+          { label: 'Open settings (Theme, API key & Models)', run: () => setModelsOpen(true) },
+          { label: 'Open history', run: () => setHistoryOpen(true) },
+          ...(conversationId ? [
+            { label: 'Export chat (.pdf)', run: () => void exportCurrentChat('pdf') },
+            { label: 'Export chat (.md)', run: () => void exportCurrentChat('md') },
+          ] : []),
+          { label: 'Summarize document', run: () => setTab('summary') },
+          { label: 'Open document outline', run: () => setTab('outline') },
+          { label: 'Open API drawer', run: () => setApiOpen(true) },
+          { label: 'Account settings', run: () => setAuthOpen(true) },
+        ]}
+      />
     </div>
   );
 }

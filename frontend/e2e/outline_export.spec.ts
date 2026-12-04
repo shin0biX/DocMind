@@ -53,8 +53,13 @@ test('outline tab, model switcher, and PDF exports work without extract or bank 
   await expect(page.getByText('Executive Overview')).toBeVisible();
   await expect(page.getByText('report.txt')).toBeVisible();
 
-  await page.getByRole('button', { name: /MODELS/ }).click();
-  await expect(page.getByRole('heading', { name: 'MODEL SETTINGS' })).toBeVisible();
+  await page.getByRole('button', { name: /SETTINGS/ }).click();
+  await expect(page.getByRole('heading', { name: 'SETTINGS' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Dark theme' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+
+  await page.getByLabel(/API KEY/i).fill('sk-test-override');
   await page.getByRole('button', { name: 'FETCH MODELS' }).click();
   await expect(page.getByText('AVAILABLE MODELS (2)')).toBeVisible();
 });

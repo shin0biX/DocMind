@@ -95,41 +95,45 @@ export default function Outline({
   const facts = extractFacts(pages);
 
   return (
-    <div className="p-6 overflow-auto h-full space-y-6">
+    <div className="p-5 overflow-auto h-full space-y-5">
       <div>
-        <p className="font-mono text-xs uppercase tracking-widest text-muted mb-2">
+        <p className="font-mono text-[11px] uppercase tracking-wider text-muted mb-1">
           DOCUMENT OUTLINE &amp; SIGNALS
         </p>
-        {documentName && <p className="font-bold text-base break-all">{documentName}</p>}
+        {documentName && <p className="font-semibold text-sm text-ink break-all">{documentName}</p>}
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <div className="border-2 border-ink bg-paper p-3">
+        <div className="rounded-lg border border-edge bg-subtle p-3">
           <p className="font-mono text-[10px] uppercase text-muted">PAGES</p>
-          <p className="text-xl font-bold">{pageCount || pages.length}</p>
+          <p className="text-lg font-semibold text-ink">{pageCount || pages.length}</p>
         </div>
-        <div className="border-2 border-ink bg-paper p-3">
+        <div className="rounded-lg border border-edge bg-subtle p-3">
           <p className="font-mono text-[10px] uppercase text-muted">CHUNKS</p>
-          <p className="text-xl font-bold">{chunkCount}</p>
+          <p className="text-lg font-semibold text-ink">{chunkCount}</p>
         </div>
-        <div className="border-2 border-ink bg-paper p-3">
+        <div className="rounded-lg border border-edge bg-subtle p-3">
           <p className="font-mono text-[10px] uppercase text-muted">WORDS</p>
-          <p className="text-xl font-bold">{totalWords.toLocaleString()}</p>
+          <p className="text-lg font-semibold text-ink">{totalWords.toLocaleString()}</p>
         </div>
       </div>
 
       {(scannedPages.length > 0 || failedPages.length > 0) && (
-        <div className="border-3 border-ink bg-paper p-3 space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-wider font-bold">
+        <div className="rounded-xl border border-edge bg-subtle p-3.5 space-y-2">
+          <p className="font-mono text-[10px] uppercase tracking-wider font-semibold text-muted">
             OCR TELEMETRY · {scannedPages.length} SCANNED{failedPages.length > 0 ? ` · ${failedPages.length} FAILED` : ''}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {scannedPages.map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => onJumpPage(p)}
-                className={`border-2 border-ink px-2 font-mono text-[11px] min-h-[36px] ${failedPages.includes(p) ? 'bg-evidence dm-hatched font-bold' : 'bg-surface hover:bg-evidence'}`}
+                className={`rounded-md border px-2 py-1 font-mono text-[10px] min-h-[32px] ${
+                  failedPages.includes(p)
+                    ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 font-semibold'
+                    : 'border-edge bg-surface text-ink hover:border-action'
+                }`}
               >
                 P.{p}{failedPages.includes(p) ? ' FAILED' : ' OCR'}
               </button>
@@ -139,26 +143,26 @@ export default function Outline({
       )}
 
       <section>
-        <h3 className="font-mono text-xs uppercase tracking-widest border-b-2 border-ink pb-2 mb-3">
+        <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted border-b border-edge pb-2 mb-3">
           SECTIONS ({sections.length})
         </h3>
         {sections.length === 0 ? (
-          <div className="border-3 border-dashed border-ink dm-hatched p-5 font-mono text-xs text-muted text-center">
+          <div className="rounded-xl border border-dashed border-edge bg-subtle/60 p-5 font-mono text-xs text-muted text-center">
             NO HEADINGS DETECTED IN DOCUMENT
           </div>
         ) : (
           <div className="space-y-2">
             {sections.map((sec, idx) => (
-              <div key={`${sec.page}-${idx}`} className="border-2 border-ink bg-paper flex items-stretch">
+              <div key={`${sec.page}-${idx}`} className="rounded-lg border border-edge bg-surface flex items-stretch overflow-hidden">
                 <button
                   type="button"
                   onClick={() => onJumpPage(sec.page)}
-                  className="flex-1 text-left px-3 py-2 hover:bg-surface min-h-[44px] flex items-center gap-2"
+                  className="flex-1 text-left px-3 py-2 hover:bg-subtle min-h-[42px] flex items-center gap-2.5"
                 >
-                  <span className="bg-evidence border-2 border-ink px-2 font-mono text-[10px] font-bold shrink-0">
+                  <span className="rounded bg-evidence text-evidence-ink px-1.5 py-0.5 font-mono text-[10px] font-semibold shrink-0">
                     P.{sec.page}
                   </span>
-                  <span className={`text-sm ${sec.level === 1 ? 'font-bold' : 'font-medium'} break-words`}>
+                  <span className={`text-xs text-ink ${sec.level === 1 ? 'font-semibold' : 'font-medium'} break-words`}>
                     {sec.title}
                   </span>
                 </button>
@@ -166,7 +170,7 @@ export default function Outline({
                   type="button"
                   onClick={() => onAskPrompt(`Explain what the "${sec.title}" section says.`)}
                   aria-label={`Ask about ${sec.title}`}
-                  className="border-l-2 border-ink px-3 bg-surface font-mono text-[10px] font-bold min-h-[44px] hover:bg-action hover:text-white"
+                  className="border-l border-edge px-3 bg-subtle font-mono text-[10px] font-semibold text-muted hover:bg-action hover:text-white transition-colors min-h-[42px]"
                 >
                   ASK
                 </button>
@@ -177,11 +181,11 @@ export default function Outline({
       </section>
 
       <section>
-        <h3 className="font-mono text-xs uppercase tracking-widest border-b-2 border-ink pb-2 mb-3">
+        <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted border-b border-edge pb-2 mb-3">
           DETECTED FIGURES, DATES &amp; IDENTIFIERS ({facts.length})
         </h3>
         {facts.length === 0 ? (
-          <div className="border-3 border-dashed border-ink dm-hatched p-5 font-mono text-xs text-muted text-center">
+          <div className="rounded-xl border border-dashed border-edge bg-subtle/60 p-5 font-mono text-xs text-muted text-center">
             NO KEY FIGURES DETECTED
           </div>
         ) : (
@@ -191,15 +195,15 @@ export default function Outline({
                 key={`${fact.kind}-${idx}`}
                 type="button"
                 onClick={() => onHighlightSnippet({ page: fact.page, snippet: fact.value })}
-                className="text-left border-2 border-ink bg-paper p-3 min-h-[44px] hover:bg-evidence"
+                className="text-left rounded-lg border border-edge bg-surface p-3 min-h-[44px] hover:border-action transition-colors"
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span className="font-mono text-[10px] uppercase text-muted">{fact.kind}</span>
-                  <span className="font-mono text-[10px] font-bold bg-surface border border-ink px-1.5">
+                  <span className="font-mono text-[10px] font-medium bg-subtle border border-edge rounded px-1.5 text-muted">
                     P.{fact.page}
                   </span>
                 </div>
-                <p className="font-mono text-xs font-bold break-all">{fact.value}</p>
+                <p className="font-mono text-xs font-medium text-ink break-all">{fact.value}</p>
               </button>
             ))}
           </div>

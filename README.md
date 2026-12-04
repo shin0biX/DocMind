@@ -198,9 +198,9 @@ curl -L http://localhost:8000/api/v1/conversations/<CONV_ID>/export?format=pdf \
   -H "Authorization: Bearer $TOKEN" -o chat-report.pdf
 ```
 
-### AI Models & Providers UI
+### Settings, Appearance & AI Models UI
 
-Open **MODELS** from the Library or Workbench header (or `⌘K`) to switch between **OpenCode Go**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, **Groq**, **Ollama**, or **Fake**, supply a per-user encrypted API key, fetch live models (`POST /api/v1/models/discover`), and configure separate **Chat**, **Fast**, and **Vision OCR** models cleanly (`GET/PUT/DELETE /api/v1/models/settings`).
+Open **SETTINGS** from the Library or Workbench header (or `⌘K`) to choose **Light / Dark / System** theme (stored in `dm_theme`, or use the quick header toggle), switch between **OpenCode Go**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, **Groq**, **Ollama**, or **Fake**, supply or change a per-user encrypted API key, fetch live models (`POST /api/v1/models/discover`), and configure separate **Chat**, **Fast**, and **Vision OCR** models cleanly (`GET/PUT/DELETE /api/v1/models/settings`).
 
 All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Auth uses a JWT access token (15 min, in memory) + refresh httpOnly cookie; API keys use `X-API-Key` and are hashed at rest.
 

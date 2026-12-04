@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PageMap from '../pagemap/PageMap';
 import Ask from '../ask/Ask';
 import Summary from '../summary/Summary';
@@ -9,9 +9,33 @@ import Library from '../library/Library';
 import ApiDrawer from '../api-drawer/ApiDrawer';
 import ModelsModal from '../models/ModelsModal';
 
+const memoryStorage = (() => {
+  const store = new Map<string, string>();
+  return {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, String(v)); },
+    removeItem: (k: string) => { store.delete(k); },
+    clear: () => { store.clear(); },
+  };
+})();
+
+beforeEach(() => {
+  if (typeof globalThis.localStorage?.getItem !== 'function') {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: memoryStorage,
+      configurable: true,
+    });
+  }
+});
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  document.documentElement.classList.remove('dark');
+  delete document.documentElement.dataset.theme;
+  if (typeof globalThis.localStorage?.clear === 'function') {
+    localStorage.clear();
+  }
 });
 
 describe('PageMap', () => {
@@ -24,9 +48,9 @@ describe('PageMap', () => {
     const p3 = screen.getByRole('button', { name: 'Page 3' });
 
     expect(p1).toHaveClass('bg-paper');
-    expect(p2).toHaveClass('bg-[#FBF2A0]', 'outline-action');
+    expect(p2).toHaveClass('bg-evidence-warm', 'outline-action');
     expect(p2).toHaveAttribute('aria-current', 'true');
-    expect(p3).toHaveClass('bg-evidence', 'hard-shadow');
+    expect(p3).toHaveClass('bg-evidence');
 
     fireEvent.keyDown(p2, { key: 'ArrowRight' });
     expect(onSelect).toHaveBeenCalledWith(3);
@@ -37,7 +61,7 @@ describe('PageMap', () => {
 });
 
 describe('Ask', () => {
-  it('renders headline, grounding, clickable citation chips, export buttons, and abstain box', () => {
+  it('renders headline, Markdown inline citations, grounding, export buttons, and abstain box', () => {
     const onCite = vi.fn();
     const onExport = vi.fn();
     const { rerender } = render(
@@ -49,7 +73,7 @@ describe('Ask', () => {
         currentPage={6}
         streaming={false}
         headline="30 DAYS"
-        answer="The notice period is 30 days [2]."
+        answer={'**Notice Term**\n\n- The notice period is **30 days** [2].'}
         citations={[{ n: 2, page_start: 6, snippet: 'Termination notice period: 30 days.' }]}
         grounding={{ supported: 1, total: 1 }}
         usage={{ tokens: 42, cost_usd: 0.0002, latency_ms: 150, model: 'glm-5.3-flash' }}
@@ -57,11 +81,19 @@ describe('Ask', () => {
     );
 
     expect(screen.getByRole('heading', { name: '30 DAYS' })).toBeInTheDocument();
+    expect(screen.getByText('Notice Term')).toBeInTheDocument();
+    expect(screen.getByText('30 days')).toBeInTheDocument();
     expect(screen.getByText('GROUNDED 1/1 CLAIMS')).toBeInTheDocument();
+
+    // Inline pill inside Markdown
+    fireEvent.click(screen.getByRole('button', { name: '[2]' }));
+    expect(onCite).toHaveBeenCalledWith(expect.objectContaining({ n: 2, page_start: 6 }));
+
+    // Chip button below answer
     const chip = screen.getByRole('button', { name: '[2] P.6' });
     expect(chip).toHaveClass('bg-evidence');
     fireEvent.click(chip);
-    expect(onCite).toHaveBeenCalledWith(expect.objectContaining({ n: 2, page_start: 6 }));
+    expect(onCite).toHaveBeenCalledTimes(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'EXPORT PDF' }));
     expect(onExport).toHaveBeenCalledWith('pdf');
@@ -113,9 +145,9 @@ describe('Summary & Outline', () => {
   });
 });
 
-describe('Library, ApiDrawer & ModelsModal', () => {
-  it('shows active OCR progress banner, error detail, Retry button, and Models button', () => {
-    const onOpenModels = vi.fn();
+describe('Library, ApiDrawer & Settings', () => {
+  it('shows active OCR progress banner, error detail, Retry button, and Settings button', () => {
+    const onOpenSettings = vi.fn();
     render(
       <Library
         docs={[
@@ -131,15 +163,15 @@ describe('Library, ApiDrawer & ModelsModal', () => {
         ]}
         onOpen={vi.fn()}
         onRefresh={vi.fn()}
-        onOpenModels={onOpenModels}
+        onOpenSettings={onOpenSettings}
         activeModel="glm-5.3-flash"
       />
     );
     expect(screen.getByText(/OCR IN PROGRESS/i)).toBeInTheDocument();
     expect(screen.getByText(/Encrypted PDFs are not supported/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry broken.doc' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'MODELS · glm-5.3-flash' }));
-    expect(onOpenModels).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'SETTINGS · glm-5.3-flash' }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
   it('shows live guest/account upload limits and rejects oversized files before upload', () => {
@@ -181,7 +213,7 @@ describe('Library, ApiDrawer & ModelsModal', () => {
     expect(screen.getByText('EXPORT CHAT PDF')).toBeInTheDocument();
   });
 
-  it('discovers provider models in ModelsModal', async () => {
+  it('switches dark mode, updates API key field, and discovers provider models in Settings', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
         new Response(JSON.stringify({
@@ -207,6 +239,17 @@ describe('Library, ApiDrawer & ModelsModal', () => {
 
     render(<ModelsModal open onClose={vi.fn()} />);
     await screen.findByText(/OpenCode Go/);
+
+    // Dark mode toggle in Settings
+    fireEvent.click(screen.getByRole('button', { name: /Dark/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('dm_theme')).toBe('dark');
+
+    // Change API key + Fetch models
+    const keyInput = screen.getByLabelText(/API KEY/i);
+    fireEvent.change(keyInput, { target: { value: 'sk-new-key-123' } });
+    expect(keyInput).toHaveValue('sk-new-key-123');
+
     expect(screen.getByLabelText('CHAT MODEL')).toHaveValue('glm-5.3-flash');
     fireEvent.click(screen.getByRole('button', { name: 'FETCH MODELS' }));
     expect(await screen.findByText('AVAILABLE MODELS (2)')).toBeInTheDocument();

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { useAppStore } from '../../app/store';
+import { resolveTheme } from '../../lib/theme';
 import ProgressBar from '../../components/ProgressBar';
 
 interface Doc {
@@ -18,11 +20,25 @@ interface Props {
   onRefresh: () => void;
   onOpenAuth?: () => void;
   onOpenApi?: () => void;
+  onOpenSettings?: () => void;
   onOpenModels?: () => void;
   activeModel?: string;
   maxUploadMb?: number;
   accountMaxUploadMb?: number;
   isGuest?: boolean;
+}
+
+function ThemeIcon({ isDark }: { isDark: boolean }) {
+  return isDark ? (
+    <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.6">
+      <circle cx="10" cy="10" r="3.5" />
+      <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" strokeLinecap="round" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.6">
+      <path d="M16.5 11.8A6.8 6.8 0 0 1 8.2 3.5a6.8 6.8 0 1 0 8.3 8.3Z" strokeLinejoin="round" />
+    </svg>
+  );
 }
 
 export default function Library({
@@ -31,6 +47,7 @@ export default function Library({
   onRefresh,
   onOpenAuth,
   onOpenApi,
+  onOpenSettings,
   onOpenModels,
   activeModel,
   maxUploadMb = 100,
@@ -38,11 +55,17 @@ export default function Library({
   isGuest = false,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const theme = useAppStore((s) => s.theme);
+  const setTheme = useAppStore((s) => s.setTheme);
+  const isDark = resolveTheme(theme) === 'dark';
+
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState('');
+
+  const openSettings = onOpenSettings ?? onOpenModels;
 
   useEffect(() => {
     if (!docs.some((d) => !['ready', 'failed'].includes(d.status))) return;
@@ -111,43 +134,69 @@ export default function Library({
       : 'UPLOADING FILES';
 
   return (
-    <div className="min-h-screen bg-bone text-ink font-sans flex flex-col">
-      <header className="bg-ink text-bone h-14 flex items-center justify-between px-6 shrink-0">
-        <div className="flex items-center">
-          <div className="w-5 h-5 bg-evidence mr-3" />
-          <span className="font-bold tracking-tight">DOCMIND</span>
-          <span className="font-mono text-xs text-bone/70 ml-4">LIBRARY</span>
-        </div>
-        {(onOpenModels || onOpenApi || onOpenAuth) && (
-          <div className="flex items-center gap-3 font-mono text-xs uppercase tracking-widest">
-            {onOpenModels && (
-              <button type="button" onClick={onOpenModels} className="min-h-[44px] px-2 hover:text-evidence">
-                {activeModel ? `MODELS · ${activeModel}` : 'MODELS'}
-              </button>
-            )}
-            {onOpenApi && (
-              <button type="button" onClick={onOpenApi} className="min-h-[44px] px-2 hover:text-evidence">
-                API
-              </button>
-            )}
-            {onOpenAuth && (
-              <button type="button" onClick={onOpenAuth} className="min-h-[44px] px-2 hover:text-evidence">
-                ACCOUNT
-              </button>
-            )}
+    <div className="min-h-screen bg-canvas text-ink font-sans flex flex-col">
+      <header className="bg-surface border-b border-edge h-14 flex items-center justify-between px-5 md:px-6 shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded-md bg-action text-white flex items-center justify-center font-mono text-xs font-bold">
+            D
           </div>
-        )}
+          <span className="font-semibold tracking-tight">DOCMIND</span>
+          <span className="text-edge">/</span>
+          <span className="font-mono text-xs text-muted uppercase tracking-wider">LIBRARY</span>
+        </div>
+        <div className="flex items-center gap-2 font-mono text-xs">
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            aria-label="Toggle dark mode"
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="w-9 h-9 rounded-lg border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-muted hover:text-ink"
+          >
+            <ThemeIcon isDark={isDark} />
+          </button>
+          {openSettings && (
+            <button
+              type="button"
+              onClick={openSettings}
+              className="min-h-[38px] px-3 rounded-lg border border-edge bg-subtle hover:border-action text-ink uppercase tracking-wider flex items-center gap-1.5"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>{activeModel ? `SETTINGS · ${activeModel}` : 'SETTINGS'}</span>
+            </button>
+          )}
+          {onOpenApi && (
+            <button
+              type="button"
+              onClick={onOpenApi}
+              className="min-h-[38px] px-3 rounded-lg hover:bg-subtle text-muted hover:text-ink uppercase tracking-wider"
+            >
+              API
+            </button>
+          )}
+          {onOpenAuth && (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="min-h-[38px] px-3 rounded-lg hover:bg-subtle text-muted hover:text-ink uppercase tracking-wider"
+            >
+              ACCOUNT
+            </button>
+          )}
+        </div>
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto p-6 md:p-10">
-        <div className="flex items-end justify-between gap-4 mb-8">
+      <main className="flex-1 max-w-4xl w-full mx-auto p-6 md:p-10">
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
           <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-muted mb-2">DOCUMENT WORKBENCH</p>
-            <h1 className="text-4xl md:text-5xl font-bold tracking-tight">Your files</h1>
+            <p className="font-mono text-[11px] uppercase tracking-wider text-muted mb-1.5">
+              Document Intelligence Workspace
+            </p>
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-ink">Your files</h1>
           </div>
           <button
+            type="button"
             onClick={() => inputRef.current?.click()}
-            className="bg-action text-white border-2 border-ink px-5 font-mono text-xs font-bold min-h-[44px] shadow-[3px_3px_0_#111]"
+            className="rounded-lg bg-action text-white px-4 font-mono text-xs font-semibold min-h-[42px] shadow-soft hover:opacity-95"
           >
             UPLOAD FILE
           </button>
@@ -156,6 +205,7 @@ export default function Library({
         <input
           ref={inputRef}
           type="file"
+          aria-label="Choose files to upload"
           accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.rtf,.md,.markdown,.txt,.log,.csv,.tsv,.json,.jsonl,.html,.htm,.xml,.yaml,.yml,.png,.jpg,.jpeg,.webp,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/rtf,text/markdown,text/plain,text/csv,text/tab-separated-values,application/json,text/html,image/png,image/jpeg,image/webp"
           multiple
           className="hidden"
@@ -171,93 +221,130 @@ export default function Library({
             setDragging(false);
             upload(e.dataTransfer.files);
           }}
-          className={`border-3 border-dashed border-ink bg-paper p-10 md:p-16 text-center ${dragging ? 'bg-evidence' : ''}`}
+          className={`rounded-xl border-2 border-dashed p-10 md:p-14 text-center transition-colors ${
+            dragging
+              ? 'border-action bg-action/10'
+              : 'border-edge bg-surface hover:border-muted/60 shadow-soft'
+          }`}
         >
-          <p className="font-mono text-sm font-bold mb-3">{dragging ? 'DROP TO UPLOAD' : 'DRAG FILES HERE'}</p>
-          <p className="text-muted mb-5">
+          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ink mb-2">
+            {dragging ? 'DROP TO UPLOAD' : 'DRAG FILES HERE'}
+          </p>
+          <p className="text-sm text-muted mb-5">
             PDF, DOC/DOCX, PPT/PPTX, XLSX, MD, CSV, HTML, JSON, RTF, TXT &amp; Images · up to {maxUploadMb} MB
             {isGuest && accountMaxUploadMb > maxUploadMb ? ` (${accountMaxUploadMb} MB signed in)` : ''}
           </p>
           <button
+            type="button"
             onClick={() => inputRef.current?.click()}
             disabled={uploading}
-            className="bg-ink text-bone border-2 border-ink px-6 font-mono text-xs font-bold min-h-[44px] disabled:opacity-50"
+            className="rounded-lg border border-edge bg-subtle hover:bg-canvas text-ink px-5 font-mono text-xs font-medium min-h-[42px] disabled:opacity-50"
           >
             {uploading ? 'UPLOADING…' : 'CHOOSE FILES'}
           </button>
         </section>
 
-        <ProgressBar label={stageMessage} active={uploading || Boolean(processingDoc)} />
-        {error && <p className="border-3 border-ink bg-evidence p-3 mt-5 font-mono text-xs font-bold">{error}</p>}
+        <div className="mt-5">
+          <ProgressBar label={stageMessage} active={uploading || Boolean(processingDoc)} />
+        </div>
+        {error && (
+          <p className="rounded-lg border border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300 p-3.5 mt-4 font-mono text-xs font-medium">
+            {error}
+          </p>
+        )}
 
-        <section className="mt-10">
+        <section className="mt-8">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="font-mono text-xs uppercase tracking-widest">LIBRARY · {docs.length} FILES</h2>
-            <button onClick={onRefresh} className="font-mono text-xs underline min-h-[44px]">REFRESH</button>
+            <h2 className="font-mono text-xs uppercase tracking-wider text-muted">
+              LIBRARY · {docs.length} FILES
+            </h2>
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="font-mono text-xs text-muted hover:text-ink underline underline-offset-2 min-h-[36px]"
+            >
+              REFRESH
+            </button>
           </div>
           {docs.length === 0 ? (
-            <div className="border-3 border-ink bg-surface p-6 font-mono text-sm text-muted">NO DOCUMENTS YET</div>
+            <div className="rounded-xl border border-dashed border-edge bg-surface p-8 font-mono text-xs text-muted text-center">
+              NO DOCUMENTS YET
+            </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {docs.map((doc) => (
-                <div key={doc.id} className="border-3 border-ink bg-paper">
+                <div key={doc.id} className="rounded-xl border border-edge bg-surface shadow-soft overflow-hidden">
                   <div className="flex items-stretch">
                     <button
+                      type="button"
                       onClick={() => doc.status === 'ready' && onOpen(doc.id)}
                       disabled={doc.status !== 'ready'}
-                      className="flex-1 p-4 flex items-center justify-between gap-4 text-left min-h-[44px] enabled:hover:bg-evidence disabled:opacity-70"
+                      className="flex-1 px-4 py-3.5 flex items-center justify-between gap-4 text-left min-h-[48px] enabled:hover:bg-subtle disabled:opacity-70 transition-colors"
                     >
-                      <span className="font-bold break-all">{doc.name}</span>
-                      <span className="font-mono text-[11px] uppercase tracking-wider shrink-0">
+                      <span className="font-medium text-sm text-ink break-all">{doc.name}</span>
+                      <span
+                        className={`font-mono text-[11px] uppercase tracking-wider shrink-0 px-2 py-0.5 rounded-full border ${
+                          doc.status === 'ready'
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                            : doc.status === 'failed'
+                              ? 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25'
+                              : 'bg-subtle text-muted border-edge'
+                        }`}
+                      >
                         {doc.status} · {doc.page_count ?? '—'} PP
                       </span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => onOpen(doc.id)}
                       disabled={doc.status !== 'ready'}
                       aria-label={`Open ${doc.name}`}
-                      className="border-l-3 border-ink px-4 bg-action text-white font-mono text-[11px] font-bold min-h-[44px] hover:bg-ink disabled:opacity-50"
+                      className="border-l border-edge px-4 bg-subtle text-action font-mono text-[11px] font-semibold min-h-[48px] hover:bg-action hover:text-white disabled:opacity-40 transition-colors"
                     >
                       OPEN
                     </button>
                     {doc.status === 'failed' && !doc.is_demo && (
                       <button
+                        type="button"
                         onClick={() => void reprocess(doc.id)}
                         aria-label={`Retry ${doc.name}`}
-                        className="border-l-3 border-ink px-4 bg-evidence font-mono text-[11px] font-bold min-h-[44px] hover:bg-action hover:text-white"
+                        className="border-l border-edge px-4 bg-evidence text-evidence-ink font-mono text-[11px] font-semibold min-h-[48px] hover:opacity-90"
                       >
                         RETRY
                       </button>
                     )}
                     {!doc.is_demo && (
                       <button
+                        type="button"
                         onClick={() => setConfirmId(confirmId === doc.id ? null : doc.id)}
                         disabled={deleting}
                         aria-label={`Delete ${doc.name}`}
-                        className="border-l-3 border-ink px-4 bg-surface font-mono text-[11px] font-bold min-h-[44px] hover:bg-evidence disabled:opacity-50"
+                        className="border-l border-edge px-4 bg-surface text-muted font-mono text-[11px] min-h-[48px] hover:text-red-600 hover:bg-red-500/5 disabled:opacity-50"
                       >
                         DELETE
                       </button>
                     )}
                   </div>
                   {doc.status === 'failed' && doc.error && (
-                    <div className="border-t-2 border-dashed border-ink bg-surface px-4 py-2 font-mono text-[11px] text-muted break-words">
+                    <div className="border-t border-edge bg-subtle px-4 py-2 font-mono text-[11px] text-red-700 dark:text-red-300 break-words">
                       ERROR · {doc.error}
                     </div>
                   )}
                   {confirmId === doc.id && (
-                    <div className="border-t-3 border-dashed border-ink p-3 flex flex-wrap items-center gap-3 font-mono text-[11px]">
-                      <span className="font-bold">DELETE {doc.name}?</span>
+                    <div className="border-t border-edge bg-subtle px-4 py-2.5 flex flex-wrap items-center gap-2.5 font-mono text-[11px]">
+                      <span className="font-semibold text-ink">DELETE {doc.name}?</span>
                       <button
+                        type="button"
                         onClick={() => remove(doc.id)}
                         disabled={deleting}
-                        className="bg-action text-white border-2 border-ink px-3 min-h-[44px] font-bold disabled:opacity-50"
+                        className="rounded-md bg-red-600 text-white px-3 min-h-[36px] font-semibold hover:bg-red-700 disabled:opacity-50"
                       >
                         {deleting ? 'DELETING…' : 'CONFIRM DELETE'}
                       </button>
                       <button
+                        type="button"
                         onClick={() => setConfirmId(null)}
-                        className="border-2 border-ink px-3 min-h-[44px] hover:bg-evidence"
+                        className="rounded-md border border-edge bg-surface px-3 min-h-[36px] text-muted hover:text-ink"
                       >
                         CANCEL
                       </button>

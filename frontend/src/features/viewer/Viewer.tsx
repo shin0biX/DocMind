@@ -57,7 +57,7 @@ function renderHighlightedText(text: string, snippet?: string) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="bg-evidence text-ink px-0.5">{text.slice(idx, idx + target.length)}</mark>
+      <mark className="bg-evidence text-evidence-ink px-1 rounded-sm">{text.slice(idx, idx + target.length)}</mark>
       {text.slice(idx + target.length)}
     </>
   );
@@ -68,6 +68,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [isPdf, setIsPdf] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
   const [error, setError] = useState('');
   const pageCount = pdf?.numPages ?? pages.length;
 
@@ -78,6 +79,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
     setPdf(null);
     setIsPdf(false);
     setImageUrl(null);
+    setZoom(1);
     setError('');
 
     if (!documentId) return;
@@ -125,7 +127,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
       try {
         const page = await pdf.getPage(current);
         if (cancelled || !canvasRef.current) return;
-        const viewport = page.getViewport({ scale: 1.5 });
+        const viewport = page.getViewport({ scale: 1.5 * zoom });
         const canvas = canvasRef.current;
         const context = canvas.getContext('2d');
         if (!context) return;
@@ -145,7 +147,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [pdf, current]);
+  }, [pdf, current, zoom]);
 
   const page = pages.find((p) => p.page_no === current);
   const activeBoxes = (highlight?.page === current ? highlight.bboxes : [])?.filter(
@@ -153,63 +155,87 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
   ) ?? [];
 
   return (
-    <section className="h-full flex flex-col" aria-label="Document viewer">
-      <div className="flex items-center justify-between gap-2 border-b-3 border-ink pb-3 mb-4">
-        <div className="flex items-center gap-2">
+    <section className="h-full flex flex-col overflow-hidden" aria-label="Document viewer">
+      <div className="px-4 py-2.5 border-b border-edge bg-surface flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="inline-flex items-center gap-1 rounded-lg border border-edge bg-subtle p-1">
           <button
+            type="button"
             onClick={() => onNavigate(Math.max(1, current - 1))}
-            className="w-11 h-11 border-2 border-ink bg-paper"
+            className="w-9 h-9 rounded-md hover:bg-surface text-ink flex items-center justify-center transition-colors"
             aria-label="Previous page"
           >
             ←
           </button>
-          <span className="bg-ink text-bone px-3 py-2 font-mono text-xs">P.{current} / {pageCount}</span>
+          <span className="px-2.5 font-mono text-xs text-ink">
+            Page {current} <span className="text-muted">/ {pageCount}</span>
+          </span>
           <button
+            type="button"
             onClick={() => onNavigate(Math.min(pageCount, current + 1))}
-            className="w-11 h-11 border-2 border-ink bg-paper"
+            className="w-9 h-9 rounded-md hover:bg-surface text-ink flex items-center justify-center transition-colors"
             aria-label="Next page"
           >
             →
           </button>
         </div>
-        {bestMatchPage === current && (
-          <span className="bg-evidence border-2 border-ink px-2 py-1 font-mono text-[10px] font-bold -rotate-3 hard-shadow">
-            BEST MATCH
-          </span>
-        )}
+
+        <div className="flex items-center gap-2">
+          {bestMatchPage === current && (
+            <span className="rounded-full bg-action/10 text-action border border-action/25 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider">
+              Best Match
+            </span>
+          )}
+          {isPdf && (
+            <div className="inline-flex items-center gap-1 rounded-lg border border-edge bg-subtle p-1">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
+                aria-label="Zoom out"
+                className="w-8 h-8 rounded-md hover:bg-surface font-mono text-xs text-ink"
+              >
+                -
+              </button>
+              <span className="px-1.5 font-mono text-[11px] text-muted">{Math.round(zoom * 100)}%</span>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(2.0, Number((z + 0.15).toFixed(2))))}
+                aria-label="Zoom in"
+                className="w-8 h-8 rounded-md hover:bg-surface font-mono text-xs text-ink"
+              >
+                +
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div
-        className="flex-1 overflow-auto bg-[#E3DED0]"
-        style={{
-          backgroundImage: 'linear-gradient(#D2CCBB 1px, transparent 1px), linear-gradient(90deg, #D2CCBB 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
-        }}
-      >
+      <div className="flex-1 overflow-auto bg-stage dm-subtle-grid p-4 md:p-6">
         {page?.ocr_failed && !error && (
-          <p className="border-3 border-dashed border-ink bg-[#FBF2A0] p-3 m-4 mb-0 font-mono text-[11px] font-bold">
+          <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-3.5 py-2.5 mb-4 font-mono text-[11px] font-medium">
             OCR FAILED ON THIS PAGE · TEXT MAY BE INCOMPLETE — TRY REPROCESSING
           </p>
         )}
         {page?.is_scanned && !page?.ocr_failed && (page.text ?? '').trim().length < 20 && !error && (
-          <p className="border-3 border-dashed border-ink bg-[#FBF2A0] p-3 m-4 mb-0 font-mono text-[11px] font-bold">
+          <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 px-3.5 py-2.5 mb-4 font-mono text-[11px] font-medium">
             SCANNED PAGE · NO TEXT LAYER · OCR MAY IMPROVE THIS PAGE
           </p>
         )}
         {error ? (
-          <div className="border-3 border-dashed border-ink bg-surface p-8 m-4 font-mono text-sm">{error}</div>
+          <div className="rounded-xl border border-dashed border-edge bg-surface p-8 font-mono text-sm text-muted text-center">
+            {error}
+          </div>
         ) : isPdf ? (
-          <div className="relative w-fit mx-auto m-4">
+          <div className="relative w-fit mx-auto">
             <canvas
               ref={canvasRef}
               aria-label={`PDF page ${current}`}
-              className="block bg-paper border-3 border-ink shadow-[8px_8px_0_#111] max-w-full h-auto"
+              className="block bg-white rounded-md border border-edge shadow-sheet max-w-full h-auto"
             />
             {activeBoxes.map((box, i) => (
               <div
                 key={i}
                 aria-label="Evidence highlight"
-                className="absolute bg-evidence/60 mix-blend-multiply border border-ink pointer-events-none"
+                className="absolute bg-evidence/55 mix-blend-multiply border border-amber-500/70 rounded-[2px] pointer-events-none"
                 style={{
                   left: `${box.x0 * 100}%`,
                   top: `${box.y0 * 100}%`,
@@ -220,24 +246,24 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
             ))}
           </div>
         ) : imageUrl ? (
-          <div className="m-4 space-y-4">
+          <div className="max-w-3xl mx-auto space-y-4">
             <img
               src={imageUrl}
               alt={`Document image ${current}`}
-              className="block bg-paper border-3 border-ink shadow-[8px_8px_0_#111] mx-auto max-w-full h-auto"
+              className="block bg-white rounded-md border border-edge shadow-sheet mx-auto max-w-full h-auto"
             />
             {page?.text && (
-              <div className="bg-paper border-3 border-ink p-6">
-                <p className="font-mono text-[10px] uppercase tracking-widest text-muted mb-2">TRANSCRIBED TEXT</p>
-                <p className="font-serif text-sm leading-relaxed whitespace-pre-wrap">
+              <div className="bg-surface rounded-xl border border-edge shadow-soft p-6">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-muted mb-2">TRANSCRIBED TEXT</p>
+                <p className="font-serif text-sm leading-relaxed whitespace-pre-wrap text-ink">
                   {renderHighlightedText(page.text, highlight?.page === current ? highlight.snippet : undefined)}
                 </p>
               </div>
             )}
           </div>
         ) : (
-          <div className="bg-paper border-3 border-ink shadow-[8px_8px_0_#111] p-8 m-4 min-h-[600px]">
-            <p className="font-serif text-base leading-loose whitespace-pre-wrap">
+          <div className="max-w-3xl mx-auto bg-white text-slate-900 dark:bg-surface dark:text-ink rounded-xl border border-edge shadow-sheet p-8 min-h-[540px]">
+            <p className="font-serif text-base leading-relaxed whitespace-pre-wrap">
               {page?.text
                 ? renderHighlightedText(page.text, highlight?.page === current ? highlight.snippet : undefined)
                 : 'No page selected'}

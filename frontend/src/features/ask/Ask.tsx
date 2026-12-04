@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import MarkdownAnswer from '../../components/MarkdownAnswer';
 import ProgressBar from '../../components/ProgressBar';
 import type { BBox } from '../viewer/Viewer';
 
@@ -66,29 +67,30 @@ export default function Ask({
 }: Props) {
   const [question, setQuestion] = useState('');
   const [showDocs, setShowDocs] = useState(false);
+  const [evidenceOpen, setEvidenceOpen] = useState(true);
   const isAbstain = answer.trim().toUpperCase() === 'NOT FOUND IN THIS DOCUMENT';
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-auto p-6">
+      <div className="flex-1 overflow-auto p-5 space-y-5">
         {(statusLine || canExport) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <p className="font-mono text-[11px] uppercase tracking-widest text-muted">
-              {statusLine || 'CONVERSATION READY'}
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+              {statusLine || 'READY'}
+            </span>
             {canExport && onExport && (
-              <div className="flex gap-2">
+              <div className="flex gap-1.5">
                 <button
                   type="button"
                   onClick={() => onExport('pdf')}
-                  className="border-2 border-ink bg-evidence px-2.5 font-mono text-[10px] font-bold min-h-[36px] hover:bg-action hover:text-white"
+                  className="rounded-md border border-edge bg-subtle px-2.5 py-1.5 font-mono text-[10px] font-medium text-ink hover:border-action hover:text-action min-h-[34px]"
                 >
                   EXPORT PDF
                 </button>
                 <button
                   type="button"
                   onClick={() => onExport('md')}
-                  className="border-2 border-ink bg-paper px-2.5 font-mono text-[10px] font-bold min-h-[36px] hover:bg-evidence"
+                  className="rounded-md border border-edge bg-surface px-2.5 py-1.5 font-mono text-[10px] font-medium text-muted hover:text-ink min-h-[34px]"
                 >
                   EXPORT MD
                 </button>
@@ -96,87 +98,148 @@ export default function Ask({
             )}
           </div>
         )}
+
+        {contextDocs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {contextDocs
+              .filter((d) => selectedDocIds.includes(d.id))
+              .map((d) => (
+                <span
+                  key={d.id}
+                  className="inline-flex items-center gap-1 rounded-md bg-subtle border border-edge px-2 py-0.5 font-mono text-[10px] text-muted"
+                >
+                  + {d.name}
+                </span>
+              ))}
+          </div>
+        )}
+
         {history.length > 0 && (
-          <div className="space-y-3 mb-6">
+          <div className="space-y-3 border-b border-edge pb-4">
             {history.map((turn, i) => (
-              <p key={i} className={`text-sm ${turn.role === 'user' ? 'font-bold' : 'text-muted'}`}>
-                {turn.role === 'user' && <span className="text-action">&gt; </span>}
+              <div
+                key={i}
+                className={
+                  turn.role === 'user'
+                    ? 'rounded-lg bg-subtle border border-edge px-3 py-2 text-xs font-medium text-ink'
+                    : 'text-xs text-muted leading-relaxed pl-1'
+                }
+              >
                 {turn.content}
-              </p>
+              </div>
             ))}
           </div>
         )}
+
         {(question || pinnedQuestion) && (
-          <p className="text-2xl font-bold mb-6">
-            <span className="text-action">&gt;</span> {question || pinnedQuestion}
+          <p className="text-base font-semibold tracking-tight text-ink">
+            {question || pinnedQuestion}
           </p>
         )}
+
         {isAbstain ? (
-          <div className="border-3 border-ink dm-hatched bg-surface p-5 font-mono text-sm font-bold mb-6">
+          <div className="rounded-xl border border-dashed border-edge bg-subtle p-5 font-mono text-xs font-medium text-muted text-center">
             NOT FOUND IN THIS DOCUMENT
           </div>
-        ) : answer && (
-          <div className="mb-6">
-            {headline && (
-              <h2 className="text-[60px] leading-none font-bold tracking-tight mb-4 border-b-4 border-evidence inline-block">
-                {headline}
-              </h2>
-            )}
-            <p className="text-base leading-relaxed whitespace-pre-wrap">{answer}</p>
-            {citations.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-4">
+        ) : (
+          answer && (
+            <div className="space-y-4">
+              {headline && (
+                <h2 className="text-xl font-semibold tracking-tight text-ink border-b-2 border-evidence inline-block pb-1">
+                  {headline}
+                </h2>
+              )}
+
+              <MarkdownAnswer
+                content={answer}
+                citations={citations}
+                currentPage={currentPage}
+                onCite={onCite}
+              />
+
+              {citations.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {citations.map((c) => (
+                    <button
+                      key={c.n}
+                      type="button"
+                      onClick={() => onCite?.(c)}
+                      className={`min-h-[36px] rounded-md border px-2.5 font-mono text-[11px] font-medium transition-colors ${
+                        currentPage === c.page_start
+                          ? 'bg-evidence text-evidence-ink border-amber-400/70 shadow-soft'
+                          : 'bg-paper text-ink border-edge hover:border-action hover:text-action'
+                      }`}
+                    >
+                      [{c.n}] P.{c.page_start}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {grounding && grounding.total > 0 && (
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  GROUNDED {grounding.supported}/{grounding.total} CLAIMS
+                </p>
+              )}
+            </div>
+          )
+        )}
+
+        {citations.length > 0 && (
+          <div className="rounded-xl border border-edge bg-subtle/60 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setEvidenceOpen((v) => !v)}
+              className="w-full px-3.5 py-2.5 flex items-center justify-between text-left border-b border-edge/80 hover:bg-subtle"
+            >
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                EVIDENCE USED ({citations.length})
+              </span>
+              <span className="font-mono text-xs text-muted">{evidenceOpen ? '−' : '+'}</span>
+            </button>
+            {evidenceOpen && (
+              <div className="p-2.5 space-y-2">
                 {citations.map((c) => (
                   <button
                     key={c.n}
                     type="button"
                     onClick={() => onCite?.(c)}
-                    className={`min-h-[44px] px-3 border-2 border-ink hard-shadow font-mono text-xs font-bold ${
-                      currentPage === c.page_start ? 'bg-evidence' : 'bg-paper hover:bg-evidence'
-                    }`}
+                    className="w-full text-left rounded-lg border border-edge bg-surface p-3 hover:border-action transition-colors flex gap-3 items-start"
                   >
-                    [{c.n}] P.{c.page_start}
+                    <span className="shrink-0 rounded-md bg-evidence text-evidence-ink px-2 py-1 font-mono text-[10px] font-semibold">
+                      P.{c.page_start}
+                    </span>
+                    <p className="font-serif text-xs leading-relaxed text-ink/90">{c.snippet}</p>
                   </button>
                 ))}
               </div>
             )}
-            {grounding && grounding.total > 0 && (
-              <p className="font-mono text-xs mt-3">GROUNDED {grounding.supported}/{grounding.total} CLAIMS</p>
-            )}
           </div>
         )}
-        {citations.length > 0 && (
-          <div className="space-y-3 mt-6">
-            <p className="font-mono text-xs uppercase tracking-widest text-muted">EVIDENCE USED</p>
-            {citations.map((c) => (
-              <button
-                key={c.n}
-                type="button"
-                onClick={() => onCite?.(c)}
-                className="w-full text-left border-3 border-ink bg-paper p-3 hover:bg-surface min-h-[44px] flex gap-3 items-start"
-              >
-                <span className="shrink-0 w-16 h-11 flex items-center justify-center bg-evidence border-2 border-ink font-mono text-xs font-bold">
-                  P.{c.page_start}
-                </span>
-                <p className="font-serif text-sm">{c.snippet}</p>
-              </button>
-            ))}
+
+        {error && (
+          <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3.5 font-mono text-xs text-red-700 dark:text-red-300">
+            {error}
           </div>
         )}
-        {error && <div className="border-3 border-dashed border-ink bg-evidence p-4 font-mono text-xs font-bold mb-4">{error}</div>}
+
         {!answer && !streaming && !error && (
           <div className="space-y-4">
-            <div className="border-3 border-dashed border-ink dm-hatched p-8 text-center font-mono text-sm text-muted">
-              NO QUERY YET
+            <div className="rounded-xl border border-dashed border-edge bg-subtle/60 p-7 text-center">
+              <p className="text-sm font-medium text-ink mb-1">Ask anything about this document</p>
+              <p className="text-xs text-muted">
+                Grounded citations jump straight to highlighted source passages.
+              </p>
             </div>
             <div className="space-y-2">
-              <p className="font-mono text-[10px] uppercase tracking-widest text-muted">QUICK PROMPTS</p>
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted">SUGGESTED PROMPTS</p>
               <div className="flex flex-wrap gap-2">
                 {STARTER_PROMPTS.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
                     onClick={() => onSubmit(prompt)}
-                    className="border-2 border-ink bg-paper px-3 py-2 text-left font-mono text-[11px] min-h-[44px] hover:bg-evidence"
+                    className="rounded-lg border border-edge bg-surface px-3 py-2 text-left text-xs text-ink hover:border-action hover:text-action min-h-[40px] transition-colors shadow-soft"
                   >
                     {prompt}
                   </button>
@@ -185,12 +248,8 @@ export default function Ask({
             </div>
           </div>
         )}
-        {streaming && (
-          <>
-            <ProgressBar label="GENERATING ANSWER" active={streaming} />
-            <span className="inline-block w-3 h-5 bg-ink animate-pulse mt-3" />
-          </>
-        )}
+
+        {streaming && <ProgressBar label="GENERATING ANSWER" active={streaming} />}
       </div>
 
       <form
@@ -201,24 +260,21 @@ export default function Ask({
             setQuestion('');
           }
         }}
-        className="border-t-3 border-ink bg-ink p-4"
+        className="border-t border-edge bg-surface p-3.5 shrink-0"
       >
-        <div className="flex items-center justify-between gap-2 mb-1">
-          <label htmlFor="ask" className="block font-mono text-xs uppercase tracking-widest text-bone">
-            ASK THIS DOCUMENT — OR ANYTHING
-          </label>
-          {contextDocs.length > 1 && onToggleDoc && (
+        {contextDocs.length > 1 && onToggleDoc && (
+          <div className="flex items-center justify-between mb-2">
             <button
               type="button"
               onClick={() => setShowDocs((v) => !v)}
-              className="font-mono text-[10px] uppercase tracking-wider border border-bone/50 text-bone px-2 py-1 hover:bg-bone hover:text-ink"
+              className="rounded-md border border-edge bg-subtle px-2 py-1 font-mono text-[10px] text-muted hover:text-ink"
             >
               DOCS · {selectedDocIds.length}
             </button>
-          )}
-        </div>
+          </div>
+        )}
         {showDocs && contextDocs.length > 1 && onToggleDoc && (
-          <div className="mb-2 border border-bone/40 p-2 flex flex-wrap gap-2 max-h-24 overflow-auto">
+          <div className="mb-2.5 rounded-lg border border-edge bg-subtle p-2 flex flex-wrap gap-1.5 max-h-24 overflow-auto">
             {contextDocs.map((d) => {
               const checked = selectedDocIds.includes(d.id);
               return (
@@ -226,20 +282,24 @@ export default function Ask({
                   key={d.id}
                   type="button"
                   onClick={() => onToggleDoc(d.id)}
-                  className={`font-mono text-[10px] px-2 py-1 border ${checked ? 'bg-evidence text-ink border-evidence font-bold' : 'text-bone border-bone/50'}`}
+                  className={`rounded-md px-2 py-1 font-mono text-[10px] border ${
+                    checked
+                      ? 'bg-action text-white border-action font-medium'
+                      : 'bg-surface text-muted border-edge hover:text-ink'
+                  }`}
                 >
-                  {checked ? '✓ ' : '+ '}{d.name}
+                  {checked ? '✓ ' : '+ '}
+                  {d.name}
                 </button>
               );
             })}
           </div>
         )}
-        <p className="font-mono text-[10px] text-bone/60 mb-2">
-          DOCUMENT QUESTIONS RETURN CITATIONS · GENERAL QUESTIONS ARE ANSWERED DIRECTLY
-        </p>
-        <div className="flex">
+
+        <div className="rounded-xl border border-edge bg-subtle p-1.5 flex items-center gap-2 focus-within:border-action focus-within:ring-2 focus-within:ring-action/15">
           <input
             id="ask"
+            aria-label="ASK THIS DOCUMENT"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => {
@@ -248,14 +308,35 @@ export default function Ask({
                 onStop?.();
               }
             }}
-            className="flex-1 bg-ink text-bone border-2 border-bone px-3 py-2 font-mono outline-none min-h-[44px]"
+            placeholder="Ask this document…"
+            className="flex-1 bg-transparent text-ink placeholder:text-muted px-2.5 py-2 text-sm outline-none min-h-[40px]"
           />
-          <button type="submit" className="bg-action text-white px-5 font-mono font-bold min-h-[44px]">RUN</button>
+          {streaming ? (
+            <button
+              type="button"
+              onClick={onStop}
+              className="rounded-lg border border-edge bg-surface text-ink px-3.5 font-mono text-xs font-semibold min-h-[38px] hover:bg-canvas"
+            >
+              STOP
+            </button>
+          ) : (
+            <button
+              type="submit"
+              aria-label="RUN"
+              className="rounded-lg bg-action text-white px-4 font-mono text-xs font-semibold min-h-[38px] hover:opacity-95"
+            >
+              RUN
+            </button>
+          )}
         </div>
-        <p className="font-mono text-[10px] text-bone/70 mt-2">
-          {usage
-            ? `${usage.model ? `${usage.model} · ` : ''}${usage.tokens} TOKENS · $${usage.cost_usd ?? '—'} · ${usage.latency_ms}MS`
-            : 'ENTER TO RUN · ESC TO STOP'}
+
+        <p className="font-mono text-[10px] text-muted mt-2 flex items-center justify-between gap-2">
+          <span>
+            {usage
+              ? `${usage.tokens} tokens · ${usage.cost_usd == null ? '—' : `$${usage.cost_usd.toFixed(4)}`}`
+              : 'Ready'}
+          </span>
+          <span>⌘K for commands</span>
         </p>
       </form>
     </div>
