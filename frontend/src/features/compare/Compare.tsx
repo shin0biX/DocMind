@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../lib/api';
+import { api, apiBlob } from '../../lib/api';
 import ProgressBar from '../../components/ProgressBar';
 import type { BBox } from '../viewer/Viewer';
 
@@ -124,6 +124,25 @@ export default function Compare({
     }
   };
 
+  const downloadReport = async (format: 'md' | 'pdf') => {
+    if (!report) return;
+    setError('');
+    try {
+      const blob = await apiBlob('/compare/export', {
+        method: 'POST',
+        body: JSON.stringify({ ...report, format }),
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `docmind-comparison.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err?.message ?? 'EXPORT FAILED');
+    }
+  };
+
   const badgeClass = (status: CompareItem['status']) => {
     if (status === 'contradiction') return 'bg-danger-bg text-danger-ink border-danger-edge';
     if (status === 'aligned') return 'bg-success-bg text-success-ink border-success-edge';
@@ -149,17 +168,33 @@ export default function Compare({
           </p>
         </div>
         {report && (
-          <button
-            type="button"
-            onClick={() => onToggleSideBySide(!sideBySideActive)}
-            className={`rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-semibold min-h-[34px] ${
-              sideBySideActive
-                ? 'bg-action text-white border-action'
-                : 'bg-subtle text-ink border-edge hover:border-action'
-            }`}
-          >
-            {sideBySideActive ? 'EXIT SPLIT VIEW' : 'SIDE-BY-SIDE VIEW'}
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onToggleSideBySide(!sideBySideActive)}
+              className={`rounded-lg border px-2.5 py-1.5 font-mono text-[10px] font-semibold min-h-[34px] ${
+                sideBySideActive
+                  ? 'bg-action text-white border-action'
+                  : 'bg-subtle text-ink border-edge hover:border-action'
+              }`}
+            >
+              {sideBySideActive ? 'EXIT SPLIT VIEW' : 'SIDE-BY-SIDE VIEW'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void downloadReport('md')}
+              className="rounded-lg border border-edge bg-subtle px-2.5 py-1.5 font-mono text-[10px] font-semibold text-ink min-h-[34px] hover:border-action hover:text-action"
+            >
+              EXPORT MD
+            </button>
+            <button
+              type="button"
+              onClick={() => void downloadReport('pdf')}
+              className="rounded-lg border border-edge bg-subtle px-2.5 py-1.5 font-mono text-[10px] font-semibold text-ink min-h-[34px] hover:border-action hover:text-action"
+            >
+              EXPORT PDF
+            </button>
+          </div>
         )}
       </div>
 

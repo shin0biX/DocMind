@@ -657,6 +657,131 @@ def build_summary_markdown(*, document_name: str, model: str, result: dict) -> s
     return "\n".join(lines).strip() + "\n"
 
 
+_COMPARE_STATUS_LABELS = {
+    "contradiction": "CONTRADICTION",
+    "aligned": "ALIGNED",
+    "unique_a": "ONLY IN A",
+    "unique_b": "ONLY IN B",
+}
+
+
+def _compare_status_label(status: object) -> str:
+    return _COMPARE_STATUS_LABELS.get(str(status or "").strip().lower(), "FINDING")
+
+
+def _compare_sources(item: dict, name_a: str, name_b: str):
+    for side, fallback, key in (("A", name_a, "source_a"), ("B", name_b, "source_b")):
+        source = item.get(key) or {}
+        quote = str(source.get("quote") or "").strip()
+        if not quote:
+            continue
+        yield side, source, quote, str(source.get("document_name") or fallback)
+
+
+def build_compare_markdown(
+    *,
+    doc_a: dict,
+    doc_b: dict,
+    topic: str,
+    summary: str,
+    counts: dict,
+    comparisons: list[dict],
+) -> str:
+    """Format a cross-document comparison report as clean Markdown."""
+    name_a = str(doc_a.get("name") or "Document A")
+    name_b = str(doc_b.get("name") or "Document B")
+    lines = [
+        f"# Comparison: {name_a} vs {name_b}",
+        "",
+        f"_Focus: {(topic or '').strip() or 'Key terms, obligations and figures'}_",
+        "",
+        "## Summary",
+        "",
+        str(summary or "").strip(),
+        "",
+    ]
+    if counts:
+        lines.extend(
+            [
+                "## Findings",
+                "",
+                f"- Contradictions: {int(counts.get('contradiction') or 0)}",
+                f"- Aligned: {int(counts.get('aligned') or 0)}",
+                f"- Only in {name_a}: {int(counts.get('unique_a') or 0)}",
+                f"- Only in {name_b}: {int(counts.get('unique_b') or 0)}",
+                "",
+            ]
+        )
+    if comparisons:
+        lines.extend(["## Details", ""])
+    for item in comparisons:
+        label = _compare_status_label(item.get("status"))
+        heading = str(item.get("topic") or "").strip() or "Finding"
+        lines.extend([f"### {heading} — {label}", ""])
+        explanation = str(item.get("explanation") or "").strip()
+        if explanation:
+            lines.extend([explanation, ""])
+        for side, source, quote, doc_label in _compare_sources(item, name_a, name_b):
+            page = source.get("page")
+            where = f" (p.{page})" if page not in (None, "") else ""
+            lines.append(f"- **{side} · {doc_label}{where}:** {quote}")
+        lines.append("")
+    return "\n".join(lines).strip() + "\n"
+
+
+def build_compare_pdf(
+    *,
+    doc_a: dict,
+    doc_b: dict,
+    topic: str,
+    summary: str,
+    counts: dict,
+    comparisons: list[dict],
+) -> bytes:
+    """Build a printable, Unicode-capable PDF report from a comparison report."""
+    exported_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    name_a = _clean(str(doc_a.get("name") or "Document A"))
+    name_b = _clean(str(doc_b.get("name") or "Document B"))
+    focus = _clean(str(topic or "").strip() or "Key terms, obligations and figures")
+    parts: list[str] = [
+        '<p class="kicker">DOCMIND · DOCUMENT COMPARISON</p>',
+        f'<h1 class="doc-title">{html.escape(name_a)} vs {html.escape(name_b)}</h1>',
+        f'<p class="doc-meta">Focus: {html.escape(focus)}  |  Exported: {exported_at}</p>',
+        '<div class="rule-strong"></div>',
+        '<p class="section-label">SUMMARY</p>',
+        _markdown_to_html(str(summary or "")),
+    ]
+    if counts:
+        parts.append('<p class="section-label">FINDINGS</p>')
+        parts.append(
+            '<table class="overview"><tbody><tr>'
+            f'<td class="lbl">Contradictions</td><td class="val">{int(counts.get("contradiction") or 0)}</td>'
+            f'<td class="lbl">Aligned</td><td class="val">{int(counts.get("aligned") or 0)}</td>'
+            "</tr><tr>"
+            f'<td class="lbl">Only in A</td><td class="val">{int(counts.get("unique_a") or 0)}</td>'
+            f'<td class="lbl">Only in B</td><td class="val">{int(counts.get("unique_b") or 0)}</td>'
+            "</tr></tbody></table>"
+        )
+    for idx, item in enumerate(comparisons, start=1):
+        label = _compare_status_label(item.get("status"))
+        heading = _clean(str(item.get("topic") or "").strip() or f"Finding {idx}")
+        parts.append(f'<p class="section-label">FINDING {idx} · {html.escape(label)}</p>')
+        parts.append(f'<div class="ans-headline">{html.escape(heading)}</div>')
+        explanation = str(item.get("explanation") or "").strip()
+        if explanation:
+            parts.append(_markdown_to_html(explanation))
+        for side, source, quote, doc_label in _compare_sources(item, name_a, name_b):
+            page = source.get("page")
+            head = f"{side} · {doc_label}" + (f" · p.{page}" if page not in (None, "") else "")
+            parts.append(
+                '<table class="source-card"><tr><td>'
+                f'<p class="source-head">{html.escape(head)}</p>'
+                f'<p class="source-snippet">{html.escape(_format_citation_snippet(quote))}</p>'
+                "</td></tr></table>"
+            )
+    return _render_html_pdf(html_body="\n".join(parts), title=f"Comparison: {name_a} vs {name_b}")
+
+
 def build_summary_pdf(*, document_name: str, model: str, result: dict) -> bytes:
     """Build a printable, Unicode-capable PDF report from a structured Summary result."""
     exported_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")

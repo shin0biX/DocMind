@@ -28,6 +28,11 @@ def _shared_redis(dsn: str) -> Redis | None:
     return client
 
 
+def shared_redis() -> Redis | None:
+    """A pooled Redis client for the running event loop, or None outside a loop."""
+    return _shared_redis(settings.redis_url)
+
+
 def rate_limit_key(scope: str, identifier: str, *, now: float | None = None) -> str:
     bucket = int((now or time.time()) // 60)
     return f"rl:{scope}:{identifier}:{bucket}"

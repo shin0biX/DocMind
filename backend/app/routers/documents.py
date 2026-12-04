@@ -11,6 +11,7 @@ from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document, User
+from app.services.cache import delete_prefix as cache_delete_prefix
 from app.services.ingest import read_upload_bounded, sha256, validate_upload
 from app.services.slides import PPT_MIME, PPTX_MIME, convert_office_to_pdf, extract_slide_deck
 from app.services.storage import get_storage
@@ -324,6 +325,9 @@ async def reprocess(document_id: str, user_id: str = Depends(get_current_user), 
     await db.commit()
     with suppress(Exception):
         await get_storage().delete(f"{doc.storage_key}.preview.pdf")
+    # A reprocessed document can produce different text, so cached project summaries go stale.
+    with suppress(Exception):
+        await cache_delete_prefix(f"msum:{user_id}:")
     await _enqueue("process_document", doc.id)
     return {"ok": True}
 
@@ -345,4 +349,6 @@ async def delete_document(document_id: str, user_id: str = Depends(get_current_u
         await storage.delete(f"{doc.storage_key}.preview.pdf")
     await db.delete(doc)
     await db.commit()
+    with suppress(Exception):
+        await cache_delete_prefix(f"msum:{user_id}:")
     return {"ok": True}

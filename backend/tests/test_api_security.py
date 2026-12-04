@@ -1265,6 +1265,18 @@ async def test_multi_summary_endpoint_and_tenancy(
 
     monkeypatch.setattr("app.routers.summaries.get_llm_provider", lambda: _MultiSumLLM())
 
+    cache_store: dict[str, dict] = {}
+
+    async def _cache_get(key: str):
+        return cache_store.get(key)
+
+    async def _cache_set(key: str, value: dict, ttl_seconds: int | None = None):
+        cache_store[key] = value
+        return True
+
+    monkeypatch.setattr("app.routers.summaries.cache_get_json", _cache_get)
+    monkeypatch.setattr("app.routers.summaries.cache_set_json", _cache_set)
+
     try:
         db_session.add_all([
             Document(
@@ -1299,6 +1311,28 @@ async def test_multi_summary_endpoint_and_tenancy(
         assert len(body["result"]["key_points"]) == 2
         assert "Invoice total due $500" in captured[0]
         assert "Certificate for Python track" in captured[0]
+        assert body["cached"] is False
+
+        # The same project summary is served from cache without another model call.
+        again = await client.post(
+            "/api/v1/summaries/multi",
+            headers=h1,
+            json={"document_ids": [d1, d2], "title": "CHECK"},
+        )
+        assert again.status_code == 200
+        assert again.json()["cached"] is True
+        assert again.json()["result"] == body["result"]
+        assert len(captured) == 1
+
+        # refresh=true bypasses the cache and regenerates.
+        refreshed = await client.post(
+            "/api/v1/summaries/multi",
+            headers=h1,
+            json={"document_ids": [d1, d2], "title": "CHECK", "refresh": True},
+        )
+        assert refreshed.status_code == 200
+        assert refreshed.json()["cached"] is False
+        assert len(captured) == 2
 
         export_md = await client.post(
             "/api/v1/summaries/multi/export",
@@ -1325,3 +1359,48 @@ async def test_multi_summary_endpoint_and_tenancy(
         await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_compare_export_markdown_and_pdf(client: AsyncClient):
+    g = await client.post("/api/v1/auth/guest")
+    h = {"Authorization": f"Bearer {g.json()['access_token']}"}
+    report = {
+        "doc_a": {"id": "a", "name": "a.pdf", "page_count": 3},
+        "doc_b": {"id": "b", "name": "b.pdf", "page_count": 4},
+        "topic": "termination notice",
+        "summary": "The notice periods differ.",
+        "counts": {"contradiction": 1, "aligned": 0, "unique_a": 0, "unique_b": 0},
+        "comparisons": [
+            {
+                "topic": "Notice period",
+                "status": "contradiction",
+                "explanation": "A requires 30 days; B requires 60 days.",
+                "source_a": {"document_id": "a", "document_name": "a.pdf", "page": 2, "quote": "30 days written notice"},
+                "source_b": {"document_id": "b", "document_name": "b.pdf", "page": 3, "quote": "sixty (60) days notice"},
+            },
+            {
+                "topic": "Governing law",
+                "status": "aligned",
+                "explanation": "Both name the same jurisdiction.",
+                "source_a": {"document_id": "a", "document_name": "a.pdf", "page": 3, "quote": "laws of the State of Delaware"},
+                "source_b": None,
+            },
+        ],
+    }
+
+    md = await client.post("/api/v1/compare/export", headers=h, json={**report, "format": "md"})
+    assert md.status_code == 200
+    assert "# Comparison: a.pdf vs b.pdf" in md.text
+    assert "### Notice period — CONTRADICTION" in md.text
+    assert "### Governing law — ALIGNED" in md.text
+    assert "30 days written notice" in md.text
+    assert "sixty (60) days notice" in md.text
+
+    pdf = await client.post("/api/v1/compare/export", headers=h, json={**report, "format": "pdf"})
+    assert pdf.status_code == 200
+    assert pdf.content.startswith(b"%PDF")
+    assert len(pdf.content) > 1200
+
+    # Export is owner-scoped like every other route.
+    assert (await client.post("/api/v1/compare/export", json={**report, "format": "md"})).status_code == 401

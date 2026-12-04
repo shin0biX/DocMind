@@ -1,13 +1,13 @@
 # DocMind — Project Status (What's Done & What's Left)
 
-_Snapshot as of 2026-12-04 · Commit `e7a46e0` on `main`_
+_Snapshot as of 2026-12-04 · latest commit on `main`_
 
 ---
 
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **95 passed**
+- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **96 passed**
 - **Frontend lint (`cd frontend && npm run lint`):** Clean
 - **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
 - **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
@@ -52,8 +52,7 @@ _Snapshot as of 2026-12-04 · Commit `e7a46e0` on `main`_
 - **Populate `backend/prices.json`:** **Done (baseline).** Added per-1M-token USD entries (free/local/fake models at `0`, plus common hosted model placeholders/rates). Verify/adjust rates for the exact deployed production models before relying on spend caps/badges.
 
 ### Priority 2 — Workspace Parity & UX Polish
-- **Multi-file Summary caching:** `POST /api/v1/summaries/multi` still returns `cached: False` on every call; add Redis/DB caching keyed by sorted `document_ids`, model, and `prompt_version`. (A small Redis-cache patch was started locally but not committed.)
-- **Project-wide Outline aggregation & Compare export:** Add an optional unified **All Project Files** signals view in `Outline.tsx`, add PDF/Markdown export buttons to `Compare.tsx` (matching Chat & Summary), and consider N-way multi-doc comparison beyond pairs.
+- **Project-wide Outline aggregation:** Add an optional unified **All Project Files** signals view in `Outline.tsx`, and consider N-way multi-doc comparison beyond pairs. (Compare now has MD/PDF export; multi-file Summary is cached — both done 2026-12-04.)
 - **Optional Extraction UI surface:** `extractions.py` endpoints and tests are complete on the backend, while the frontend currently prioritizes `Ask`, `Compare`, `Evidence`, `Summary`, and `Outline`. Expose an Extract modal/drawer or tab if invoice/contract field extraction is needed in the UI.
 - **Expanded E2E specs:** Add Playwright E2E coverage specifically for multi-file `Summary` (`ALL N FILES`), `Outline` workspace switching, and Chat/Summary PDF download validation.
 - **Mobile (`< 1024px`) UI audit:** Verify responsive behavior cleanly at ~`390px` phone widths across bottom-sheet tabs, side-by-side Compare, and Project Library cards for Wi-Fi phone visitors.
@@ -63,6 +62,12 @@ _Snapshot as of 2026-12-04 · Commit `e7a46e0` on `main`_
 - **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
 - **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
 
+
+## Work Log (2026-12-04, local)
+
+- **Multi-file Summary caching:** `POST /api/v1/summaries/multi` now serves repeat requests from Redis (`services/cache.py`) with `cached: true`, keyed by owner + sorted document fingerprints + model + `prompt_version` + title, TTL `SUMMARY_CACHE_TTL_SECONDS` (86400). `refresh: true` regenerates; `POST /documents/{id}/reprocess` and `DELETE` clear the owner's `msum:` keys. Cache failures degrade to a normal generation. Verified live: first call `cached=false`, repeat `cached=true`, reordered ids still a hit, refresh regenerates, 0 `msum:` keys remain after deleting the documents.
+- **Compare exports:** new `POST /api/v1/compare/export` (`format=md|pdf`) with `build_compare_markdown` / `build_compare_pdf` in `services/pdf_export.py`, plus `EXPORT MD` / `EXPORT PDF` buttons in `Compare.tsx`. Verified live: Markdown report content and a 68 KB `%PDF` response.
+- Re-ran checks after the change: `ruff` clean, `pytest -q` **96 passed** (incl. new cache-hit/refresh and compare-export tests), frontend `lint` clean, Vitest **12 passed**, `npm run build` clean.
 
 ## Work Log (2026-12-05, local)
 

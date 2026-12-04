@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import time
 from typing import Literal
@@ -11,6 +13,8 @@ from app.models import DocPage, Document, Summary, UsageLedger
 from app.providers.llm import get_llm_provider
 from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
+from app.services.cache import get_json as cache_get_json
+from app.services.cache import set_json as cache_set_json
 from app.services.model_config import active_chat_model, user_llm_context
 from app.services.pdf_export import build_summary_markdown, build_summary_pdf
 from app.services.summarize import (
@@ -37,6 +41,35 @@ class MultiSummaryIn(BaseModel):
     document_ids: list[str] = Field(..., min_length=1, max_length=30)
     title: str | None = Field(default=None, max_length=200)
     refresh: bool = False
+
+
+def _multi_summary_cache_key(
+    user_id: str, docs: list[Document], model: str, label: str
+) -> str:
+    """Cache key for a project summary: same owner, same files (and versions), same model and title."""
+    fingerprint = sorted(
+        (
+            {
+                "id": d.id,
+                "pages": d.page_count,
+                "chunks": d.chunk_count,
+                "status": d.status,
+            }
+            for d in docs
+        ),
+        key=lambda item: item["id"],
+    )
+    payload = json.dumps(
+        {
+            "docs": fingerprint,
+            "model": model,
+            "prompt_version": PROMPT_VERSION,
+            "title": label,
+        },
+        sort_keys=True,
+    )
+    digest = hashlib.sha256(payload.encode()).hexdigest()[:32]
+    return f"msum:{user_id}:{digest}"
 
 
 class MultiSummaryExportIn(BaseModel):
@@ -228,26 +261,39 @@ async def summarize_multiple(
     if not docs:
         raise HTTPException(status_code=400, detail="No ready documents to summarize")
 
-    await enforce_cap(db, user_id)
-
-    page_rows = (
-        await db.execute(
-            select(DocPage)
-            .where(DocPage.document_id.in_([d.id for d in docs]))
-            .order_by(DocPage.document_id, DocPage.page_no)
-        )
-    ).scalars().all()
-    pages_by_doc: dict[str, list[tuple[int, str]]] = {}
-    for p in page_rows:
-        pages_by_doc.setdefault(p.document_id, []).append((int(p.page_no), p.text or ""))
-
-    docs_with_pages = [(d.name, pages_by_doc.get(d.id, [])) for d in docs]
-    label = (body.title or "").strip() or f"{len(docs)} documents ({', '.join(d.name for d in docs[:3])})"
+    label = (body.title or "").strip() or (
+        f"{len(docs)} documents ({', '.join(d.name for d in docs[:3])})"
+    )
     started = time.monotonic()
 
     async with user_llm_context(db, user_id):
         provider = get_llm_provider()
         model = "fake" if provider.name == "fake" else active_chat_model()
+        cache_key = _multi_summary_cache_key(user_id, docs, model, label)
+        if not body.refresh:
+            cached = await cache_get_json(cache_key)
+            if isinstance(cached, dict) and cached.get("result"):
+                return {
+                    **cached,
+                    "document_ids": [d.id for d in docs],
+                    "title": label,
+                    "cached": True,
+                }
+
+        await enforce_cap(db, user_id)
+
+        page_rows = (
+            await db.execute(
+                select(DocPage)
+                .where(DocPage.document_id.in_([d.id for d in docs]))
+                .order_by(DocPage.document_id, DocPage.page_no)
+            )
+        ).scalars().all()
+        pages_by_doc: dict[str, list[tuple[int, str]]] = {}
+        for p in page_rows:
+            pages_by_doc.setdefault(p.document_id, []).append((int(p.page_no), p.text or ""))
+
+        docs_with_pages = [(d.name, pages_by_doc.get(d.id, [])) for d in docs]
         try:
             result, prompt_tok, comp_tok = await summarize_multi_documents_with_usage(
                 docs_with_pages, label, provider=provider
@@ -279,13 +325,12 @@ async def summarize_multiple(
     )
     await db.commit()
 
-    return {
+    payload = {
         "document_ids": [d.id for d in docs],
         "title": label,
         "model": model,
         "prompt_version": PROMPT_VERSION,
         "result": result,
-        "cached": False,
         "usage": {
             "prompt_tokens": prompt_tok,
             "completion_tokens": comp_tok,
@@ -294,6 +339,8 @@ async def summarize_multiple(
             "latency_ms": int((time.monotonic() - started) * 1000),
         },
     }
+    await cache_set_json(cache_key, payload)
+    return {**payload, "cached": False}
 
 
 @router.post("/summaries/multi/export")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Literal
 from uuid import uuid4
 
 from app.db import get_db
@@ -12,8 +13,10 @@ from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
 from app.services.compare import run_cross_doc_compare
 from app.services.model_config import active_chat_model, user_llm_context
+from app.services.pdf_export import build_compare_markdown, build_compare_pdf
 from app.services.retrieval import Retrieved, retrieve
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +28,16 @@ logger = logging.getLogger(__name__)
 class CompareIn(BaseModel):
     document_ids: list[str] = Field(..., min_length=2, max_length=10)
     topic: str = Field(default="", max_length=400)
+
+
+class CompareExportIn(BaseModel):
+    doc_a: dict = Field(default_factory=dict)
+    doc_b: dict = Field(default_factory=dict)
+    topic: str = Field(default="", max_length=400)
+    summary: str = ""
+    counts: dict[str, int] = Field(default_factory=dict)
+    comparisons: list[dict] = Field(default_factory=list)
+    format: Literal["md", "pdf"] = "md"
 
 
 async def _load_excerpts(
@@ -150,3 +163,29 @@ async def compare_documents(
             "latency_ms": int((time.monotonic() - started) * 1000),
         },
     }
+
+
+@router.post("/compare/export")
+async def export_compare(body: CompareExportIn, _user_id: str = Depends(get_current_user)):
+    """Export an already-generated comparison report as Markdown or PDF."""
+    payload = {
+        "doc_a": body.doc_a,
+        "doc_b": body.doc_b,
+        "topic": body.topic,
+        "summary": body.summary,
+        "counts": body.counts,
+        "comparisons": body.comparisons,
+    }
+    if body.format == "md":
+        md = build_compare_markdown(**payload)
+        return Response(
+            md,
+            media_type="text/markdown",
+            headers={"Content-Disposition": 'attachment; filename="docmind-comparison.md"'},
+        )
+    pdf_bytes = build_compare_pdf(**payload)
+    return Response(
+        pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="docmind-comparison.pdf"'},
+    )
