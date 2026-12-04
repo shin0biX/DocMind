@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from contextlib import suppress
 from pathlib import Path
 
 from app.config import settings
@@ -10,6 +11,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document, User
 from app.services.ingest import read_upload_bounded, sha256, validate_upload
+from app.services.slides import PPT_MIME, PPTX_MIME, convert_office_to_pdf, extract_slide_deck
 from app.services.storage import get_storage
 from app.services.text_structure import display_text
 from app.worker import STATUSES, WorkerSettings
@@ -188,6 +190,51 @@ async def get_pages(document_id: str, user_id: str = Depends(get_current_user), 
             for p in pages]
 
 
+@router.get("/{document_id}/preview")
+async def get_pdf_preview(
+    document_id: str,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    doc = await _get_doc(document_id, user_id, db, allow_demo=True)
+    if doc.mime_type == "application/pdf":
+        data = await get_storage().get(doc.storage_key)
+        return Response(content=data, media_type="application/pdf")
+    if doc.mime_type not in {PPT_MIME, PPTX_MIME}:
+        return Response(status_code=204)
+    storage = get_storage()
+    preview_key = f"{doc.storage_key}.preview.pdf"
+    try:
+        cached = await storage.get(preview_key)
+        return Response(content=cached, media_type="application/pdf")
+    except Exception:
+        pass
+    raw = await storage.get(doc.storage_key)
+    pdf_bytes = convert_office_to_pdf(raw, Path(doc.name).suffix or ".pptx")
+    if not pdf_bytes:
+        return Response(status_code=204)
+    await storage.put(preview_key, pdf_bytes)
+    return Response(content=pdf_bytes, media_type="application/pdf")
+
+
+@router.get("/{document_id}/slides")
+async def get_slides(
+    document_id: str,
+    user_id: str = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    doc = await _get_doc(document_id, user_id, db, allow_demo=True)
+    if doc.mime_type not in {PPT_MIME, PPTX_MIME}:
+        raise HTTPException(status_code=400, detail="Document is not a presentation")
+    raw = await get_storage().get(doc.storage_key)
+    pages = (
+        await db.execute(
+            select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
+        )
+    ).scalars().all()
+    return extract_slide_deck(raw, doc.mime_type, list(pages))
+
+
 @router.get("/{document_id}/events")
 async def document_events(
     document_id: str,
@@ -254,7 +301,10 @@ async def delete_document(document_id: str, user_id: str = Depends(get_current_u
         raise HTTPException(status_code=404, detail="Document not found")
     if doc.is_demo:
         raise HTTPException(status_code=403, detail="Demo documents cannot be deleted")
-    await get_storage().delete(doc.storage_key)
+    storage = get_storage()
+    await storage.delete(doc.storage_key)
+    with suppress(Exception):
+        await storage.delete(f"{doc.storage_key}.preview.pdf")
     await db.delete(doc)
     await db.commit()
     return {"ok": True}

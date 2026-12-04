@@ -93,6 +93,32 @@ def test_pptx_parsing_slides_tables_and_notes(tmp_path):
     chunks = chunk_pages(pages)
     assert chunks[0].section_title == "Slide 1: Architecture Overview"
 
+    # Visual Slide Deck extractor captures positioned text, tables, notes, and embedded images.
+    import io
+
+    from app.services.chunking import PageText
+    from app.services.slides import PPT_MIME, extract_slide_deck
+    from PIL import Image
+    from pptx.util import Inches
+
+    img_buf = io.BytesIO()
+    Image.new("RGB", (60, 40), (30, 64, 175)).save(img_buf, format="PNG")
+    img_buf.seek(0)
+    s1.shapes.add_picture(img_buf, Inches(1), Inches(3), width=Inches(2))
+    prs.save(str(path))
+    deck = extract_slide_deck(path.read_bytes(), mime, pages)
+    assert deck["source"] == "pptx"
+    assert len(deck["slides"]) == 2
+    assert deck["slides"][0]["notes"] == "Mention RRF + MMR."
+    kinds_s1 = {el["kind"] for el in deck["slides"][0]["elements"]}
+    assert {"text", "image"}.issubset(kinds_s1)
+    assert any(el["kind"] == "table" for el in deck["slides"][1]["elements"])
+
+    # Legacy .ppt falls back gracefully to 16:9 structured slide cards from extracted pages.
+    legacy = extract_slide_deck(b"not-ole2", PPT_MIME, [PageText(page_no=1, text="## Slide 1: Roadmap\n\nLaunch Q1")])
+    assert legacy["source"] == "ppt"
+    assert legacy["slides"][0]["title"] == "Roadmap"
+
 
 def test_xlsx_parsing_creates_markdown_tables(tmp_path):
     from openpyxl import Workbook

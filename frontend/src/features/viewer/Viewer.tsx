@@ -21,6 +21,42 @@ export interface ViewerHighlight {
   snippet?: string;
 }
 
+interface SlideParagraph {
+  text: string;
+  level: number;
+  bold?: boolean;
+  font_pt?: number | null;
+  color?: string | null;
+  align?: 'left' | 'center' | 'right';
+}
+
+interface SlideElement {
+  kind: 'text' | 'image' | 'table';
+  role?: 'title' | 'body';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  bg_color?: string | null;
+  paragraphs?: SlideParagraph[];
+  data_uri?: string;
+  rows?: string[][];
+}
+
+interface SlideItem {
+  slide_no: number;
+  bg_color?: string;
+  title: string;
+  notes?: string;
+  elements: SlideElement[];
+}
+
+interface SlideDeck {
+  aspect_ratio: number;
+  source: string;
+  slides: SlideItem[];
+}
+
 interface Page {
   page_no: number;
   text: string;
@@ -39,12 +75,22 @@ interface Props {
   bestMatchPage?: number | null;
 }
 
-async function fetchFile(documentId: string) {
-  const request = (token: string | null) => fetch(`/api/v1/documents/${documentId}/file`, {
+const PPT_MIMES = new Set([
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-powerpoint',
+]);
+
+async function fetchAuth(url: string) {
+  const request = (token: string | null) => fetch(url, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   let res = await request(localStorage.getItem('dm_access'));
   if (res.status === 401) res = await request(await refreshGuestToken());
+  return res;
+}
+
+async function fetchFile(documentId: string) {
+  const res = await fetchAuth(`/api/v1/documents/${documentId}/file`);
   if (!res.ok) throw new Error(`API ${res.status}`);
   return res;
 }
@@ -68,9 +114,11 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [isPdf, setIsPdf] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [slideDeck, setSlideDeck] = useState<SlideDeck | null>(null);
+  const [showRawText, setShowRawText] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState('');
-  const pageCount = pdf?.numPages ?? pages.length;
+  const pageCount = pdf?.numPages ?? slideDeck?.slides.length ?? pages.length;
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +127,8 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
     setPdf(null);
     setIsPdf(false);
     setImageUrl(null);
+    setSlideDeck(null);
+    setShowRawText(false);
     setZoom(1);
     setError('');
 
@@ -86,12 +136,35 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
     (async () => {
       try {
         const res = await fetchFile(documentId);
-        const contentType = res.headers.get('content-type') || '';
+        const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
         if (contentType.startsWith('image/')) {
           const blob = await res.blob();
           if (cancelled) return;
           objectUrl = URL.createObjectURL(blob);
           setImageUrl(objectUrl);
+          return;
+        }
+        if (PPT_MIMES.has(contentType)) {
+          try {
+            const previewRes = await fetchAuth(`/api/v1/documents/${documentId}/preview`);
+            const prevType = (previewRes.headers.get('content-type') || '').toLowerCase();
+            if (previewRes.status === 200 && prevType.includes('application/pdf')) {
+              const data = await previewRes.arrayBuffer();
+              loadingTask = getDocument({ data });
+              const loaded = await loadingTask.promise;
+              if (cancelled) return;
+              setPdf(loaded);
+              setIsPdf(true);
+              return;
+            }
+          } catch {
+            // Fall through to structured visual slide deck
+          }
+          const slidesRes = await fetchAuth(`/api/v1/documents/${documentId}/slides`);
+          if (slidesRes.ok && !cancelled) {
+            const deck = (await slidesRes.json()) as SlideDeck;
+            setSlideDeck(deck);
+          }
           return;
         }
         if (!contentType.includes('application/pdf')) return;
@@ -150,9 +223,11 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
   }, [pdf, current, zoom]);
 
   const page = pages.find((p) => p.page_no === current);
+  const activeSlide = slideDeck?.slides.find((s) => s.slide_no === current) ?? slideDeck?.slides[current - 1] ?? null;
   const activeBoxes = (highlight?.page === current ? highlight.bboxes : [])?.filter(
     (b) => b.page === current
   ) ?? [];
+  const snippetForPage = highlight?.page === current ? highlight.snippet : undefined;
 
   return (
     <section className="h-full flex flex-col overflow-hidden" aria-label="Document viewer">
@@ -167,7 +242,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
             ←
           </button>
           <span className="px-2.5 font-mono text-xs text-ink">
-            Page {current} <span className="text-muted">/ {pageCount}</span>
+            {slideDeck ? 'Slide' : 'Page'} {current} <span className="text-muted">/ {pageCount}</span>
           </span>
           <button
             type="button"
@@ -185,7 +260,29 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
               Best Match
             </span>
           )}
-          {isPdf && (
+          {slideDeck && (
+            <div className="inline-flex items-center rounded-lg border border-edge bg-subtle p-0.5">
+              <button
+                type="button"
+                onClick={() => setShowRawText(false)}
+                className={`px-2.5 py-1 rounded-md font-mono text-[10px] font-semibold ${
+                  !showRawText ? 'bg-surface text-ink shadow-soft' : 'text-muted hover:text-ink'
+                }`}
+              >
+                SLIDE VIEW
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRawText(true)}
+                className={`px-2.5 py-1 rounded-md font-mono text-[10px] font-semibold ${
+                  showRawText ? 'bg-surface text-ink shadow-soft' : 'text-muted hover:text-ink'
+                }`}
+              >
+                RAW TEXT
+              </button>
+            </div>
+          )}
+          {(isPdf || (slideDeck && !showRawText)) && (
             <div className="inline-flex items-center gap-1 rounded-lg border border-edge bg-subtle p-1">
               <button
                 type="button"
@@ -245,6 +342,103 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
               />
             ))}
           </div>
+        ) : activeSlide && !showRawText ? (
+          <div className="mx-auto space-y-4" style={{ maxWidth: `${Math.round(880 * zoom)}px` }}>
+            <div
+              aria-label={`Slide ${activeSlide.slide_no}`}
+              className="relative w-full rounded-xl border border-edge shadow-sheet overflow-hidden text-slate-900"
+              style={{
+                aspectRatio: String(slideDeck?.aspect_ratio || 1.7778),
+                backgroundColor: activeSlide.bg_color || '#FFFFFF',
+              }}
+            >
+              {activeSlide.elements.map((el, idx) => {
+                const posStyle: React.CSSProperties = {
+                  left: `${el.x * 100}%`,
+                  top: `${el.y * 100}%`,
+                  width: `${el.w * 100}%`,
+                  height: `${el.h * 100}%`,
+                };
+                if (el.kind === 'image' && el.data_uri) {
+                  return (
+                    <div key={idx} className="absolute overflow-hidden flex items-center justify-center" style={posStyle}>
+                      <img src={el.data_uri} alt={`Slide ${activeSlide.slide_no} visual ${idx + 1}`} className="w-full h-full object-contain" />
+                    </div>
+                  );
+                }
+                if (el.kind === 'table' && el.rows) {
+                  return (
+                    <div key={idx} className="absolute overflow-auto bg-white/95 rounded border border-slate-200 p-1" style={posStyle}>
+                      <table className="w-full border-collapse text-[11px] text-slate-900">
+                        <tbody>
+                          {el.rows.map((row, ri) => (
+                            <tr key={ri} className={ri === 0 ? 'bg-slate-100 font-semibold' : 'border-t border-slate-200'}>
+                              {row.map((cell, ci) => (
+                                <td key={ci} className="px-2 py-1 border-r last:border-r-0 border-slate-200 align-top">
+                                  {renderHighlightedText(cell, snippetForPage)}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={idx}
+                    className="absolute overflow-y-auto px-2 py-1"
+                    style={{
+                      ...posStyle,
+                      ...(el.bg_color ? { backgroundColor: el.bg_color, borderRadius: '6px' } : {}),
+                    }}
+                  >
+                    <div className="space-y-1">
+                      {(el.paragraphs ?? []).map((p, pi) => {
+                        const basePt = p.font_pt
+                          ? Math.max(11, Math.min(34, Math.round(p.font_pt * zoom)))
+                          : el.role === 'title'
+                            ? 24
+                            : 14;
+                        return (
+                          <p
+                            key={pi}
+                            style={{
+                              fontSize: `${basePt}px`,
+                              lineHeight: 1.32,
+                              color: p.color || (el.role === 'title' ? '#0F172A' : '#1E293B'),
+                              fontWeight: p.bold ? 700 : 400,
+                              textAlign: p.align ?? 'left',
+                              paddingLeft: `${(p.level || 0) * 16}px`,
+                            }}
+                          >
+                            {p.level > 0 && <span className="mr-1.5 text-indigo-600">•</span>}
+                            {renderHighlightedText(p.text, snippetForPage)}
+                          </p>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+              {activeSlide.elements.length === 0 && (
+                <div className="absolute inset-0 flex items-center justify-center font-mono text-xs text-slate-400">
+                  EMPTY SLIDE
+                </div>
+              )}
+            </div>
+            {activeSlide.notes && (
+              <div className="rounded-xl border border-edge bg-surface p-4 shadow-soft">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-muted mb-1">
+                  SPEAKER NOTES · SLIDE {activeSlide.slide_no}
+                </p>
+                <p className="text-xs leading-relaxed text-ink whitespace-pre-wrap">
+                  {renderHighlightedText(activeSlide.notes, snippetForPage)}
+                </p>
+              </div>
+            )}
+          </div>
         ) : imageUrl ? (
           <div className="max-w-3xl mx-auto space-y-4">
             <img
@@ -256,7 +450,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
               <div className="bg-surface rounded-xl border border-edge shadow-soft p-6">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-muted mb-2">TRANSCRIBED TEXT</p>
                 <p className="font-serif text-sm leading-relaxed whitespace-pre-wrap text-ink">
-                  {renderHighlightedText(page.text, highlight?.page === current ? highlight.snippet : undefined)}
+                  {renderHighlightedText(page.text, snippetForPage)}
                 </p>
               </div>
             )}
@@ -265,7 +459,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
           <div className="max-w-3xl mx-auto bg-white text-slate-900 dark:bg-surface dark:text-ink rounded-xl border border-edge shadow-sheet p-8 min-h-[540px]">
             <p className="font-serif text-base leading-relaxed whitespace-pre-wrap">
               {page?.text
-                ? renderHighlightedText(page.text, highlight?.page === current ? highlight.snippet : undefined)
+                ? renderHighlightedText(page.text, snippetForPage)
                 : 'No page selected'}
             </p>
           </div>

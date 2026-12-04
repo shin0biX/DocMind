@@ -1159,3 +1159,63 @@ async def test_cross_document_compare_contradiction_and_tenancy(
         await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_presentation_slides_endpoint_and_tenancy(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch, tmp_path
+):
+    from pptx import Presentation
+
+    monkeypatch.setattr(settings, "storage_local_path", str(tmp_path))
+
+    g1 = await client.post("/api/v1/auth/guest")
+    u1 = decode_token(g1.json()["access_token"])["sub"]
+    h1 = {"Authorization": f"Bearer {g1.json()['access_token']}"}
+
+    g2 = await client.post("/api/v1/auth/guest")
+    u2 = decode_token(g2.json()["access_token"])["sub"]
+    h2 = {"Authorization": f"Bearer {g2.json()['access_token']}"}
+
+    pptx_path = tmp_path / "deck.pptx"
+    prs = Presentation()
+    s1 = prs.slides.add_slide(prs.slide_layouts[1])
+    s1.shapes.title.text = "Visual Deck"
+    s1.placeholders[1].text = "Rendered directly inside Slide Viewer."
+    prs.save(str(pptx_path))
+    raw = pptx_path.read_bytes()
+
+    doc_id = str(uuid.uuid4())
+    storage_key = f"{u1}/{doc_id}.pptx"
+    (tmp_path / u1).mkdir(parents=True, exist_ok=True)
+    (tmp_path / storage_key).write_bytes(raw)
+
+    try:
+        db_session.add_all([
+            Document(
+                id=doc_id, user_id=u1, name="deck.pptx",
+                mime_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                size_bytes=len(raw), file_hash=uuid.uuid4().hex, storage_key=storage_key,
+                status="ready", page_count=1, chunk_count=1, is_demo=False,
+            ),
+            DocPage(
+                id=str(uuid.uuid4()), document_id=doc_id, page_no=1,
+                text="## Slide 1: Visual Deck\n\nRendered directly inside Slide Viewer.",
+                char_count=60, is_scanned=False,
+            ),
+        ])
+        await db_session.commit()
+
+        slides_res = await client.get(f"/api/v1/documents/{doc_id}/slides", headers=h1)
+        assert slides_res.status_code == 200
+        body = slides_res.json()
+        assert body["source"] == "pptx"
+        assert body["slides"][0]["title"] == "Visual Deck"
+
+        # Another user gets 404.
+        assert (await client.get(f"/api/v1/documents/{doc_id}/slides", headers=h2)).status_code == 404
+        assert (await client.get(f"/api/v1/documents/{doc_id}/preview", headers=h2)).status_code == 404
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.commit()

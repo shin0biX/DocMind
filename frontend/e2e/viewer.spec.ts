@@ -27,3 +27,64 @@ test('viewer renders the original PDF canvas instead of extracted text', async (
   await page.getByRole('button', { name: 'Back to library' }).click();
   await expect(page.getByRole('heading', { name: 'Your files' })).toBeVisible();
 });
+
+test('viewer renders visual 16:9 slides for PPTX instead of raw text only', async ({ page }) => {
+  await page.route('**/api/v1/auth/guest', (route) =>
+    route.fulfill({ json: { access_token: 'test-token' } })
+  );
+  await page.route('**/api/v1/documents', (route) =>
+    route.fulfill({
+      json: [{ id: 'ppt-1', name: 'pitch.pptx', status: 'ready', page_count: 1, chunk_count: 1, is_demo: false }],
+    })
+  );
+  await page.route('**/api/v1/documents/ppt-1/pages', (route) =>
+    route.fulfill({
+      json: [{ page_no: 1, text: '## Slide 1: Q4 Strategy\n\nExpand enterprise.', width: null, height: null }],
+    })
+  );
+  await page.route('**/api/v1/documents/ppt-1/file', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      body: Buffer.from('PK'),
+    })
+  );
+  await page.route('**/api/v1/documents/ppt-1/preview', (route) =>
+    route.fulfill({ status: 204, body: '' })
+  );
+  await page.route('**/api/v1/documents/ppt-1/slides', (route) =>
+    route.fulfill({
+      json: {
+        aspect_ratio: 1.7778,
+        source: 'pptx',
+        slides: [
+          {
+            slide_no: 1,
+            bg_color: '#FFFFFF',
+            title: 'Q4 Strategy',
+            notes: 'Highlight enterprise growth.',
+            elements: [
+              {
+                kind: 'text',
+                role: 'title',
+                x: 0.08,
+                y: 0.08,
+                w: 0.84,
+                h: 0.16,
+                paragraphs: [{ text: 'Q4 Strategy Visual Slide', level: 0, bold: true, font_pt: 28, align: 'left' }],
+              },
+            ],
+          },
+        ],
+      },
+    })
+  );
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'pitch.pptx ready · 1 PP' }).click();
+  await expect(page.getByText('Q4 Strategy Visual Slide')).toBeVisible();
+  await expect(page.getByText('Highlight enterprise growth.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'SLIDE VIEW' })).toBeVisible();
+  await page.getByRole('button', { name: 'RAW TEXT' }).click();
+  await expect(page.getByText(/## Slide 1: Q4 Strategy/)).toBeVisible();
+});
