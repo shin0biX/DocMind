@@ -61,6 +61,11 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
 
 
+## Work Log (2026-12-04, local) — Android phone pass
+
+- Audited the app at **360×740** (Galaxy-class) and **412×915** (Pixel-class) in a live browser and fixed what the measurements showed: header collision at 360px (brand wordmark now hides under 640px, actions compact to 40px), Page Map legend clipping (wraps), page-nav row wrapping (label is `nowrap`, arrows compact), EXTRACT being scrolled out of the mobile tab strip (helpers now a 3×2 grid of 44px tabs), and the layout being cut by Android's URL bar (`dvh` heights with `vh` fallback + `interactive-widget=resizes-content` + safe-area padding on the sheet). Page tiles are 44px wide and the back/theme buttons 40px on phones.
+- Verified by measurement at both widths: `document.body.scrollWidth === viewport width` on all six tabs, no element escaping its container, header has no overlapping children, tab targets are 44px, and the workspace root equals the visual viewport height.
+
 ## Work Log (2026-12-04, local) — workspace gaps
 
 - **Extract tab shipped:** `features/extract/Extract.tsx` wires the existing extraction API into the workspace: INVOICE / CONTRACT / CUSTOM chips, a custom schema builder (name, type, description rows), RUN, per-field value + confidence squares + verified page chip + quote, a hatched warning for unverified quotes, and CSV/JSON export. Reachable from the tab strip and `⌘K`.

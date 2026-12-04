@@ -125,7 +125,7 @@ export default function PageMap({
         <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">
           PAGE MAP · {pageCount} PP
         </h2>
-        <div className="flex gap-3 font-mono text-[10px] uppercase tracking-wider text-muted">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[10px] uppercase tracking-wider text-muted">
           <span className="flex items-center gap-1">
             <i className="inline-block w-2.5 h-2.5 rounded-sm bg-evidence border border-amber-400" />
             Matched
@@ -161,7 +161,7 @@ export default function PageMap({
               onClick={() => onSelect(page)}
               aria-label={`Page ${page}`}
               aria-current={currentPage === page ? 'true' : undefined}
-              className={`aspect-[3/4] min-w-[40px] rounded-md border p-1 flex flex-col justify-between transition-all ${cls} ${
+              className={`aspect-[3/4] min-w-[40px] max-[640px]:min-w-[44px] rounded-md border p-1 flex flex-col justify-between transition-all ${cls} ${
                 currentPage === page ? 'outline outline-2 outline-action ring-2 ring-action/20' : ''
               } ${processing ? 'animate-pulse' : ''}`}
             >

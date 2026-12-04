@@ -553,8 +553,8 @@ function Workbench() {
   }
 
   return (
-    <div className="h-screen bg-canvas text-ink font-sans flex flex-col overflow-hidden">
-      <header className="bg-surface border-b border-edge h-12 flex items-center px-3 md:px-4 justify-between shrink-0">
+    <div className="h-screen supports-[height:100dvh]:h-[100dvh] bg-canvas text-ink font-sans flex flex-col overflow-hidden">
+      <header className="bg-surface border-b border-edge h-12 max-[640px]:h-11 flex items-center gap-2 px-3 md:px-4 justify-between shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
@@ -568,14 +568,14 @@ function Workbench() {
             type="button"
             onClick={() => useAppStore.getState().setActiveDocument(null)}
             aria-label="Back to library"
-            className="w-8 h-8 rounded-md border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-ink shrink-0"
+            className="w-8 h-8 max-[640px]:w-10 max-[640px]:h-10 rounded-md border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-ink shrink-0"
           >
             ←
           </button>
           <div className="w-5 h-5 rounded-md bg-action text-white flex items-center justify-center font-mono text-[10px] font-bold shrink-0">
             D
           </div>
-          <span className="font-semibold text-sm tracking-tight">DOCMIND</span>
+          <span className="font-semibold text-sm tracking-tight whitespace-nowrap max-[640px]:hidden">DOCMIND</span>
           <span className="text-edge max-[640px]:hidden">/</span>
           <span className="font-mono text-xs text-muted truncate max-[640px]:hidden">
             {viewerDoc?.name ?? primaryDoc?.name ?? 'NO DOCUMENT'} · {viewerDoc?.page_count ?? primaryDoc?.page_count ?? 0} pp
@@ -588,7 +588,7 @@ function Workbench() {
             onClick={() => setTheme(isDark ? 'light' : 'dark')}
             aria-label="Toggle dark mode"
             title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="w-8 h-8 rounded-md border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-muted hover:text-ink"
+            className="w-8 h-8 max-[640px]:w-10 max-[640px]:h-10 rounded-md border border-edge bg-subtle hover:bg-canvas flex items-center justify-center text-muted hover:text-ink"
           >
             <ThemeToggleIcon isDark={isDark} />
           </button>
@@ -603,7 +603,7 @@ function Workbench() {
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
-            className="h-8 px-2 rounded-md hover:bg-subtle font-mono text-[11px] text-muted hover:text-ink"
+            className="h-8 max-[640px]:h-10 px-2 max-[640px]:px-1.5 rounded-md hover:bg-subtle font-mono text-[11px] max-[640px]:text-[10px] text-muted hover:text-ink"
           >
             HISTORY
           </button>
@@ -624,7 +624,7 @@ function Workbench() {
           <button
             type="button"
             onClick={() => setAuthOpen(true)}
-            className="h-8 px-2 rounded-md hover:bg-subtle font-mono text-[11px] text-muted hover:text-ink"
+            className="h-8 max-[640px]:h-10 px-2 max-[640px]:px-1.5 rounded-md hover:bg-subtle font-mono text-[11px] max-[640px]:text-[10px] text-muted hover:text-ink"
           >
             ACCOUNT
           </button>
@@ -635,7 +635,7 @@ function Workbench() {
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="Open command palette"
-            className="h-8 px-2 rounded-md border border-edge bg-subtle hover:bg-canvas font-mono text-[11px] text-muted hover:text-ink"
+            className="h-8 max-[640px]:h-10 px-2 max-[640px]:px-1.5 rounded-md border border-edge bg-subtle hover:bg-canvas font-mono text-[11px] max-[640px]:text-[10px] text-muted hover:text-ink"
           >
             ⌘K
           </button>
@@ -963,15 +963,15 @@ function Workbench() {
 
         <div
           style={{ width: panelWidth }}
-          className="bg-surface border-l border-edge overflow-hidden flex flex-col shrink-0 max-[1024px]:!w-full max-[1024px]:h-[46vh] max-[1024px]:border-l-0 max-[1024px]:border-t"
+          className="bg-surface border-l border-edge overflow-hidden flex flex-col shrink-0 max-[1024px]:!w-full max-[1024px]:h-[46vh] max-[1024px]:supports-[height:100dvh]:h-[46dvh] max-[640px]:h-[56vh] max-[640px]:supports-[height:100dvh]:h-[56dvh] max-[1024px]:border-l-0 max-[1024px]:border-t max-[1024px]:pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="p-1.5 m-3 mb-0 rounded-lg bg-subtle border border-edge flex gap-1 shrink-0 overflow-x-auto max-[1024px]:gap-0.5">
+          <div className="p-1.5 m-3 mb-0 rounded-lg bg-subtle border border-edge flex gap-1 shrink-0 overflow-x-auto max-[1024px]:gap-0.5 max-[640px]:grid max-[640px]:grid-cols-3 max-[640px]:gap-1">
             {(['ask', 'compare', 'evidence', 'summary', 'outline', 'extract'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`flex-1 px-2.5 py-2 rounded-md font-mono text-[11px] uppercase tracking-wider min-h-[36px] transition-colors whitespace-nowrap shrink-0 max-[1024px]:px-1.5 max-[1024px]:text-[10px] max-[1024px]:tracking-normal ${
+                className={`flex-1 px-2.5 py-2 rounded-md font-mono text-[11px] uppercase tracking-wider min-h-[36px] transition-colors whitespace-nowrap shrink-0 max-[1024px]:px-1.5 max-[1024px]:text-[10px] max-[1024px]:tracking-normal max-[640px]:w-full max-[640px]:min-h-[44px] ${
                   tab === t
                     ? 'bg-surface text-ink font-semibold shadow-soft border border-edge'
                     : 'text-muted hover:text-ink'

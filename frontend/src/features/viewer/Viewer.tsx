@@ -311,23 +311,23 @@ export default function Viewer({ documentId, mimeType, pages, current, onNavigat
 
   return (
     <section className="h-full flex flex-col overflow-hidden" aria-label="Document viewer">
-      <div className="px-4 py-2.5 border-b border-edge bg-surface flex flex-wrap items-center justify-between gap-2 shrink-0">
+      <div className="px-4 py-2.5 max-[640px]:px-2 max-[640px]:py-2 border-b border-edge bg-surface flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="inline-flex items-center gap-1 rounded-lg border border-edge bg-subtle p-1">
           <button
             type="button"
             onClick={() => onNavigate(Math.max(1, current - 1))}
-            className="w-9 h-9 rounded-md hover:bg-surface text-ink flex items-center justify-center transition-colors"
+            className="w-9 h-9 max-[640px]:w-8 max-[640px]:h-8 rounded-md hover:bg-surface text-ink flex items-center justify-center transition-colors"
             aria-label="Previous page"
           >
             ←
           </button>
-          <span className="px-2.5 font-mono text-xs text-ink">
+          <span className="px-2.5 max-[640px]:px-1.5 font-mono text-xs text-ink whitespace-nowrap">
             {slideDeck ? 'Slide' : 'Page'} {current} <span className="text-muted">/ {pageCount}</span>
           </span>
           <button
             type="button"
             onClick={() => onNavigate(Math.min(pageCount, current + 1))}
-            className="w-9 h-9 rounded-md hover:bg-surface text-ink flex items-center justify-center transition-colors"
+            className="w-9 h-9 max-[640px]:w-8 max-[640px]:h-8 rounded-md hover:bg-surface text-ink flex items-center justify-center transition-colors"
             aria-label="Next page"
           >
             →
