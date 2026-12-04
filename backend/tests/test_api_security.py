@@ -1404,3 +1404,89 @@ async def test_compare_export_markdown_and_pdf(client: AsyncClient):
 
     # Export is owner-scoped like every other route.
     assert (await client.post("/api/v1/compare/export", json={**report, "format": "md"})).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_register_claims_guest_content_and_reports_account(
+    client: AsyncClient, db_session: AsyncSession
+):
+    import uuid as _uuid
+
+    guest = await client.post("/api/v1/auth/guest")
+    guest_token = guest.json()["access_token"]
+    guest_id = decode_token(guest_token)["sub"]
+
+    doc_id = str(_uuid.uuid4())
+    try:
+        db_session.add(
+            Document(
+                id=doc_id,
+                user_id=guest_id,
+                name="guest-upload.txt",
+                mime_type="text/plain",
+                size_bytes=42,
+                file_hash=_uuid.uuid4().hex,
+                storage_key=f"{guest_id}/{doc_id}.txt",
+                status="ready",
+                page_count=1,
+                chunk_count=1,
+                is_demo=False,
+            )
+        )
+        await db_session.commit()
+
+        email = f"claim-{_uuid.uuid4().hex[:10]}@example.com"
+        created = await client.post(
+            "/api/v1/auth/register",
+            headers={"Authorization": f"Bearer {guest_token}"},
+            json={"email": email, "password": "secret123"},
+        )
+        assert created.status_code == 200
+        body = created.json()
+        assert body["email"] == email
+        assert body["claimed"]["documents"] == 1
+
+        login = await client.post(
+            "/api/v1/auth/login", json={"email": email, "password": "secret123"}
+        )
+        assert login.status_code == 200
+        new_token = login.json()["access_token"]
+        new_id = decode_token(new_token)["sub"]
+        assert new_id != guest_id
+
+        # The uploaded file now belongs to the account, not the guest session.
+        owned = await client.get(
+            "/api/v1/documents", headers={"Authorization": f"Bearer {new_token}"}
+        )
+        assert owned.status_code == 200
+        assert doc_id in [d["id"] for d in owned.json()]
+        assert (
+            await client.get(
+                f"/api/v1/documents/{doc_id}",
+                headers={"Authorization": f"Bearer {guest_token}"},
+            )
+        ).status_code == 404
+
+        # The account reports its email and is not flagged as a guest.
+        usage = await client.get(
+            "/api/v1/usage", headers={"Authorization": f"Bearer {new_token}"}
+        )
+        assert usage.status_code == 200
+        assert usage.json()["email"] == email
+        assert usage.json()["is_guest"] is False
+
+        # Anonymous registration never claims anything.
+        anon = await client.post(
+            "/api/v1/auth/register",
+            json={"email": f"anon-{_uuid.uuid4().hex[:10]}@example.com", "password": "secret123"},
+        )
+        assert anon.status_code == 200
+        assert anon.json()["claimed"]["documents"] == 0
+    finally:
+        await db_session.execute(
+            text("DELETE FROM documents WHERE id = :d"), {"d": doc_id}
+        )
+        await db_session.execute(
+            text("DELETE FROM users WHERE email LIKE 'claim-%@example.com' OR email LIKE 'anon-%@example.com'")
+        )
+        await db_session.commit()

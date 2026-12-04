@@ -7,11 +7,11 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **96 passed**
+- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **97 passed**
 - **Frontend lint (`cd frontend && npm run lint`):** Clean
 - **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
 - **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
-- **Frontend E2E (`cd frontend && npm run e2e`):** **12 passed** (`Playwright`)
+- **Frontend E2E (`cd frontend && npm run e2e`):** **13 passed** (`Playwright`)
 - **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
 - **Live API eval smoke (`evals/run_evals.py --mode api`, 2026-12-05):** End-to-end `/chat` run against the running local stack completed (30 questions). Result was provider-sensitive and noisy vs offline baseline (**38.1% Hit@5**, **0.381 MRR**, **100.0% citation validity**, **93.8% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **4194 ms** median latency, **$0.000** mean cost) — report/chart were not committed as canonical baseline.
 - **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
@@ -60,6 +60,12 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
 - **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
 
+
+## Work Log (2026-12-04, local) — auth pass
+
+- Registration and login were verified working against the API and in a real browser, which exposed the actual defects: the Account modal looked identical before and after signing in (no email, no sign-out), and anything uploaded as a guest was left behind on the guest session when you created an account.
+- `POST /auth/register` now claims the caller's guest content (documents, chunks, conversations, extractions, question banks, collections) when the request carries a guest token, and returns the counts; signing in to an existing account never merges. `GET /usage` returns `email`, and the Account modal shows `SIGNED IN AS <email>` with `SIGN OUT` (which drops both tokens and starts a fresh guest) plus a success notice when files were moved.
+- Verified live end to end in Chromium: guest upload → register → the file is in the new account, modal shows `SIGNED IN AS … · 1 UPLOADED FILE MOVED TO IT`; sign out returns to a guest without that file; signing back in restores it; a wrong password shows `Invalid credentials`. Added `backend` test for claiming/tenancy/`usage.email` and `e2e/auth.spec.ts` for the signed-in state and sign-out.
 
 ## Work Log (2026-12-04, local) — Android phone pass
 

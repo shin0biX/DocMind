@@ -14,6 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 router = APIRouter(tags=["usage"])
 
 
+def _account_email(user: User | None) -> str | None:
+    return user.email if user is not None and user.email else None
+
+
 @router.get("/usage")
 async def usage(user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     since = datetime.now(UTC) - timedelta(days=1)
@@ -30,6 +34,7 @@ async def usage(user_id: str = Depends(get_current_user), db: AsyncSession = Dep
         "today_usd": sum(by_kind.values()),
         "daily_cap_usd": cap_for(is_guest),
         "is_guest": is_guest,
+        "email": _account_email(user),
         "tokens_today": tokens_today,
         "by_kind": by_kind,
         "max_upload_mb": settings.guest_max_upload_mb if is_guest else settings.max_upload_mb,

@@ -132,6 +132,10 @@ function Workbench() {
   const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
   const [grounding, setGrounding] = useState<any>(null);
   const [usage, setUsage] = useState<any>(null);
+  const [account, setAccount] = useState<{ email: string | null; isGuest: boolean }>({
+    email: null,
+    isGuest: true,
+  });
   const [pinnedQuestion, setPinnedQuestion] = useState('');
   const [askError, setAskError] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -185,7 +189,13 @@ function Workbench() {
     fetch('/api/v1/usage', { headers: { Authorization: `Bearer ${token}` } })
       .then(async (res) => {
         if (!res.ok) return;
-        const data = await res.json() as { max_upload_mb?: number; account_max_upload_mb?: number; is_guest?: boolean };
+        const data = await res.json() as {
+          max_upload_mb?: number;
+          account_max_upload_mb?: number;
+          is_guest?: boolean;
+          email?: string | null;
+        };
+        setAccount({ email: data.email ?? null, isGuest: Boolean(data.is_guest) });
         if (typeof data.max_upload_mb === 'number') {
           setUploadLimits({
             maxUploadMb: data.max_upload_mb,
@@ -540,7 +550,12 @@ function Workbench() {
           isGuest={uploadLimits.isGuest}
         />
         <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
-        <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }} />
+        <AuthModal
+          open={authOpen}
+          session={account}
+          onClose={() => setAuthOpen(false)}
+          onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }}
+        />
         <ModelsModal
           open={modelsOpen}
           onClose={() => setModelsOpen(false)}
@@ -1097,9 +1112,13 @@ function Workbench() {
 
       <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
       <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={(id) => void loadConversation(id)} />
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }} />
-      <ModelsModal
-        open={modelsOpen}
+            <AuthModal
+        open={authOpen}
+        session={account}
+        onClose={() => setAuthOpen(false)}
+        onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }}
+      />
+      <ModelsModal open={modelsOpen}
         onClose={() => setModelsOpen(false)}
         onSaved={(state) => setActiveModel(state.chat_model)}
         onOpenAuth={() => setAuthOpen(true)}

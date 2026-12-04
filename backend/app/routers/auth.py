@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from app.config import settings
 from app.db import get_db
-from app.models import User
+from app.models import Chunk, Collection, Conversation, Document, Extraction, QuestionBank, User
 from app.security import (
     create_access_token,
     create_refresh_token,
@@ -15,7 +15,7 @@ from app.security import (
 )
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -35,16 +35,59 @@ class LoginIn(BaseModel):
     password: str
 
 
+def _bearer_user_id(request: Request) -> str | None:
+    """Best-effort current user from the Authorization header (registration stays anonymous-friendly)."""
+    header = request.headers.get("authorization") or ""
+    if not header.lower().startswith("bearer "):
+        return None
+    try:
+        payload = decode_token(header[7:].strip())
+    except Exception:
+        return None
+    if payload.get("type") != "access":
+        return None
+    return payload.get("sub")
+
+
+async def _claim_guest_content(db: AsyncSession, guest_id: str, user_id: str) -> dict[str, int]:
+    """Hand a guest's uploads, chats and extractions to the account that just signed up."""
+    claimed: dict[str, int] = {}
+    for name, model in (
+        ("documents", Document),
+        ("chunks", Chunk),
+        ("conversations", Conversation),
+        ("extractions", Extraction),
+        ("question_banks", QuestionBank),
+        ("collections", Collection),
+    ):
+        result = await db.execute(
+            update(model).where(model.user_id == guest_id).values(user_id=user_id)
+        )
+        claimed[name] = int(result.rowcount or 0)
+    return claimed
+
+
 @router.post("/register")
-async def register(body: RegisterIn, db: AsyncSession = Depends(get_db)):
+async def register(body: RegisterIn, request: Request, db: AsyncSession = Depends(get_db)):
     email = body.email.strip().lower()
     existing = await db.execute(select(User).where(User.email == email))
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=409, detail="Email already registered")
     user = User(id=str(uuid4()), email=email, password_hash=hash_password(body.password))
     db.add(user)
+
+    # If the caller is still on an anonymous guest session, move their work onto the new account
+    # instead of leaving it behind on a session that expires in 24 hours.
+    claimed = {"documents": 0, "chunks": 0, "conversations": 0, "extractions": 0,
+               "question_banks": 0, "collections": 0}
+    guest_id = _bearer_user_id(request)
+    if guest_id:
+        guest = await db.get(User, guest_id)
+        if guest is not None and guest.is_guest:
+            claimed = await _claim_guest_content(db, guest.id, user.id)
+
     await db.commit()
-    return {"id": user.id, "email": user.email}
+    return {"id": user.id, "email": user.email, "claimed": claimed}
 
 
 @router.post("/login")
