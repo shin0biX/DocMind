@@ -39,6 +39,24 @@ interface Props {
   isGuest?: boolean;
 }
 
+function FolderIcon({ open = false, className = 'w-4 h-4' }: { open?: boolean; className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className={className} stroke="currentColor" strokeWidth="1.6">
+      {open ? (
+        <path
+          d="M2.5 5.5A1.5 1.5 0 0 1 4 4h4l1.7 2H16a1.5 1.5 0 0 1 1.5 1.5v.5H4.3a1.5 1.5 0 0 0-1.45 1.13L2 14.5V5.5Zm.2 9.5 1.15-4.6A1.5 1.5 0 0 1 5.3 9.25H17a1 1 0 0 1 .97 1.24l-1.1 4.4A1.5 1.5 0 0 1 15.4 16H3.7a1 1 0 0 1-1-1Z"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <path
+          d="M2.5 5.5A1.5 1.5 0 0 1 4 4h4l1.7 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
 function ThemeIcon({ isDark }: { isDark: boolean }) {
   return isDark ? (
     <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" stroke="currentColor" strokeWidth="1.6">
@@ -80,14 +98,28 @@ export default function Library({
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
   const [creatingCollection, setCreatingCollection] = useState(false);
   const [collectionName, setCollectionName] = useState('');
+  const [collectionDescription, setCollectionDescription] = useState('');
   const [collectionDocIds, setCollectionDocIds] = useState<string[]>([]);
   const [savingCollection, setSavingCollection] = useState(false);
+  const [editingProject, setEditingProject] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [addingExisting, setAddingExisting] = useState(false);
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState(false);
 
   const openSettings = onOpenSettings ?? onOpenModels;
   const activeCollection = collections.find((c) => c.id === activeCollectionId) ?? null;
   const visibleDocs = activeCollection
     ? docs.filter((d) => activeCollection.document_ids.includes(d.id))
     : docs;
+
+  function selectProject(id: string | null) {
+    setActiveCollectionId(id);
+    setEditingProject(false);
+    setAddingExisting(false);
+    setConfirmDeleteProject(false);
+  }
 
   async function createCollection(e: React.FormEvent) {
     e.preventDefault();
@@ -97,17 +129,44 @@ export default function Library({
     try {
       const created = await api<CollectionItem>('/collections', {
         method: 'POST',
-        body: JSON.stringify({ name: collectionName.trim(), document_ids: collectionDocIds }),
+        body: JSON.stringify({
+          name: collectionName.trim(),
+          description: collectionDescription.trim() || null,
+          document_ids: collectionDocIds,
+        }),
       });
       setCollectionName('');
+      setCollectionDescription('');
       setCollectionDocIds([]);
       setCreatingCollection(false);
-      setActiveCollectionId(created.id);
+      selectProject(created.id);
       onRefreshCollections?.();
     } catch (err) {
-      setError(`COLLECTION FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
+      setError(`PROJECT CREATE FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
     } finally {
       setSavingCollection(false);
+    }
+  }
+
+  async function saveProjectEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeCollection || !editName.trim()) return;
+    setSavingEdit(true);
+    setError('');
+    try {
+      await api(`/collections/${activeCollection.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editName.trim(),
+          description: editDescription.trim(),
+        }),
+      });
+      setEditingProject(false);
+      onRefreshCollections?.();
+    } catch (err) {
+      setError(`PROJECT UPDATE FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -115,10 +174,10 @@ export default function Library({
     setError('');
     try {
       await api(`/collections/${id}`, { method: 'DELETE' });
-      if (activeCollectionId === id) setActiveCollectionId(null);
+      if (activeCollectionId === id) selectProject(null);
       onRefreshCollections?.();
     } catch (err) {
-      setError(`COLLECTION DELETE FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
+      setError(`PROJECT DELETE FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
     }
   }
 
@@ -136,7 +195,7 @@ export default function Library({
       }
       onRefreshCollections?.();
     } catch (err) {
-      setError(`COLLECTION UPDATE FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
+      setError(`PROJECT UPDATE FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
     }
   }
 
@@ -165,8 +224,19 @@ export default function Library({
     try {
       const form = new FormData();
       for (const file of list) form.append('files', file);
-      await api('/documents', { method: 'POST', body: form });
+      const uploaded = await api<Array<{ id?: string }>>('/documents', { method: 'POST', body: form });
       onRefresh();
+      if (activeCollection && Array.isArray(uploaded)) {
+        for (const item of uploaded) {
+          if (item?.id && !activeCollection.document_ids.includes(item.id)) {
+            await api(`/collections/${activeCollection.id}/documents`, {
+              method: 'POST',
+              body: JSON.stringify({ document_id: item.id }),
+            });
+          }
+        }
+        onRefreshCollections?.();
+      }
     } catch (err) {
       setError(`UPLOAD FAILED · ${err instanceof Error ? err.message : 'UNKNOWN ERROR'}`);
     } finally {
@@ -261,17 +331,42 @@ export default function Library({
       <main className="flex-1 max-w-4xl w-full mx-auto p-6 md:p-10">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-wider text-muted mb-1.5">
-              Document Intelligence Workspace
-            </p>
-            <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-ink">Your files</h1>
+            {activeCollection ? (
+              <>
+                <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-muted mb-1.5">
+                  <button
+                    type="button"
+                    onClick={() => selectProject(null)}
+                    className="hover:text-ink underline underline-offset-2"
+                  >
+                    ALL FILES ({docs.length})
+                  </button>
+                  <span>/</span>
+                  <span className="text-ink font-semibold">{activeCollection.name}</span>
+                </div>
+                <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-ink flex items-center gap-3">
+                  <FolderIcon open className="w-8 h-8 text-action shrink-0" />
+                  <span>{activeCollection.name}</span>
+                </h1>
+                {activeCollection.description && (
+                  <p className="text-sm text-muted mt-1">{activeCollection.description}</p>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-muted mb-1.5">
+                  Document Intelligence Workspace
+                </p>
+                <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-ink">Your files</h1>
+              </>
+            )}
           </div>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
             className="rounded-lg bg-action text-white px-4 font-mono text-xs font-semibold min-h-[42px] shadow-soft hover:opacity-95"
           >
-            UPLOAD FILE
+            {activeCollection ? 'UPLOAD TO PROJECT' : 'UPLOAD FILE'}
           </button>
         </div>
 
@@ -301,9 +396,18 @@ export default function Library({
           }`}
         >
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ink mb-2">
-            {dragging ? 'DROP TO UPLOAD' : 'DRAG FILES HERE'}
+            {dragging
+              ? 'DROP TO UPLOAD'
+              : activeCollection
+                ? `DRAG FILES TO FILE INTO "${activeCollection.name.toUpperCase()}"`
+                : 'DRAG FILES HERE'}
           </p>
           <p className="text-sm text-muted mb-5">
+            {activeCollection && (
+              <span className="block font-mono text-[11px] text-action mb-1">
+                Uploaded files are saved to Library and automatically placed in {activeCollection.name}.
+              </span>
+            )}
             PDF, DOC/DOCX, PPT/PPTX, XLSX, MD, CSV, HTML, JSON, RTF, TXT &amp; Images · up to {maxUploadMb} MB
             {isGuest && accountMaxUploadMb > maxUploadMb ? ` (${accountMaxUploadMb} MB signed in)` : ''}
           </p>
@@ -326,46 +430,31 @@ export default function Library({
           </p>
         )}
 
-        <section className="mt-8 space-y-4">
-          {/* Research Collections Bar */}
-          <div className="space-y-2.5">
+        <section aria-label="Projects and folders" className="mt-8 space-y-5">
+          {/* Projects / Folders Section */}
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveCollectionId(null)}
-                  className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] font-medium min-h-[34px] transition-colors ${
-                    !activeCollection
-                      ? 'bg-action text-white border-action shadow-soft'
-                      : 'bg-surface text-muted border-edge hover:text-ink'
-                  }`}
-                >
-                  ALL FILES ({docs.length})
-                </button>
-                {collections.map((col) => {
-                  const selected = col.id === activeCollectionId;
-                  return (
-                    <button
-                      key={col.id}
-                      type="button"
-                      onClick={() => setActiveCollectionId(selected ? null : col.id)}
-                      className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] font-medium min-h-[34px] transition-colors ${
-                        selected
-                          ? 'bg-action text-white border-action shadow-soft'
-                          : 'bg-surface text-ink border-edge hover:border-action'
-                      }`}
-                    >
-                      {col.name} ({col.document_count})
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-mono text-xs uppercase tracking-wider text-muted">
+                  PROJECTS · {collections.length} {collections.length === 1 ? 'FOLDER' : 'FOLDERS'}
+                </h2>
+                {activeCollection && (
+                  <button
+                    type="button"
+                    onClick={() => selectProject(null)}
+                    className="rounded-lg border border-edge bg-surface px-2.5 py-1 font-mono text-[10px] font-medium text-ink hover:border-action min-h-[30px]"
+                  >
+                    ← ALL FILES ({docs.length})
+                  </button>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => setCreatingCollection((v) => !v)}
-                className="rounded-lg border border-edge bg-subtle px-3 py-1.5 font-mono text-[11px] font-medium text-ink hover:border-action min-h-[34px]"
+                className="rounded-lg border border-edge bg-subtle px-3 py-1.5 font-mono text-[11px] font-medium text-ink hover:border-action min-h-[34px] flex items-center gap-1.5"
               >
-                {creatingCollection ? 'CANCEL' : '+ NEW COLLECTION'}
+                <FolderIcon className="w-3.5 h-3.5 text-action" />
+                <span>{creatingCollection ? 'CANCEL' : '+ NEW PROJECT'}</span>
               </button>
             </div>
 
@@ -374,85 +463,273 @@ export default function Library({
                 onSubmit={(e) => void createCollection(e)}
                 className="rounded-xl border border-edge bg-surface p-4 space-y-3 shadow-soft"
               >
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                   <input
-                    aria-label="Collection name"
+                    aria-label="Project name"
                     value={collectionName}
                     onChange={(e) => setCollectionName(e.target.value)}
-                    placeholder="Collection name (e.g. Vendor Audits Q4)"
+                    placeholder="Project name (e.g. Semester 4 · Human Biology)"
                     required
-                    className="flex-1 rounded-lg border border-edge bg-subtle text-ink px-3 py-2 text-xs min-h-[38px]"
+                    className="rounded-lg border border-edge bg-subtle text-ink px-3 py-2 text-xs min-h-[38px]"
                   />
+                  <input
+                    aria-label="Project description"
+                    value={collectionDescription}
+                    onChange={(e) => setCollectionDescription(e.target.value)}
+                    placeholder="Folder description or notes (optional)"
+                    className="rounded-lg border border-edge bg-subtle text-ink px-3 py-2 text-xs min-h-[38px]"
+                  />
+                </div>
+                {docs.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Include existing files (optional):
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {docs.map((d) => {
+                        const checked = collectionDocIds.includes(d.id);
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() =>
+                              setCollectionDocIds((prev) =>
+                                prev.includes(d.id) ? prev.filter((id) => id !== d.id) : [...prev, d.id]
+                              )
+                            }
+                            className={`rounded-md border px-2 py-1 font-mono text-[10px] ${
+                              checked
+                                ? 'bg-action text-white border-action'
+                                : 'bg-subtle text-muted border-edge hover:text-ink'
+                            }`}
+                          >
+                            {checked ? '✓ ' : '+ '}
+                            {d.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCreatingCollection(false)}
+                    className="rounded-lg border border-edge bg-subtle px-3 font-mono text-[11px] text-muted hover:text-ink min-h-[36px]"
+                  >
+                    CANCEL
+                  </button>
                   <button
                     type="submit"
                     disabled={savingCollection}
-                    className="rounded-lg bg-action text-white px-4 font-mono text-[11px] font-semibold min-h-[38px] hover:opacity-95 disabled:opacity-50"
+                    className="rounded-lg bg-action text-white px-4 font-mono text-[11px] font-semibold min-h-[36px] hover:opacity-95 disabled:opacity-50"
                   >
-                    {savingCollection ? 'SAVING…' : 'CREATE COLLECTION'}
+                    {savingCollection ? 'SAVING…' : 'CREATE PROJECT'}
                   </button>
                 </div>
-                {docs.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {docs.map((d) => {
-                      const checked = collectionDocIds.includes(d.id);
-                      return (
-                        <button
-                          key={d.id}
-                          type="button"
-                          onClick={() =>
-                            setCollectionDocIds((prev) =>
-                              prev.includes(d.id) ? prev.filter((id) => id !== d.id) : [...prev, d.id]
-                            )
-                          }
-                          className={`rounded-md border px-2 py-1 font-mono text-[10px] ${
-                            checked
-                              ? 'bg-action text-white border-action'
-                              : 'bg-subtle text-muted border-edge hover:text-ink'
-                          }`}
-                        >
-                          {checked ? '✓ ' : '+ '}
-                          {d.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </form>
             )}
 
+            {!activeCollection && collections.length === 0 && !creatingCollection && (
+              <div className="rounded-xl border border-dashed border-edge bg-surface/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <p className="font-mono text-[11px] text-muted">
+                  No project folders yet. Group related PDFs, slides, and notes into one project folder.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setCreatingCollection(true)}
+                  className="font-mono text-[11px] font-semibold text-action hover:underline"
+                >
+                  CREATE FIRST PROJECT
+                </button>
+              </div>
+            )}
+
+            {!activeCollection && collections.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {collections.map((col) => (
+                  <button
+                    key={col.id}
+                    type="button"
+                    aria-label={`${col.name} (${col.document_count})`}
+                    onClick={() => selectProject(col.id)}
+                    className="group rounded-xl border border-edge bg-surface p-3.5 text-left hover:border-action shadow-soft transition-colors flex flex-col justify-between gap-2 min-h-[86px]"
+                  >
+                    <div className="flex items-start justify-between gap-2 w-full">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FolderIcon className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span className="font-semibold text-sm text-ink truncate group-hover:underline">
+                          {col.name}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded-full border border-edge bg-subtle text-ink/85 shrink-0">
+                        {col.document_count} {col.document_count === 1 ? 'FILE' : 'FILES'}
+                      </span>
+                    </div>
+                    {col.description ? (
+                      <p className="text-xs text-muted line-clamp-2">{col.description}</p>
+                    ) : (
+                      <p className="font-mono text-[10px] text-muted/80 uppercase tracking-wider">
+                        OPEN FOLDER →
+                      </p>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {activeCollection && (
-              <div className="rounded-xl border border-edge bg-subtle/70 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] text-ink">
-                  COLLECTION · <strong className="font-semibold">{activeCollection.name}</strong> ({visibleDocs.length} files)
-                </span>
-                <div className="flex items-center gap-2">
-                  {(() => {
-                    const readyIds = visibleDocs.filter((d) => d.status === 'ready').map((d) => d.id);
-                    return readyIds.length > 0 ? (
+              <div className="rounded-xl border border-action/35 bg-subtle/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-mono text-[11px] text-ink">
+                    <FolderIcon open className="w-4 h-4 text-action shrink-0" />
+                    <span>
+                      PROJECT · <strong className="font-semibold">{activeCollection.name}</strong> ({visibleDocs.length}{' '}
+                      {visibleDocs.length === 1 ? 'file' : 'files'})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(() => {
+                      const readyIds = visibleDocs.filter((d) => d.status === 'ready').map((d) => d.id);
+                      return readyIds.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpen(readyIds[0], readyIds)}
+                          className="rounded-lg bg-action text-white px-3 py-1.5 font-mono text-[10px] font-semibold min-h-[32px] hover:opacity-95"
+                        >
+                          OPEN PROJECT WORKSPACE
+                        </button>
+                      ) : null;
+                    })()}
+                    <button
+                      type="button"
+                      onClick={() => setAddingExisting((v) => !v)}
+                      className="rounded-lg border border-edge bg-surface px-3 py-1.5 font-mono text-[10px] text-ink hover:border-action min-h-[32px]"
+                    >
+                      {addingExisting ? 'DONE ADDING' : '+ ADD EXISTING FILES'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditName(activeCollection.name);
+                        setEditDescription(activeCollection.description ?? '');
+                        setEditingProject((v) => !v);
+                      }}
+                      className="rounded-lg border border-edge bg-surface px-3 py-1.5 font-mono text-[10px] text-ink hover:border-action min-h-[32px]"
+                    >
+                      EDIT PROJECT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteProject((v) => !v)}
+                      className="rounded-lg border border-edge bg-surface px-3 py-1.5 font-mono text-[10px] text-ink/80 hover:text-danger-ink hover:border-danger-edge min-h-[32px]"
+                    >
+                      DELETE PROJECT
+                    </button>
+                  </div>
+                </div>
+
+                {confirmDeleteProject && (
+                  <div className="rounded-lg border border-danger-edge bg-danger-bg px-3 py-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                    <span className="text-danger-ink">
+                      Delete project folder &quot;{activeCollection.name}&quot;? Underlying files stay in All Files.
+                    </span>
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => onOpen(readyIds[0], readyIds)}
-                        className="rounded-lg bg-action text-white px-3 py-1.5 font-mono text-[10px] font-semibold min-h-[32px] hover:opacity-95"
+                        onClick={() => void deleteCollection(activeCollection.id)}
+                        className="rounded-md bg-red-600 text-white px-3 py-1 font-semibold hover:bg-red-700 min-h-[30px]"
                       >
-                        OPEN COLLECTION WORKSPACE
+                        CONFIRM DELETE PROJECT
                       </button>
-                    ) : null;
-                  })()}
-                  <button
-                    type="button"
-                    onClick={() => void deleteCollection(activeCollection.id)}
-                    className="rounded-lg border border-edge bg-surface px-3 py-1.5 font-mono text-[10px] text-muted hover:text-danger-ink hover:border-danger-edge min-h-[32px]"
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteProject(false)}
+                        className="rounded-md border border-edge bg-surface text-muted px-3 py-1 min-h-[30px] hover:text-ink"
+                      >
+                        CANCEL
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {editingProject && (
+                  <form
+                    onSubmit={(e) => void saveProjectEdit(e)}
+                    className="rounded-lg border border-edge bg-surface p-3 space-y-2"
                   >
-                    DELETE COLLECTION
-                  </button>
-                </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      <input
+                        aria-label="Edit project name"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        required
+                        className="rounded-lg border border-edge bg-subtle text-ink px-3 py-1.5 text-xs min-h-[34px]"
+                      />
+                      <input
+                        aria-label="Edit project description"
+                        value={editDescription}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                        placeholder="Folder description (optional)"
+                        className="rounded-lg border border-edge bg-subtle text-ink px-3 py-1.5 text-xs min-h-[34px]"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingProject(false)}
+                        className="rounded-md border border-edge bg-subtle px-3 font-mono text-[10px] text-muted min-h-[30px]"
+                      >
+                        CANCEL
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingEdit}
+                        className="rounded-md bg-action text-white px-3 font-mono text-[10px] font-semibold min-h-[30px]"
+                      >
+                        {savingEdit ? 'SAVING…' : 'SAVE PROJECT'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {addingExisting && (
+                  <div className="rounded-lg border border-edge bg-surface p-3 space-y-2">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                      Click any library file to add it to {activeCollection.name}:
+                    </p>
+                    {(() => {
+                      const unfiled = docs.filter((d) => !activeCollection.document_ids.includes(d.id));
+                      return unfiled.length === 0 ? (
+                        <p className="font-mono text-[11px] text-muted">
+                          All library files are already in this project folder.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {unfiled.map((d) => (
+                            <button
+                              key={d.id}
+                              type="button"
+                              onClick={() => void toggleDocInCollection(activeCollection, d.id)}
+                              className="rounded-md border border-edge bg-subtle hover:border-action px-2.5 py-1 font-mono text-[10px] text-ink"
+                            >
+                              + {d.name}
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
             )}
           </div>
 
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-mono text-xs uppercase tracking-wider text-muted">
-              LIBRARY · {visibleDocs.length} FILES
+              {activeCollection
+                ? `${activeCollection.name.toUpperCase()} · ${visibleDocs.length} ${visibleDocs.length === 1 ? 'FILE' : 'FILES'}`
+                : `LIBRARY · ${visibleDocs.length} FILES`}
             </h2>
             <button
               type="button"
@@ -464,7 +741,9 @@ export default function Library({
           </div>
           {visibleDocs.length === 0 ? (
             <div className="rounded-xl border border-dashed border-edge bg-surface p-8 font-mono text-xs text-muted text-center">
-              {activeCollection ? 'NO FILES IN THIS COLLECTION YET' : 'NO DOCUMENTS YET'}
+              {activeCollection
+                ? 'NO FILES IN THIS PROJECT FOLDER YET · DRAG FILES ABOVE OR CLICK + ADD EXISTING FILES'
+                : 'NO DOCUMENTS YET'}
             </div>
           ) : (
             <div className="space-y-2.5">
@@ -515,6 +794,16 @@ export default function Library({
                       >
                         OPEN
                       </button>
+                      {activeCollection && (
+                        <button
+                          type="button"
+                          onClick={() => void toggleDocInCollection(activeCollection, doc.id)}
+                          aria-label={`Remove ${doc.name} from project`}
+                          className="rounded-lg border border-edge px-2.5 bg-subtle text-ink/80 font-mono text-[10px] min-h-[36px] hover:text-danger-ink hover:border-danger-edge transition-colors"
+                        >
+                          REMOVE
+                        </button>
+                      )}
                       {doc.status === 'failed' && !doc.is_demo && (
                         <button
                           type="button"
@@ -541,7 +830,7 @@ export default function Library({
                   {collections.length > 0 && (
                     <div className="border-t border-edge/60 px-4 py-1.5 flex flex-wrap items-center gap-1.5 bg-subtle/40">
                       <span className="font-mono text-[9px] uppercase tracking-wider text-muted mr-1">
-                        COLLECTIONS:
+                        PROJECTS:
                       </span>
                       {collections.map((col) => {
                         const member = col.document_ids.includes(doc.id);

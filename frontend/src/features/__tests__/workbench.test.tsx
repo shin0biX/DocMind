@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PageMap from '../pagemap/PageMap';
 import Ask from '../ask/Ask';
@@ -336,7 +336,7 @@ describe('EvidenceInspector, Compare & Collections', () => {
     expect(onInspect).toHaveBeenCalledTimes(1);
   });
 
-  it('filters documents by Research Collection and opens collection workspace', () => {
+  it('filters documents by Project folder and opens project workspace', () => {
     const onOpen = vi.fn();
     render(
       <Library
@@ -345,7 +345,7 @@ describe('EvidenceInspector, Compare & Collections', () => {
           { id: 'd2', name: 'other.pdf', status: 'ready', page_count: 2, chunk_count: 2 },
         ]}
         collections={[
-          { id: 'c1', name: 'Audit Pack', description: null, document_ids: ['d1'], document_count: 1, created_at: '2026-12-04T00:00:00Z' },
+          { id: 'c1', name: 'Audit Pack', description: 'Vendor audits', document_ids: ['d1'], document_count: 1, created_at: '2026-12-04T00:00:00Z' },
         ]}
         onOpen={onOpen}
         onRefresh={vi.fn()}
@@ -355,7 +355,86 @@ describe('EvidenceInspector, Compare & Collections', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Audit Pack (1)' }));
     expect(screen.getByText('audit-a.pdf')).toBeInTheDocument();
     expect(screen.queryByText('other.pdf')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'OPEN COLLECTION WORKSPACE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'OPEN PROJECT WORKSPACE' }));
     expect(onOpen).toHaveBeenCalledWith('d1', ['d1']);
+  });
+
+  it('creates a new Project folder and uploads a file straight into an open Project', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/api/v1/collections')) {
+        return new Response(
+          JSON.stringify({ id: 'proj-new', name: 'New Folder', description: 'Unit 2 slides', document_ids: [], document_count: 0, created_at: '2026-12-04T00:00:00Z' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/v1/documents')) {
+        return new Response(
+          JSON.stringify([{ id: 'doc-uploaded', name: 'Unit-2.ppt', status: 'uploaded' }]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.endsWith('/api/v1/collections/proj-1/documents')) {
+        return new Response(
+          JSON.stringify({ id: 'proj-1', name: 'HB Lectures', description: null, document_ids: ['doc-uploaded'], document_count: 1, created_at: '2026-12-04T00:00:00Z' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('{}', { status: 200 });
+    });
+
+    const onRefresh = vi.fn();
+    const onRefreshCollections = vi.fn();
+    const initialCols = [
+      { id: 'proj-1', name: 'HB Lectures', description: null, document_ids: [], document_count: 0, created_at: '2026-12-04T00:00:00Z' },
+    ];
+    const { rerender } = render(
+      <Library
+        docs={[]}
+        collections={initialCols}
+        onOpen={vi.fn()}
+        onRefresh={onRefresh}
+        onRefreshCollections={onRefreshCollections}
+      />
+    );
+
+    // Open project folder and upload a file directly into it
+    fireEvent.click(screen.getByRole('button', { name: 'HB Lectures (0)' }));
+    const fileInput = screen.getByLabelText('Choose files to upload');
+    const file = new File(['hello'], 'Unit-2.ppt', { type: 'application/vnd.ms-powerpoint' });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/collections/proj-1/documents',
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(onRefreshCollections).toHaveBeenCalled();
+    });
+
+    // Create a brand new project folder and verify App refreshes into it
+    fireEvent.click(screen.getByRole('button', { name: /\+ NEW PROJECT/i }));
+    fireEvent.change(screen.getByLabelText('Project name'), { target: { value: 'New Folder' } });
+    fireEvent.click(screen.getByRole('button', { name: 'CREATE PROJECT' }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/collections',
+        expect.objectContaining({ method: 'POST' })
+      );
+    });
+    rerender(
+      <Library
+        docs={[]}
+        collections={[
+          ...initialCols,
+          { id: 'proj-new', name: 'New Folder', description: 'Unit 2 slides', document_ids: [], document_count: 0, created_at: '2026-12-04T00:00:00Z' },
+        ]}
+        onOpen={vi.fn()}
+        onRefresh={onRefresh}
+        onRefreshCollections={onRefreshCollections}
+      />
+    );
+    expect(await screen.findByRole('heading', { name: 'New Folder' })).toBeInTheDocument();
+    fetchMock.mockRestore();
   });
 });

@@ -120,6 +120,42 @@ def test_pptx_parsing_slides_tables_and_notes(tmp_path):
     assert legacy["slides"][0]["title"] == "Roadmap"
 
 
+def test_find_soffice_and_isolated_user_profile(monkeypatch, tmp_path):
+    from app.services import parsers
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        outdir = cmd[cmd.index("--outdir") + 1]
+        out_file = parsers.Path(outdir) / "sample.pdf"
+        out_file.write_bytes(b"%PDF-1.4\n%%EOF\n")
+
+        class _Res:
+            returncode = 0
+
+        return _Res()
+
+    monkeypatch.setattr(parsers.shutil, "which", lambda _name: None)
+    fake_app = tmp_path / "soffice"
+    fake_app.write_text("#!/bin/sh\n")
+    orig_path = parsers.Path
+    monkeypatch.setattr(
+        parsers,
+        "Path",
+        lambda p: fake_app if p == "/Applications/LibreOffice.app/Contents/MacOS/soffice" else orig_path(p),
+    )
+    assert parsers._find_soffice() == str(fake_app)
+
+    monkeypatch.setattr(parsers.subprocess, "run", fake_run)
+    pdf_path = parsers._convert_with_soffice(str(tmp_path / "sample.ppt"), "pdf")
+    assert pdf_path is not None and pdf_path.endswith("sample.pdf")
+    assert any(arg.startswith("-env:UserInstallation=file://") for arg in calls[0])
+    assert "--norestore" in calls[0]
+    assert "--nolockcheck" in calls[0]
+    parsers.shutil.rmtree(parsers.Path(pdf_path).parent, ignore_errors=True)
+
+
 def test_xlsx_parsing_creates_markdown_tables(tmp_path):
     from openpyxl import Workbook
 

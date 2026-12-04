@@ -115,6 +115,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
   const [isPdf, setIsPdf] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [slideDeck, setSlideDeck] = useState<SlideDeck | null>(null);
+  const [loadingSlides, setLoadingSlides] = useState(false);
   const [showRawText, setShowRawText] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState('');
@@ -128,6 +129,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
     setIsPdf(false);
     setImageUrl(null);
     setSlideDeck(null);
+    setLoadingSlides(false);
     setShowRawText(false);
     setZoom(1);
     setError('');
@@ -145,6 +147,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
           return;
         }
         if (PPT_MIMES.has(contentType)) {
+          setLoadingSlides(true);
           try {
             const previewRes = await fetchAuth(`/api/v1/documents/${documentId}/preview`);
             const prevType = (previewRes.headers.get('content-type') || '').toLowerCase();
@@ -159,6 +162,8 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
             }
           } catch {
             // Fall through to structured visual slide deck
+          } finally {
+            if (!cancelled) setLoadingSlides(false);
           }
           const slidesRes = await fetchAuth(`/api/v1/documents/${documentId}/slides`);
           if (slidesRes.ok && !cancelled) {
@@ -321,6 +326,10 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
           <div className="rounded-xl border border-dashed border-edge bg-surface p-8 font-mono text-sm text-muted text-center">
             {error}
           </div>
+        ) : loadingSlides ? (
+          <div className="rounded-xl border border-edge bg-surface p-10 font-mono text-xs text-muted text-center max-w-2xl mx-auto">
+            RENDERING ORIGINAL SLIDES VIA LIBREOFFICE…
+          </div>
         ) : isPdf ? (
           <div className="relative w-fit mx-auto">
             <canvas
@@ -346,8 +355,9 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
           <div className="mx-auto space-y-4" style={{ maxWidth: `${Math.round(880 * zoom)}px` }}>
             <div
               aria-label={`Slide ${activeSlide.slide_no}`}
-              className="relative w-full rounded-xl border border-edge shadow-sheet overflow-hidden text-slate-900"
+              className="relative w-full rounded-xl border border-edge shadow-sheet overflow-y-auto text-slate-900"
               style={{
+                minHeight: '360px',
                 aspectRatio: String(slideDeck?.aspect_ratio || 1.7778),
                 backgroundColor: activeSlide.bg_color || '#FFFFFF',
               }}

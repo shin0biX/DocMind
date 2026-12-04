@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import uuid
@@ -23,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+_PREVIEW_LOCKS: dict[str, asyncio.Lock] = {}
 
 _INLINE_SAFE_MIMES = {
     "application/pdf",
@@ -162,7 +164,10 @@ async def get_document(document_id: str, user_id: str = Depends(get_current_user
 @router.get("/{document_id}/file")
 async def get_file(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     doc = await _get_doc(document_id, user_id, db, allow_demo=True)
-    data = await get_storage().get(doc.storage_key)
+    try:
+        data = await get_storage().get(doc.storage_key)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Document file not found")
     disposition = "inline" if doc.mime_type in _INLINE_SAFE_MIMES else "attachment"
     safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", Path(doc.name).name) or "document"
     return Response(
@@ -197,24 +202,35 @@ async def get_pdf_preview(
     db: AsyncSession = Depends(get_db),
 ):
     doc = await _get_doc(document_id, user_id, db, allow_demo=True)
+    storage = get_storage()
     if doc.mime_type == "application/pdf":
-        data = await get_storage().get(doc.storage_key)
+        try:
+            data = await storage.get(doc.storage_key)
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="Document file not found")
         return Response(content=data, media_type="application/pdf")
     if doc.mime_type not in {PPT_MIME, PPTX_MIME}:
         return Response(status_code=204)
-    storage = get_storage()
+
     preview_key = f"{doc.storage_key}.preview.pdf"
-    try:
-        cached = await storage.get(preview_key)
-        return Response(content=cached, media_type="application/pdf")
-    except Exception:
-        pass
-    raw = await storage.get(doc.storage_key)
-    pdf_bytes = convert_office_to_pdf(raw, Path(doc.name).suffix or ".pptx")
-    if not pdf_bytes:
-        return Response(status_code=204)
-    await storage.put(preview_key, pdf_bytes)
-    return Response(content=pdf_bytes, media_type="application/pdf")
+    lock = _PREVIEW_LOCKS.setdefault(doc.id, asyncio.Lock())
+    async with lock:
+        try:
+            cached = await storage.get(preview_key)
+            return Response(content=cached, media_type="application/pdf")
+        except Exception:
+            pass
+        try:
+            raw = await storage.get(doc.storage_key)
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="Document file not found")
+        pdf_bytes = await asyncio.to_thread(
+            convert_office_to_pdf, raw, Path(doc.name).suffix or ".pptx"
+        )
+        if not pdf_bytes:
+            return Response(status_code=204)
+        await storage.put(preview_key, pdf_bytes)
+        return Response(content=pdf_bytes, media_type="application/pdf")
 
 
 @router.get("/{document_id}/slides")
@@ -226,7 +242,10 @@ async def get_slides(
     doc = await _get_doc(document_id, user_id, db, allow_demo=True)
     if doc.mime_type not in {PPT_MIME, PPTX_MIME}:
         raise HTTPException(status_code=400, detail="Document is not a presentation")
-    raw = await get_storage().get(doc.storage_key)
+    try:
+        raw = await get_storage().get(doc.storage_key)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Document file not found")
     pages = (
         await db.execute(
             select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)

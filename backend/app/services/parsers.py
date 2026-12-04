@@ -277,14 +277,35 @@ def parse_xlsx(path: str) -> list[PageText]:
     return virtual_pages("\n\n".join(blocks))
 
 
+def _find_soffice() -> str | None:
+    found = shutil.which("soffice") or shutil.which("libreoffice")
+    if found:
+        return found
+    mac_app = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
+    return str(mac_app) if mac_app.exists() else None
+
+
 def _convert_with_soffice(path: str, target_ext: str) -> str | None:
-    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    soffice = _find_soffice()
     if not soffice:
         return None
     tmp_dir = tempfile.mkdtemp(prefix="docmind-conv-")
+    profile_dir = tempfile.mkdtemp(prefix="docmind-lo-prof-")
     try:
         res = subprocess.run(
-            [soffice, "--headless", "--convert-to", target_ext, "--outdir", tmp_dir, path],
+            [
+                soffice,
+                f"-env:UserInstallation=file://{profile_dir}",
+                "--headless",
+                "--norestore",
+                "--nolockcheck",
+                "--nodefault",
+                "--convert-to",
+                target_ext,
+                "--outdir",
+                tmp_dir,
+                path,
+            ],
             capture_output=True,
             text=True,
             timeout=120,
@@ -301,6 +322,8 @@ def _convert_with_soffice(path: str, target_ext: str) -> str | None:
     except Exception:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         return None
+    finally:
+        shutil.rmtree(profile_dir, ignore_errors=True)
 
 
 def _ole2_word_text(path: str) -> str:

@@ -1215,6 +1215,11 @@ async def test_presentation_slides_endpoint_and_tenancy(
         # Another user gets 404.
         assert (await client.get(f"/api/v1/documents/{doc_id}/slides", headers=h2)).status_code == 404
         assert (await client.get(f"/api/v1/documents/{doc_id}/preview", headers=h2)).status_code == 404
+
+        # Missing underlying storage file returns 404 cleanly instead of 500.
+        (tmp_path / storage_key).unlink()
+        assert (await client.get(f"/api/v1/documents/{doc_id}/slides", headers=h1)).status_code == 404
+        assert (await client.get(f"/api/v1/documents/{doc_id}/preview", headers=h1)).status_code == 404
     finally:
         await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})

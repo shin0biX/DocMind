@@ -12,20 +12,43 @@ test('collections, cross-document comparison side-by-side, and evidence inspecto
       ],
     })
   );
-  await page.route('**/api/v1/collections', (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: 'col-1',
-          name: 'Contracts Pack',
-          description: null,
-          document_ids: ['doc-a', 'doc-b'],
-          document_count: 2,
-          created_at: '2026-12-04T00:00:00Z',
-        },
-      ],
-    })
-  );
+  let projects = [
+    {
+      id: 'col-1',
+      name: 'Contracts Pack',
+      description: 'Master agreements',
+      document_ids: ['doc-a', 'doc-b'],
+      document_count: 2,
+      created_at: '2026-12-04T00:00:00Z',
+    },
+  ];
+  await page.route('**/api/v1/collections', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as { name: string; description?: string | null; document_ids?: string[] };
+      const created = {
+        id: 'col-new',
+        name: body.name,
+        description: body.description ?? null,
+        document_ids: body.document_ids ?? [],
+        document_count: (body.document_ids ?? []).length,
+        created_at: '2026-12-04T00:00:01Z',
+      };
+      projects = [created, ...projects];
+      await route.fulfill({ json: created });
+      return;
+    }
+    await route.fulfill({ json: projects });
+  });
+  await page.route('**/api/v1/collections/*', async (route) => {
+    if (route.request().method() === 'PATCH') {
+      const body = route.request().postDataJSON() as { name?: string; description?: string | null };
+      const id = route.request().url().split('/').pop()!;
+      projects = projects.map((p) => (p.id === id ? { ...p, ...body } : p));
+      await route.fulfill({ json: projects.find((p) => p.id === id) });
+      return;
+    }
+    await route.fulfill({ status: 200, json: { ok: true } });
+  });
   await page.route('**/api/v1/documents/doc-a/pages', (route) =>
     route.fulfill({
       json: [{ page_no: 1, text: 'Termination requires 30 days written notice.', width: 595, height: 842 }],
@@ -96,8 +119,20 @@ test('collections, cross-document comparison side-by-side, and evidence inspecto
   );
 
   await page.goto('/');
+  // Create a new project folder, rename it, then switch back to Contracts Pack.
+  await page.getByRole('button', { name: /\+ NEW PROJECT/i }).click();
+  await page.getByLabel('Project name').fill('Temp Folder');
+  await page.getByLabel('Project description').fill('Initial notes');
+  await page.getByRole('button', { name: 'CREATE PROJECT' }).click();
+  await expect(page.getByRole('heading', { name: 'Temp Folder', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'EDIT PROJECT' }).click();
+  await page.getByLabel('Edit project name').fill('Renamed Folder');
+  await page.getByRole('button', { name: 'SAVE PROJECT' }).click();
+  await expect(page.getByRole('heading', { name: 'Renamed Folder', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /← ALL FILES/i }).click();
+
   await page.getByRole('button', { name: 'Contracts Pack (2)' }).click();
-  await page.getByRole('button', { name: 'OPEN COLLECTION WORKSPACE' }).click();
+  await page.getByRole('button', { name: 'OPEN PROJECT WORKSPACE' }).click();
 
   // Evidence Inspector flow
   await page.getByRole('textbox', { name: 'ASK THIS DOCUMENT' }).fill('What is the notice period?');

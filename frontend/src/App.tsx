@@ -620,7 +620,7 @@ function Workbench() {
                 {collections.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
-                      COLLECTIONS
+                      PROJECTS
                     </p>
                     {collections.map((col) => (
                       <button
@@ -688,7 +688,7 @@ function Workbench() {
                     onClick={() => useAppStore.getState().setActiveDocument(null)}
                     className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
                   >
-                    + Upload / Manage Collections
+                    + Upload / Manage Projects
                   </button>
                 </div>
               </div>

@@ -2,14 +2,14 @@
 
 **Ask your documents. Get answers with validated citations.**
 
-DocMind is a document workbench: upload PDF, DOC/DOCX, PPT/PPTX, XLSX, RTF, Markdown, CSV/TSV, JSON/JSONL, HTML, XML, YAML, TXT/LOG files, or scanned images (PNG/JPEG/WEBP), organize files into **Research Collections**, ask grounded questions across one or multiple documents (with page-level evidence, a dedicated **Evidence Inspector**, and **Cross-Document Side-by-Side Comparison**), inspect structured outlines & key metrics, generate summaries, export reports to PDF/Markdown, and switch AI providers/models + API keys straight from Settings. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
+DocMind is a document workbench: upload PDF, DOC/DOCX, PPT/PPTX, XLSX, RTF, Markdown, CSV/TSV, JSON/JSONL, HTML, XML, YAML, TXT/LOG files, or scanned images (PNG/JPEG/WEBP), organize files into **Projects / Research Folders** (uploading straight into folders, adding/removing files, renaming, or opening a whole folder together), ask grounded questions across one or multiple documents (with page-level evidence, a dedicated **Evidence Inspector**, and **Cross-Document Side-by-Side Comparison**), inspect structured outlines & key metrics, generate summaries, export reports to PDF/Markdown, and switch AI providers/models + API keys straight from Settings. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
 
 ## Why it's different
 
 1. **Page Map & Evidence-Linked Answers** — every page is a tile; the pages that hold the answer light up, and clicking `[n]` jumps straight to that document + page and highlights the bounding boxes.
 2. **Evidence Inspector** — dedicated inspector showing verified source status, surrounding before/after context, and per-sentence claim grounding.
 3. **Cross-Document Comparison** — compares claims between two documents, surfaces contradictions vs aligned points, and displays both passages in side-by-side PDF viewers.
-4. **Research Collections** — save named document packs, filter the library, and open a whole collection directly into multi-document Q&A.
+4. **Projects & Folders** — create project folders in Library, upload or move files straight inside any folder, rename/edit descriptions, and open an entire project into multi-document Q&A.
 5. **Cost per query & Evals** — shown in the UI with daily spend caps; retrieval and faithfulness are measured, not guessed.
 
 ## Architecture
@@ -72,7 +72,7 @@ DocMind validates uploads by both extension and file content (magic bytes / ZIP 
 
 - **PDF** (`.pdf`): PyMuPDF word/bbox reading-order extraction, pdfplumber Markdown tables, plus vision + Tesseract OCR fallback for scanned or image-heavy pages.
 - **Word & Rich Text** (`.docx`, `.doc`, `.rtf`): body-order paragraphs, headings, and Markdown tables (`.doc` prefers `soffice`/`textutil`/`antiword` with a pure-Python `olefile` fallback).
-- **Presentations & Spreadsheets** (`.pptx`, `.ppt`, `.xlsx`): slide-per-page text + speaker notes (`.ppt` includes an `olefile` `PowerPoint Document` fallback) and sheet-by-sheet Markdown tables.
+- **Presentations & Spreadsheets** (`.pptx`, `.ppt`, `.xlsx`): slide-per-page text + speaker notes, positioned 16:9 slide previews (with optional LibreOffice `soffice` exact-layout PDF preview or structured slide-card fallback), and sheet-by-sheet Markdown tables.
 - **Structured & Plain Text** (`.md`, `.markdown`, `.txt`, `.log`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.html`, `.htm`, `.xml`, `.yaml`, `.yml`).
 - **Images** (`.png`, `.jpg`, `.jpeg`, `.webp`): transcribed via vision OCR / Tesseract and previewed inline beside extracted text.
 
