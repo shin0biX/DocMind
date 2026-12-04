@@ -312,6 +312,8 @@ async def test_budget_cap_and_chat_sse_order(
         assert names.index("sources") < names.index("token") < names.index("citations") < names.index("done")
         citations_payload = dict(events)["citations"]
         assert citations_payload["citations"][0]["chunk_id"] == chunk_id
+        assert citations_payload["citations"][0]["verified"] is True
+        assert len(citations_payload["claims"]) >= 1
         assert dict(events)["done"]["ok"] is True
 
         # Abstain on unmatched query
@@ -999,4 +1001,161 @@ async def test_upload_size_defaults_usage_limits_and_413_error(
     finally:
         await db_session.execute(text("DELETE FROM documents WHERE user_id = :u"), {"u": user_id})
         await db_session.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_collections_crud_tenancy_and_cascade_cleanup(
+    client: AsyncClient, db_session: AsyncSession
+):
+    g1 = await client.post("/api/v1/auth/guest")
+    u1 = decode_token(g1.json()["access_token"])["sub"]
+    h1 = {"Authorization": f"Bearer {g1.json()['access_token']}"}
+
+    g2 = await client.post("/api/v1/auth/guest")
+    u2 = decode_token(g2.json()["access_token"])["sub"]
+    h2 = {"Authorization": f"Bearer {g2.json()['access_token']}"}
+
+    d1 = str(uuid.uuid4())
+    d2 = str(uuid.uuid4())
+
+    try:
+        db_session.add(Document(
+            id=d1, user_id=u1, name="alpha.txt", mime_type="text/plain",
+            size_bytes=12, file_hash=uuid.uuid4().hex, storage_key=f"test/{d1}.txt",
+            status="ready", page_count=1, chunk_count=0, is_demo=False,
+        ))
+        db_session.add(Document(
+            id=d2, user_id=u1, name="beta.txt", mime_type="text/plain",
+            size_bytes=12, file_hash=uuid.uuid4().hex, storage_key=f"test/{d2}.txt",
+            status="ready", page_count=1, chunk_count=0, is_demo=False,
+        ))
+        await db_session.commit()
+
+        created = await client.post(
+            "/api/v1/collections",
+            headers=h1,
+            json={"name": "Q4 Audits", "description": "Audit files", "document_ids": [d1]},
+        )
+        assert created.status_code == 200
+        col = created.json()
+        cid = col["id"]
+        assert col["name"] == "Q4 Audits"
+        assert col["document_ids"] == [d1]
+        assert col["document_count"] == 1
+
+        added = await client.post(
+            f"/api/v1/collections/{cid}/documents",
+            headers=h1,
+            json={"document_id": d2},
+        )
+        assert added.status_code == 200
+        assert added.json()["document_count"] == 2
+
+        renamed = await client.patch(
+            f"/api/v1/collections/{cid}",
+            headers=h1,
+            json={"name": "Vendor Audits"},
+        )
+        assert renamed.status_code == 200
+        assert renamed.json()["name"] == "Vendor Audits"
+
+        # User 2 must see 404 on User 1's collection and cannot attach User 1's doc.
+        assert (await client.patch(
+            f"/api/v1/collections/{cid}", headers=h2, json={"name": "Hijack"}
+        )).status_code == 404
+        assert (await client.delete(f"/api/v1/collections/{cid}", headers=h2)).status_code == 404
+        assert (await client.post(
+            "/api/v1/collections", headers=h2, json={"name": "Steal", "document_ids": [d1]}
+        )).status_code == 404
+        assert (await client.get("/api/v1/collections", headers=h2)).json() == []
+
+        removed = await client.delete(f"/api/v1/collections/{cid}/documents/{d2}", headers=h1)
+        assert removed.status_code == 200
+        assert removed.json()["document_ids"] == [d1]
+
+        deleted = await client.delete(f"/api/v1/collections/{cid}", headers=h1)
+        assert deleted.status_code == 200
+        assert await db_session.get(Document, d1) is not None
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_cross_document_compare_contradiction_and_tenancy(
+    client: AsyncClient, db_session: AsyncSession
+):
+    g1 = await client.post("/api/v1/auth/guest")
+    u1 = decode_token(g1.json()["access_token"])["sub"]
+    h1 = {"Authorization": f"Bearer {g1.json()['access_token']}"}
+
+    g2 = await client.post("/api/v1/auth/guest")
+    u2 = decode_token(g2.json()["access_token"])["sub"]
+    h2 = {"Authorization": f"Bearer {g2.json()['access_token']}"}
+
+    doc_a = str(uuid.uuid4())
+    doc_b = str(uuid.uuid4())
+
+    try:
+        text_a = "Termination requires 30 days written notice before renewal."
+        text_b = "Termination requires 60 days written notice before renewal."
+        db_session.add_all([
+            Document(
+                id=doc_a, user_id=u1, name="msa_2025.txt", mime_type="text/plain",
+                size_bytes=len(text_a), file_hash=uuid.uuid4().hex, storage_key=f"test/{doc_a}.txt",
+                status="ready", page_count=1, chunk_count=1, is_demo=False,
+            ),
+            Document(
+                id=doc_b, user_id=u1, name="msa_2026.txt", mime_type="text/plain",
+                size_bytes=len(text_b), file_hash=uuid.uuid4().hex, storage_key=f"test/{doc_b}.txt",
+                status="ready", page_count=1, chunk_count=1, is_demo=False,
+            ),
+            DocPage(id=str(uuid.uuid4()), document_id=doc_a, page_no=1, text=text_a, char_count=len(text_a), is_scanned=False),
+            DocPage(id=str(uuid.uuid4()), document_id=doc_b, page_no=1, text=text_b, char_count=len(text_b), is_scanned=False),
+            Chunk(
+                id=str(uuid.uuid4()), document_id=doc_a, user_id=u1, ordinal=0,
+                text=text_a, token_count=10, section_title="Termination",
+                page_start=1, page_end=1, char_start=0, char_end=len(text_a),
+                bboxes=[{"page": 1, "x0": 0.1, "y0": 0.1, "x1": 0.8, "y1": 0.2}],
+                embedding=[0.0] * settings.embedding_dim,
+            ),
+            Chunk(
+                id=str(uuid.uuid4()), document_id=doc_b, user_id=u1, ordinal=0,
+                text=text_b, token_count=10, section_title="Termination",
+                page_start=1, page_end=1, char_start=0, char_end=len(text_b),
+                bboxes=[{"page": 1, "x0": 0.1, "y0": 0.1, "x1": 0.8, "y1": 0.2}],
+                embedding=[0.0] * settings.embedding_dim,
+            ),
+        ])
+        await db_session.commit()
+
+        res = await client.post(
+            "/api/v1/compare",
+            headers=h1,
+            json={"document_ids": [doc_a, doc_b], "topic": "Termination notice period"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["doc_a"]["name"] == "msa_2025.txt"
+        assert body["doc_b"]["name"] == "msa_2026.txt"
+        assert body["counts"]["contradiction"] >= 1
+        first = body["comparisons"][0]
+        assert first["status"] == "contradiction"
+        assert first["source_a"]["verified"] is True
+        assert first["source_a"]["page"] == 1
+        assert first["source_b"]["verified"] is True
+        assert first["source_b"]["page"] == 1
+
+        # Cross-tenant compare must return 404.
+        forbidden = await client.post(
+            "/api/v1/compare",
+            headers=h2,
+            json={"document_ids": [doc_a, doc_b], "topic": "Notice"},
+        )
+        assert forbidden.status_code == 404
+    finally:
+        await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.commit()

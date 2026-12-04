@@ -11,11 +11,20 @@ from uuid import uuid4
 from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Conversation, ConversationDocument, Document, Message, UsageLedger
+from app.models import (
+    Chunk,
+    Conversation,
+    ConversationDocument,
+    DocPage,
+    Document,
+    Message,
+    UsageLedger,
+)
 from app.providers.llm import get_llm_provider
 from app.services.budget import compute_cost, enforce_cap
 from app.services.chunking import count_tokens
-from app.services.citations import grounding, parse_headline, parse_markers
+from app.services.citations import claims_breakdown, grounding, parse_headline, parse_markers
+from app.services.extract import verify_quote
 from app.services.general import general_messages
 from app.services.model_config import (
     active_chat_model,
@@ -114,6 +123,87 @@ def build_sources(chunks: list[Retrieved]) -> str:
             f"[{index}] (doc: {chunk.document_name}, page: {page}{section})\n{chunk.text}"
         )
     return "\n\n".join(blocks)
+
+
+async def _enrich_citations(
+    db: AsyncSession,
+    chunks: list[Retrieved],
+    valid: set[int],
+) -> list[dict]:
+    if not valid:
+        return []
+    cited = [(n, chunks[n - 1]) for n in sorted(valid)]
+    chunk_ids = [c.id for _, c in cited]
+    doc_ids = list({c.document_id for _, c in cited})
+
+    # Fetch ordinals + adjacent chunks for surrounding context and page texts for quote verification.
+    chunk_rows = (
+        await db.execute(select(Chunk.id, Chunk.document_id, Chunk.ordinal).where(Chunk.id.in_(chunk_ids)))
+    ).all()
+    ordinal_by_id = {str(cid): int(ord_no) for cid, _, ord_no in chunk_rows}
+    wanted_pairs: set[tuple[str, int]] = set()
+    for _, c in cited:
+        ord_no = ordinal_by_id.get(c.id)
+        if ord_no is not None:
+            if ord_no > 0:
+                wanted_pairs.add((c.document_id, ord_no - 1))
+            wanted_pairs.add((c.document_id, ord_no + 1))
+
+    neighbor_text: dict[tuple[str, int], str] = {}
+    if wanted_pairs:
+        ordinals = {ord_no for _, ord_no in wanted_pairs}
+        neighbors = (
+            await db.execute(
+                select(Chunk.document_id, Chunk.ordinal, Chunk.text).where(
+                    Chunk.document_id.in_(doc_ids),
+                    Chunk.ordinal.in_(ordinals),
+                )
+            )
+        ).all()
+        for did, ord_no, txt in neighbors:
+            neighbor_text[(str(did), int(ord_no))] = str(txt)
+
+    page_nos = list({c.page_start for _, c in cited})
+    pages = (
+        await db.execute(
+            select(DocPage.document_id, DocPage.page_no, DocPage.text).where(
+                DocPage.document_id.in_(doc_ids),
+                DocPage.page_no.in_(page_nos),
+            )
+        )
+    ).all()
+    page_text_map = {(str(did), int(pno)): str(txt) for did, pno, txt in pages}
+
+    out: list[dict] = []
+    for n, c in cited:
+        ord_no = ordinal_by_id.get(c.id)
+        before_raw = neighbor_text.get((c.document_id, ord_no - 1), "") if ord_no is not None else ""
+        after_raw = neighbor_text.get((c.document_id, ord_no + 1), "") if ord_no is not None else ""
+        before = before_raw[-220:].lstrip() if before_raw else ""
+        after = after_raw[:220].rstrip() if after_raw else ""
+        snippet = c.text[:300]
+        page_txt = page_text_map.get((c.document_id, c.page_start), "")
+        is_verified = bool(page_txt and verify_quote(snippet[:140], page_txt, threshold=0.85))
+        if not is_verified and page_txt:
+            is_verified = bool(verify_quote(c.text[:80], page_txt, threshold=0.8))
+        out.append({
+            "n": n,
+            "chunk_id": c.id,
+            "document_id": c.document_id,
+            "document_name": c.document_name,
+            "page_start": c.page_start,
+            "page_end": c.page_end,
+            "section": c.section_title,
+            "bboxes": c.bboxes,
+            "char_start": c.char_start,
+            "char_end": c.char_end,
+            "snippet": snippet,
+            "context_before": before,
+            "context_after": after,
+            "verified": is_verified,
+            "verification_status": "verified" if is_verified else "partial",
+        })
+    return out
 
 
 async def with_sse_heartbeats(
@@ -375,15 +465,8 @@ async def chat(
         answer = "".join(answer_parts)
         valid = set(parse_markers(answer, len(chunks)))
         supported, total = grounding(answer, valid)
-        citations = [
-            {"n": n, "chunk_id": chunks[n - 1].id, "document_id": chunks[n - 1].document_id,
-             "document_name": chunks[n - 1].document_name,
-             "page_start": chunks[n - 1].page_start, "page_end": chunks[n - 1].page_end,
-             "section": chunks[n - 1].section_title, "bboxes": chunks[n - 1].bboxes,
-             "char_start": chunks[n - 1].char_start, "char_end": chunks[n - 1].char_end,
-             "snippet": chunks[n - 1].text[:300]}
-            for n in sorted(valid)
-        ]
+        claims = claims_breakdown(answer, valid)
+        citations = await _enrich_citations(db, chunks, valid)
         headline, _body_text = parse_headline(answer)
         prompt_tokens = count_tokens(prompt) + count_tokens(SYSTEM_PROMPT)
         completion_tokens = count_tokens(answer)
@@ -398,11 +481,20 @@ async def chat(
             "headline": headline,
         }
         await record_usage("chat", prompt_tokens, completion_tokens, cost)
-        yield sse("citations", {"citations": citations,
-                                "grounding": {"supported": supported, "total": total}})
+        yield sse("citations", {
+            "citations": citations,
+            "grounding": {"supported": supported, "total": total},
+            "claims": claims,
+        })
         yield sse("usage", usage)
-        await persist(answer, headline, citations,
-                      {"supported": supported, "total": total}, heat, usage)
+        await persist(
+            answer,
+            headline,
+            citations,
+            {"supported": supported, "total": total, "claims": claims},
+            heat,
+            usage,
+        )
         yield sse("done", {"ok": True})
 
     return StreamingResponse(

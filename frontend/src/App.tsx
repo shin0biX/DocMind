@@ -5,10 +5,12 @@ import { useAppStore } from './app/store';
 import { resolveTheme } from './lib/theme';
 import PageMap from './features/pagemap/PageMap';
 import Viewer, { type ViewerHighlight } from './features/viewer/Viewer';
-import Ask, { type Citation } from './features/ask/Ask';
+import Ask, { type Citation, type ClaimItem } from './features/ask/Ask';
+import EvidenceInspector from './features/evidence/EvidenceInspector';
+import Compare, { type CompareItem, type CompareReport } from './features/compare/Compare';
 import Summary from './features/summary/Summary';
 import Outline from './features/outline/Outline';
-import Library from './features/library/Library';
+import Library, { type CollectionItem } from './features/library/Library';
 import ApiDrawer from './features/api-drawer/ApiDrawer';
 import HistoryDrawer from './features/history/HistoryDrawer';
 import AuthModal from './features/auth/AuthModal';
@@ -18,6 +20,18 @@ import { DEMO_FLAG, DEMO_QUESTION, replay } from './features/demo/replay';
 
 interface Doc { id: string; name: string; status: string; page_count: number | null; chunk_count: number; is_demo: boolean }
 interface Page { page_no: number; text: string; width: number | null; height: number | null; is_scanned?: boolean; ocr_failed?: boolean }
+
+interface CompareSplitState {
+  active: boolean;
+  docAId: string;
+  docAName: string;
+  pageA: number;
+  hlA: ViewerHighlight | null;
+  docBId: string;
+  docBName: string;
+  pageB: number;
+  hlB: ViewerHighlight | null;
+}
 
 async function fetchSSE(body: unknown, handlers: Record<string, (d: any) => void>, signal?: AbortSignal) {
   const payload = JSON.stringify(body);
@@ -90,18 +104,20 @@ function Workbench() {
   const isDark = resolveTheme(theme) === 'dark';
 
   const [authReady, setAuthReady] = useState(false);
-  const [tab, setTab] = useState<'ask' | 'summary' | 'outline'>('ask');
+  const [tab, setTab] = useState<'ask' | 'compare' | 'evidence' | 'summary' | 'outline'>('ask');
   const [railTab, setRailTab] = useState<'pages' | 'sources'>('pages');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [panelWidth, setPanelWidth] = useState(440);
+  const [panelWidth, setPanelWidth] = useState(460);
   const [apiOpen, setApiOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
   const [activeModel, setActiveModel] = useState('');
   const [uploadLimits, setUploadLimits] = useState({ maxUploadMb: 100, accountMaxUploadMb: 100, isGuest: false });
+  const [collections, setCollections] = useState<CollectionItem[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [viewerDocId, setViewerDocId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [highlight, setHighlight] = useState<ViewerHighlight | null>(null);
   const [heat, setHeat] = useState<Record<string, number>>({});
@@ -110,15 +126,21 @@ function Workbench() {
   const [answer, setAnswer] = useState('');
   const [headline, setHeadline] = useState('');
   const [citations, setCitations] = useState<Citation[]>([]);
+  const [claims, setClaims] = useState<ClaimItem[]>([]);
+  const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
   const [grounding, setGrounding] = useState<any>(null);
   const [usage, setUsage] = useState<any>(null);
   const [pinnedQuestion, setPinnedQuestion] = useState('');
   const [askError, setAskError] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [history, setHistory] = useState<Array<{ role: string; content: string }>>([]);
+  const [compareSplit, setCompareSplit] = useState<CompareSplitState | null>(null);
+
   const ctrl = useRef<AbortController | null>(null);
   const askTimer = useRef<number | null>(null);
   const prevActiveId = useRef<string | null>(null);
+  const pendingContextRef = useRef<string[] | null>(null);
+  const docsRef = useRef<Doc[]>([]);
 
   useEffect(() => {
     if (localStorage.getItem('dm_access')) {
@@ -133,6 +155,18 @@ function Workbench() {
       })
       .finally(() => setAuthReady(true));
   }, []);
+
+  const refreshCollections = () => {
+    const token = localStorage.getItem('dm_access');
+    if (!token) return;
+    fetch('/api/v1/collections', { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json() as CollectionItem[];
+        if (Array.isArray(data)) setCollections(data);
+      })
+      .catch(() => {});
+  };
 
   const refreshSessionMeta = () => {
     const token = localStorage.getItem('dm_access');
@@ -157,6 +191,7 @@ function Workbench() {
         }
       })
       .catch(() => {});
+    refreshCollections();
   };
 
   useEffect(() => {
@@ -169,21 +204,53 @@ function Workbench() {
     queryFn: () => api('/documents'),
     enabled: authReady,
   });
-  const doc = docs.find((d) => d.id === activeId);
-  const { data: pages = [] } = useQuery<Page[]>({
+  docsRef.current = docs;
+
+  const primaryDoc = docs.find((d) => d.id === activeId);
+  const effectiveViewerId = viewerDocId ?? activeId;
+  const viewerDoc = docs.find((d) => d.id === effectiveViewerId);
+
+  const { data: primaryPages = [] } = useQuery<Page[]>({
     queryKey: ['pages', activeId],
     queryFn: () => api(`/documents/${activeId}/pages`),
     enabled: !!activeId,
   });
 
+  const { data: viewerPages = [] } = useQuery<Page[]>({
+    queryKey: ['pages', effectiveViewerId],
+    queryFn: () => api(`/documents/${effectiveViewerId}/pages`),
+    enabled: !!effectiveViewerId && effectiveViewerId !== activeId,
+  });
+
+  const currentViewerPages = effectiveViewerId === activeId ? primaryPages : viewerPages;
+
+  const { data: comparePagesA = [] } = useQuery<Page[]>({
+    queryKey: ['pages', compareSplit?.docAId],
+    queryFn: () => api(`/documents/${compareSplit!.docAId}/pages`),
+    enabled: Boolean(tab === 'compare' && compareSplit?.active && compareSplit.docAId),
+  });
+  const { data: comparePagesB = [] } = useQuery<Page[]>({
+    queryKey: ['pages', compareSplit?.docBId],
+    queryFn: () => api(`/documents/${compareSplit!.docBId}/pages`),
+    enabled: Boolean(tab === 'compare' && compareSplit?.active && compareSplit.docBId),
+  });
+
   useEffect(() => {
     const prev = prevActiveId.current;
     prevActiveId.current = activeId;
-    setSelectedDocIds(activeId ? [activeId] : []);
+    const presetCtx = pendingContextRef.current;
+    pendingContextRef.current = null;
+    if (presetCtx && presetCtx.length) {
+      setSelectedDocIds(Array.from(new Set(activeId ? [activeId, ...presetCtx] : presetCtx)));
+    } else {
+      setSelectedDocIds(activeId ? [activeId] : []);
+    }
+    setViewerDocId(activeId);
     setConversationId(null);
     setHistory([]);
     setHighlight(null);
     setPage(1);
+    setCompareSplit(null);
     if (prev !== null && prev !== activeId) {
       if (askTimer.current) window.clearTimeout(askTimer.current);
       ctrl.current?.abort();
@@ -192,6 +259,8 @@ function Workbench() {
       setAnswer('');
       setHeadline('');
       setCitations([]);
+      setClaims([]);
+      setInspectedIdx(null);
       setGrounding(null);
       setUsage(null);
       setHeat({});
@@ -211,6 +280,18 @@ function Workbench() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const jumpToCitation = (c: Citation) => {
+    if (
+      c.document_id &&
+      docsRef.current.some((d) => d.id === c.document_id) &&
+      c.document_id !== effectiveViewerId
+    ) {
+      setViewerDocId(c.document_id);
+    }
+    setPage(c.page_start);
+    setHighlight({ page: c.page_start, bboxes: c.bboxes, snippet: c.snippet });
+  };
+
   const handlers: Record<string, (d: any) => void> = {
     status: (d) => setStatusLine(String(d.message ?? d.stage ?? '').toUpperCase()),
     conversation: (d) => setConversationId(d.id),
@@ -219,8 +300,14 @@ function Workbench() {
     citations: (d) => {
       const list = (d.citations ?? []) as Citation[];
       setCitations(list);
+      setClaims((d.claims ?? []) as ClaimItem[]);
+      setInspectedIdx(list.length > 0 ? 0 : null);
       setGrounding(d.grounding);
       if (list[0]) {
+        const citedId = list[0].document_id;
+        if (citedId && docsRef.current.some((docItem) => docItem.id === citedId) && citedId !== effectiveViewerId) {
+          setViewerDocId(citedId);
+        }
         setHighlight({ page: list[0].page_start, bboxes: list[0].bboxes, snippet: list[0].snippet });
       }
     },
@@ -246,7 +333,8 @@ function Workbench() {
     }
     if (askTimer.current) window.clearTimeout(askTimer.current);
     ctrl.current?.abort();
-    setAnswer(''); setHeadline(''); setCitations([]); setGrounding(null); setUsage(null); setHeat({});
+    setAnswer(''); setHeadline(''); setCitations([]); setClaims([]); setInspectedIdx(null);
+    setGrounding(null); setUsage(null); setHeat({});
     setHighlight(null); setStatusLine(''); setAskError(''); setPinnedQuestion('');
     setStreaming(true);
     const controller = new AbortController();
@@ -278,7 +366,10 @@ function Workbench() {
     if (lastAssistant) {
       setAnswer(lastAssistant.content);
       setHeadline(lastAssistant.headline ?? '');
-      setCitations(lastAssistant.citations ?? []);
+      const loadedCites = lastAssistant.citations ?? [];
+      setCitations(loadedCites);
+      setClaims((lastAssistant.grounding?.claims ?? []) as ClaimItem[]);
+      setInspectedIdx(loadedCites.length > 0 ? 0 : null);
       setGrounding(lastAssistant.grounding ?? null);
     }
     setTab('ask');
@@ -309,12 +400,33 @@ function Workbench() {
     );
   };
 
+  const openDocument = (docId: string, contextIds?: string[]) => {
+    pendingContextRef.current = contextIds ?? null;
+    useAppStore.getState().setActiveDocument(docId);
+  };
+
+  const handleInspectCompare = (item: CompareItem, report: CompareReport) => {
+    const pageA = item.source_a?.page ?? 1;
+    const pageB = item.source_b?.page ?? 1;
+    setCompareSplit({
+      active: true,
+      docAId: report.doc_a.id,
+      docAName: report.doc_a.name,
+      pageA,
+      hlA: item.source_a ? { page: pageA, bboxes: item.source_a.bboxes, snippet: item.source_a.quote } : null,
+      docBId: report.doc_b.id,
+      docBName: report.doc_b.name,
+      pageB,
+      hlB: item.source_b ? { page: pageB, bboxes: item.source_b.bboxes, snippet: item.source_b.quote } : null,
+    });
+  };
+
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = panelWidth;
     const onMove = (ev: MouseEvent) => {
-      const next = Math.min(640, Math.max(340, startW + (startX - ev.clientX)));
+      const next = Math.min(680, Math.max(360, startW + (startX - ev.clientX)));
       setPanelWidth(next);
     };
     const onUp = () => {
@@ -342,7 +454,12 @@ function Workbench() {
     return () => window.clearTimeout(timer);
   }, [docs.length]);
 
-  const bestMatchPage = citations[0]?.page_start ?? null;
+  const bestMatchPage =
+    citations[0] && (!citations[0].document_id || citations[0].document_id === effectiveViewerId)
+      ? citations[0].page_start
+      : null;
+
+  const isDualCompare = tab === 'compare' && Boolean(compareSplit?.active);
 
   if (!authReady) {
     return (
@@ -357,8 +474,10 @@ function Workbench() {
       <>
         <Library
           docs={docs}
-          onOpen={(id) => useAppStore.getState().setActiveDocument(id)}
+          collections={collections}
+          onOpen={(id, ctx) => openDocument(id, ctx)}
           onRefresh={() => void refetchDocs()}
+          onRefreshCollections={refreshCollections}
           onOpenAuth={() => setAuthOpen(true)}
           onOpenApi={() => setApiOpen(true)}
           onOpenSettings={() => setModelsOpen(true)}
@@ -406,7 +525,7 @@ function Workbench() {
           <span className="font-semibold text-sm tracking-tight">DOCMIND</span>
           <span className="text-edge max-[640px]:hidden">/</span>
           <span className="font-mono text-xs text-muted truncate max-[640px]:hidden">
-            {doc?.name ?? 'NO DOCUMENT'} · {doc?.page_count ?? 0} pp
+            {primaryDoc?.name ?? 'NO DOCUMENT'} · {primaryDoc?.page_count ?? 0} pp
           </span>
         </div>
 
@@ -471,7 +590,7 @@ function Workbench() {
       </header>
 
       <main className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-        {isDesktop && sidebarOpen && (
+        {isDesktop && sidebarOpen && !isDualCompare && (
           <aside className="w-56 shrink-0 border-r border-edge bg-surface flex flex-col overflow-hidden">
             <div className="p-2 border-b border-edge flex gap-1 bg-subtle/60 shrink-0">
               {(['pages', 'sources'] as const).map((rt) => (
@@ -489,73 +608,182 @@ function Workbench() {
             </div>
 
             {railTab === 'pages' ? (
-              <PageMap layout="rail" pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
+              <PageMap
+                layout="rail"
+                pageCount={viewerDoc?.page_count ?? 0}
+                heat={effectiveViewerId === activeId ? heat : {}}
+                currentPage={page}
+                onSelect={setPage}
+              />
             ) : (
-              <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-                {docs.filter((d) => d.status === 'ready').map((d) => {
-                  const isActive = d.id === activeId;
-                  const included = selectedDocIds.includes(d.id);
-                  return (
-                    <div
-                      key={d.id}
-                      className={`rounded-lg border p-2 transition-colors ${
-                        isActive ? 'border-action bg-action/5' : 'border-edge bg-paper'
-                      }`}
-                    >
+              <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
+                {collections.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
+                      COLLECTIONS
+                    </p>
+                    {collections.map((col) => (
                       <button
+                        key={col.id}
                         type="button"
-                        onClick={() => useAppStore.getState().setActiveDocument(d.id)}
-                        className="w-full text-left text-xs font-medium text-ink truncate hover:text-action"
+                        onClick={() => {
+                          const readyCol = docs
+                            .filter((d) => d.status === 'ready' && col.document_ids.includes(d.id))
+                            .map((d) => d.id);
+                          if (readyCol.length) {
+                            setSelectedDocIds(Array.from(new Set(activeId ? [activeId, ...readyCol] : readyCol)));
+                          }
+                        }}
+                        className="w-full text-left rounded-lg border border-edge bg-subtle px-2.5 py-1.5 text-[11px] font-mono text-ink hover:border-action flex items-center justify-between"
                       >
-                        {d.name}
+                        <span className="truncate">{col.name}</span>
+                        <span className="text-muted shrink-0 ml-1">{col.document_count}</span>
                       </button>
-                      <div className="flex items-center justify-between mt-1.5">
-                        <span className="font-mono text-[10px] text-muted">{d.page_count ?? '—'} pp</span>
-                        {!isActive && (
-                          <button
-                            type="button"
-                            onClick={() => toggleContextDoc(d.id)}
-                            className={`rounded px-1.5 py-0.5 font-mono text-[9px] border ${
-                              included
-                                ? 'bg-action text-white border-action'
-                                : 'bg-subtle text-muted border-edge hover:text-ink'
-                            }`}
-                          >
-                            {included ? 'IN CHAT' : '+ ADD'}
-                          </button>
-                        )}
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
+                    DOCUMENTS
+                  </p>
+                  {docs.filter((d) => d.status === 'ready').map((d) => {
+                    const isViewing = d.id === effectiveViewerId;
+                    const included = selectedDocIds.includes(d.id);
+                    return (
+                      <div
+                        key={d.id}
+                        className={`rounded-lg border p-2 transition-colors ${
+                          isViewing ? 'border-action bg-action/5' : 'border-edge bg-paper'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openDocument(d.id)}
+                          className="w-full text-left text-xs font-medium text-ink truncate hover:text-action"
+                        >
+                          {d.name}
+                        </button>
+                        <div className="flex items-center justify-between mt-1.5">
+                          <span className="font-mono text-[10px] text-muted">{d.page_count ?? '—'} pp</span>
+                          {d.id !== activeId && (
+                            <button
+                              type="button"
+                              onClick={() => toggleContextDoc(d.id)}
+                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] border ${
+                                included
+                                  ? 'bg-action text-white border-action'
+                                  : 'bg-subtle text-muted border-edge hover:text-ink'
+                              }`}
+                            >
+                              {included ? 'IN CHAT' : '+ ADD'}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => useAppStore.getState().setActiveDocument(null)}
-                  className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
-                >
-                  + Upload in Library
-                </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => useAppStore.getState().setActiveDocument(null)}
+                    className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
+                  >
+                    + Upload / Manage Collections
+                  </button>
+                </div>
               </div>
             )}
           </aside>
         )}
 
         {/* Mobile / tablet horizontal Page Map fallback */}
-        {!isDesktop && (
+        {!isDesktop && !isDualCompare && (
           <div className="px-4 pt-3 border-b border-edge bg-surface shrink-0">
-            <PageMap pageCount={doc?.page_count ?? 0} heat={heat} currentPage={page} onSelect={setPage} />
+            <PageMap
+              pageCount={viewerDoc?.page_count ?? 0}
+              heat={effectiveViewerId === activeId ? heat : {}}
+              currentPage={page}
+              onSelect={setPage}
+            />
           </div>
         )}
 
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-          <Viewer
-            documentId={activeId}
-            pages={pages}
-            current={page}
-            onNavigate={setPage}
-            highlight={highlight}
-            bestMatchPage={bestMatchPage}
-          />
+          {isDualCompare && compareSplit ? (
+            <div className="flex-1 flex flex-col overflow-hidden">
+              <div className="px-4 py-2 border-b border-edge bg-subtle flex items-center justify-between gap-2 shrink-0">
+                <span className="font-mono text-[11px] font-semibold text-ink truncate">
+                  SIDE-BY-SIDE · {compareSplit.docAName} vs {compareSplit.docBName}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCompareSplit((prev) => (prev ? { ...prev, active: false } : null))}
+                  className="rounded-md border border-edge bg-surface px-2.5 py-1 font-mono text-[10px] text-ink hover:border-action"
+                >
+                  SINGLE VIEWER
+                </button>
+              </div>
+              <div className="flex-1 grid grid-cols-1 xl:grid-cols-2 divide-y xl:divide-y-0 xl:divide-x divide-edge overflow-hidden">
+                <div className="flex flex-col overflow-hidden">
+                  <div className="px-3 py-1.5 bg-surface border-b border-edge font-mono text-[10px] font-semibold text-muted truncate">
+                    DOCUMENT A · {compareSplit.docAName}
+                  </div>
+                  <div className="flex-1 overflow-hidden">
+                    <Viewer
+                      documentId={compareSplit.docAId}
+                      pages={comparePagesA}
+                      current={compareSplit.pageA}
+                      onNavigate={(nextPage) =>
+                        setCompareSplit((prev) => (prev ? { ...prev, pageA: nextPage } : null))
+                      }
+                      highlight={compareSplit.hlA}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col overflow-hidden">
+                  <div className="px-3 py-1.5 bg-surface border-b border-edge font-mono text-[10px] font-semibold text-muted truncate">
+                    DOCUMENT B · {compareSplit.docBName}
+                  </div>
+                  <div className="flex-1 overflow-hidden">
+                    <Viewer
+                      documentId={compareSplit.docBId}
+                      pages={comparePagesB}
+                      current={compareSplit.pageB}
+                      onNavigate={(nextPage) =>
+                        setCompareSplit((prev) => (prev ? { ...prev, pageB: nextPage } : null))
+                      }
+                      highlight={compareSplit.hlB}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {effectiveViewerId !== activeId && (
+                <div className="px-4 py-1.5 bg-action/10 border-b border-action/20 flex items-center justify-between gap-2 shrink-0">
+                  <span className="font-mono text-[11px] text-action font-medium truncate">
+                    Viewing cited source: {viewerDoc?.name ?? effectiveViewerId}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setViewerDocId(activeId); setPage(1); setHighlight(null); }}
+                    className="rounded border border-action/30 bg-surface px-2 py-0.5 font-mono text-[10px] text-action hover:bg-action hover:text-white"
+                  >
+                    Back to {primaryDoc?.name ?? 'primary'}
+                  </button>
+                </div>
+              )}
+              <Viewer
+                documentId={effectiveViewerId}
+                pages={currentViewerPages}
+                current={page}
+                onNavigate={setPage}
+                highlight={highlight}
+                bestMatchPage={bestMatchPage}
+              />
+            </>
+          )}
         </div>
 
         <div
@@ -570,13 +798,13 @@ function Workbench() {
           style={{ width: panelWidth }}
           className="bg-surface border-l border-edge overflow-hidden flex flex-col shrink-0 max-[1024px]:!w-full max-[1024px]:h-[46vh] max-[1024px]:border-l-0 max-[1024px]:border-t"
         >
-          <div className="p-2 m-3 mb-0 rounded-lg bg-subtle border border-edge flex gap-1 shrink-0">
-            {(['ask', 'summary', 'outline'] as const).map((t) => (
+          <div className="p-1.5 m-3 mb-0 rounded-lg bg-subtle border border-edge flex gap-1 shrink-0 overflow-x-auto">
+            {(['ask', 'compare', 'evidence', 'summary', 'outline'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`flex-1 px-3 py-2 rounded-md font-mono text-xs uppercase tracking-wider min-h-[38px] transition-colors ${
+                className={`flex-1 px-2.5 py-2 rounded-md font-mono text-[11px] uppercase tracking-wider min-h-[36px] transition-colors whitespace-nowrap ${
                   tab === t
                     ? 'bg-surface text-ink font-semibold shadow-soft border border-edge'
                     : 'text-muted hover:text-ink'
@@ -591,9 +819,11 @@ function Workbench() {
             <Ask
               onSubmit={ask}
               onStop={stopGeneration}
-              onCite={(c) => {
-                setPage(c.page_start);
-                setHighlight({ page: c.page_start, bboxes: c.bboxes, snippet: c.snippet });
+              onCite={jumpToCitation}
+              onInspectCitation={(idx) => {
+                setInspectedIdx(idx);
+                if (citations[idx]) jumpToCitation(citations[idx]);
+                setTab('evidence');
               }}
               onExport={(fmt) => void exportCurrentChat(fmt)}
               canExport={Boolean(conversationId)}
@@ -613,17 +843,42 @@ function Workbench() {
               history={history}
             />
           </div>
+          <div className={`flex-1 overflow-hidden ${tab === 'compare' ? '' : 'hidden'}`}>
+            <Compare
+              docs={docs}
+              activeDocumentId={activeId}
+              sideBySideActive={Boolean(compareSplit?.active)}
+              onToggleSideBySide={(enabled) =>
+                setCompareSplit((prev) => (prev ? { ...prev, active: enabled } : null))
+              }
+              onInspectComparison={handleInspectCompare}
+            />
+          </div>
+          <div className={`flex-1 overflow-hidden ${tab === 'evidence' ? '' : 'hidden'}`}>
+            <EvidenceInspector
+              citations={citations}
+              claims={claims}
+              grounding={grounding}
+              selectedIndex={inspectedIdx}
+              onSelectIndex={(idx) => {
+                setInspectedIdx(idx);
+                if (citations[idx]) jumpToCitation(citations[idx]);
+              }}
+              onJumpToCitation={jumpToCitation}
+            />
+          </div>
           <div className={`flex-1 overflow-hidden ${tab === 'summary' ? '' : 'hidden'}`}>
             <Summary documentId={activeId} onJumpPage={(p) => setPage(p)} />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'outline' ? '' : 'hidden'}`}>
             <Outline
-              documentName={doc?.name}
-              pageCount={doc?.page_count ?? 0}
-              chunkCount={doc?.chunk_count ?? 0}
-              pages={pages}
+              documentName={primaryDoc?.name}
+              pageCount={primaryDoc?.page_count ?? 0}
+              chunkCount={primaryDoc?.chunk_count ?? 0}
+              pages={primaryPages}
               onJumpPage={(p) => setPage(p)}
               onHighlightSnippet={(hl) => {
+                setViewerDocId(activeId);
                 setPage(hl.page);
                 setHighlight(hl);
               }}
@@ -651,7 +906,9 @@ function Workbench() {
         onClose={() => setPaletteOpen(false)}
         actions={[
           { label: 'Open library', run: () => useAppStore.getState().setActiveDocument(null) },
-          { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); } },
+          { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); setClaims([]); } },
+          { label: 'Compare two documents', run: () => setTab('compare') },
+          { label: 'Inspect evidence & claims', run: () => setTab('evidence') },
           { label: 'Toggle dark / light mode', run: () => setTheme(isDark ? 'light' : 'dark') },
           { label: 'Open settings (Theme, API key & Models)', run: () => setModelsOpen(true) },
           { label: 'Open history', run: () => setHistoryOpen(true) },

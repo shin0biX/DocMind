@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PageMap from '../pagemap/PageMap';
 import Ask from '../ask/Ask';
+import EvidenceInspector from '../evidence/EvidenceInspector';
+import Compare from '../compare/Compare';
 import Summary from '../summary/Summary';
 import Outline from '../outline/Outline';
 import Library from '../library/Library';
@@ -254,5 +256,106 @@ describe('Library, ApiDrawer & Settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'FETCH MODELS' }));
     expect(await screen.findByText('AVAILABLE MODELS (2)')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('EvidenceInspector, Compare & Collections', () => {
+  it('renders EvidenceInspector verified excerpt, surrounding context, and claim verification', () => {
+    const onJump = vi.fn();
+    render(
+      <EvidenceInspector
+        citations={[
+          {
+            n: 1,
+            document_id: 'd1',
+            document_name: 'contract.pdf',
+            page_start: 4,
+            snippet: 'Renewal notice is 30 days prior to expiration.',
+            context_before: 'Section 8 covers term.',
+            context_after: 'Late notices automatically renew.',
+            verified: true,
+          },
+        ]}
+        claims={[
+          { text: 'Notice requires 30 days [1].', supported: true, markers: [1] },
+          { text: 'No penalty applies.', supported: false, markers: [] },
+        ]}
+        grounding={{ supported: 1, total: 2 }}
+        selectedIndex={0}
+        onSelectIndex={vi.fn()}
+        onJumpToCitation={onJump}
+      />
+    );
+
+    expect(screen.getByText('VERIFIED SOURCE')).toBeInTheDocument();
+    expect(screen.getByText(/Section 8 covers term/)).toBeInTheDocument();
+    expect(screen.getByText(/Late notices automatically renew/)).toBeInTheDocument();
+    expect(screen.getByText('NO SOURCE')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /JUMP & HIGHLIGHT IN VIEWER \(P\.4\)/i }));
+    expect(onJump).toHaveBeenCalledWith(expect.objectContaining({ page_start: 4 }));
+  });
+
+  it('runs cross-document Compare and renders contradictions with side-by-side action', async () => {
+    const onInspect = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({
+        doc_a: { id: 'a', name: 'v1.pdf', page_count: 2 },
+        doc_b: { id: 'b', name: 'v2.pdf', page_count: 2 },
+        topic: 'Notice',
+        summary: 'Found 1 contradiction on notice periods.',
+        counts: { contradiction: 1, aligned: 0, unique_a: 0, unique_b: 0 },
+        comparisons: [
+          {
+            topic: 'Termination Notice',
+            status: 'contradiction',
+            explanation: 'v1 specifies 30 days whereas v2 requires 60 days.',
+            source_a: { document_id: 'a', document_name: 'v1.pdf', page: 1, quote: '30 days written notice', verified: true },
+            source_b: { document_id: 'b', document_name: 'v2.pdf', page: 2, quote: '60 days written notice', verified: true },
+          },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+
+    render(
+      <Compare
+        docs={[
+          { id: 'a', name: 'v1.pdf', status: 'ready', page_count: 2 },
+          { id: 'b', name: 'v2.pdf', status: 'ready', page_count: 2 },
+        ]}
+        activeDocumentId="a"
+        sideBySideActive={false}
+        onToggleSideBySide={vi.fn()}
+        onInspectComparison={onInspect}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'COMPARE DOCUMENTS' }));
+    expect(await screen.findByText('CONTRADICTION')).toBeInTheDocument();
+    expect(screen.getByText('30 days written notice')).toBeInTheDocument();
+    expect(screen.getByText('60 days written notice')).toBeInTheDocument();
+    expect(onInspect).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters documents by Research Collection and opens collection workspace', () => {
+    const onOpen = vi.fn();
+    render(
+      <Library
+        docs={[
+          { id: 'd1', name: 'audit-a.pdf', status: 'ready', page_count: 3, chunk_count: 4 },
+          { id: 'd2', name: 'other.pdf', status: 'ready', page_count: 2, chunk_count: 2 },
+        ]}
+        collections={[
+          { id: 'c1', name: 'Audit Pack', description: null, document_ids: ['d1'], document_count: 1, created_at: '2026-12-04T00:00:00Z' },
+        ]}
+        onOpen={onOpen}
+        onRefresh={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Audit Pack (1)' }));
+    expect(screen.getByText('audit-a.pdf')).toBeInTheDocument();
+    expect(screen.queryByText('other.pdf')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'OPEN COLLECTION WORKSPACE' }));
+    expect(onOpen).toHaveBeenCalledWith('d1', ['d1']);
   });
 });

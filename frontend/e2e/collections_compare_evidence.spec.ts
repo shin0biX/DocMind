@@ -1,0 +1,117 @@
+import { test, expect } from '@playwright/test';
+
+test('collections, cross-document comparison side-by-side, and evidence inspector work end-to-end', async ({ page }) => {
+  await page.route('**/api/v1/auth/guest', (route) =>
+    route.fulfill({ json: { access_token: 'test-token' } })
+  );
+  await page.route('**/api/v1/documents', (route) =>
+    route.fulfill({
+      json: [
+        { id: 'doc-a', name: 'msa_2025.pdf', status: 'ready', page_count: 2, chunk_count: 2, is_demo: false },
+        { id: 'doc-b', name: 'msa_2026.pdf', status: 'ready', page_count: 2, chunk_count: 2, is_demo: false },
+      ],
+    })
+  );
+  await page.route('**/api/v1/collections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'col-1',
+          name: 'Contracts Pack',
+          description: null,
+          document_ids: ['doc-a', 'doc-b'],
+          document_count: 2,
+          created_at: '2026-12-04T00:00:00Z',
+        },
+      ],
+    })
+  );
+  await page.route('**/api/v1/documents/doc-a/pages', (route) =>
+    route.fulfill({
+      json: [{ page_no: 1, text: 'Termination requires 30 days written notice.', width: 595, height: 842 }],
+    })
+  );
+  await page.route('**/api/v1/documents/doc-b/pages', (route) =>
+    route.fulfill({
+      json: [{ page_no: 1, text: 'Termination requires 60 days written notice.', width: 595, height: 842 }],
+    })
+  );
+  await page.route('**/api/v1/documents/*/file', (route) =>
+    route.fulfill({ status: 404, json: {} })
+  );
+  await page.route('**/api/v1/compare', (route) =>
+    route.fulfill({
+      json: {
+        doc_a: { id: 'doc-a', name: 'msa_2025.pdf', page_count: 2 },
+        doc_b: { id: 'doc-b', name: 'msa_2026.pdf', page_count: 2 },
+        topic: 'Notice',
+        summary: 'Detected a contradiction in notice period requirements.',
+        counts: { contradiction: 1, aligned: 0, unique_a: 0, unique_b: 0 },
+        comparisons: [
+          {
+            topic: 'Termination Notice',
+            status: 'contradiction',
+            explanation: '2025 specifies 30 days while 2026 requires 60 days.',
+            source_a: { document_id: 'doc-a', document_name: 'msa_2025.pdf', page: 1, quote: '30 days written notice', verified: true },
+            source_b: { document_id: 'doc-b', document_name: 'msa_2026.pdf', page: 1, quote: '60 days written notice', verified: true },
+          },
+        ],
+      },
+    })
+  );
+
+  const chatEvents = [
+    { event: 'conversation', data: { id: 'conv-1' } },
+    { event: 'status', data: { stage: 'generating', message: 'Writing answer' } },
+    { event: 'token', data: { text: 'The 2025 contract specifies 30 days notice [1].' } },
+    {
+      event: 'citations',
+      data: {
+        citations: [
+          {
+            n: 1,
+            chunk_id: 'c1',
+            document_id: 'doc-a',
+            document_name: 'msa_2025.pdf',
+            page_start: 1,
+            snippet: 'Termination requires 30 days written notice.',
+            context_before: 'Section 1 Scope.',
+            context_after: 'Applies to annual renewals.',
+            verified: true,
+          },
+        ],
+        grounding: { supported: 1, total: 1 },
+        claims: [{ text: 'The 2025 contract specifies 30 days notice [1].', supported: true, markers: [1] }],
+      },
+    },
+    { event: 'usage', data: { tokens: 20, cost_usd: 0.0001, latency_ms: 45, headline: '30 DAYS NOTICE' } },
+    { event: 'done', data: { ok: true } },
+  ];
+  await page.route('**/api/v1/chat', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: chatEvents.map((e) => `event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`).join(''),
+    })
+  );
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Contracts Pack (2)' }).click();
+  await page.getByRole('button', { name: 'OPEN COLLECTION WORKSPACE' }).click();
+
+  // Evidence Inspector flow
+  await page.getByRole('textbox', { name: 'ASK THIS DOCUMENT' }).fill('What is the notice period?');
+  await page.getByRole('button', { name: 'RUN' }).click();
+  await expect(page.getByText('GROUNDED 1/1 CLAIMS')).toBeVisible();
+  await page.getByRole('button', { name: 'INSPECT' }).click();
+  await expect(page.getByText('VERIFIED SOURCE', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Section 1 Scope/)).toBeVisible();
+  await expect(page.getByText('SENTENCE VERIFICATION (1/1)')).toBeVisible();
+
+  // Cross-Document Compare + Side-by-Side dual viewer flow
+  await page.getByRole('button', { name: 'compare', exact: true }).click();
+  await page.getByRole('button', { name: 'COMPARE DOCUMENTS' }).click();
+  await expect(page.getByText('CONTRADICTION', { exact: true })).toBeVisible();
+  await expect(page.getByText('DOCUMENT A · msa_2025.pdf')).toBeVisible();
+  await expect(page.getByText('DOCUMENT B · msa_2026.pdf')).toBeVisible();
+});

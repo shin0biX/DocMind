@@ -5,10 +5,24 @@ import type { BBox } from '../viewer/Viewer';
 
 export interface Citation {
   n: number;
+  chunk_id?: string;
+  document_id?: string;
+  document_name?: string;
   page_start: number;
+  page_end?: number;
   snippet: string;
+  context_before?: string;
+  context_after?: string;
+  verified?: boolean;
+  verification_status?: 'verified' | 'partial';
   bboxes?: BBox[];
   section?: string | null;
+}
+
+export interface ClaimItem {
+  text: string;
+  supported: boolean;
+  markers: number[];
 }
 
 interface ContextDoc {
@@ -20,6 +34,7 @@ interface Props {
   onSubmit: (q: string) => void;
   onStop?: () => void;
   onCite?: (c: Citation) => void;
+  onInspectCitation?: (idx: number) => void;
   onExport?: (format: 'pdf' | 'md') => void;
   canExport?: boolean;
   contextDocs?: ContextDoc[];
@@ -48,6 +63,7 @@ export default function Ask({
   onSubmit,
   onStop,
   onCite,
+  onInspectCitation,
   onExport,
   canExport = false,
   contextDocs = [],
@@ -199,18 +215,40 @@ export default function Ask({
             </button>
             {evidenceOpen && (
               <div className="p-2.5 space-y-2">
-                {citations.map((c) => (
-                  <button
+                {citations.map((c, idx) => (
+                  <div
                     key={c.n}
-                    type="button"
-                    onClick={() => onCite?.(c)}
-                    className="w-full text-left rounded-lg border border-edge bg-surface p-3 hover:border-action transition-colors flex gap-3 items-start"
+                    className="rounded-lg border border-edge bg-surface p-3 hover:border-action transition-colors flex flex-col gap-2"
                   >
-                    <span className="shrink-0 rounded-md bg-evidence text-evidence-ink px-2 py-1 font-mono text-[10px] font-semibold">
-                      P.{c.page_start}
-                    </span>
-                    <p className="font-serif text-xs leading-relaxed text-ink/90">{c.snippet}</p>
-                  </button>
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onCite?.(c)}
+                        className="flex-1 text-left flex gap-2.5 items-start"
+                      >
+                        <span className="shrink-0 rounded-md bg-evidence text-evidence-ink px-2 py-1 font-mono text-[10px] font-semibold">
+                          P.{c.page_start}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          {c.document_name && (
+                            <span className="block font-mono text-[10px] text-muted mb-0.5 truncate">
+                              {c.document_name}
+                            </span>
+                          )}
+                          <span className="block font-serif text-xs leading-relaxed text-ink/90">{c.snippet}</span>
+                        </span>
+                      </button>
+                      {onInspectCitation && (
+                        <button
+                          type="button"
+                          onClick={() => onInspectCitation(idx)}
+                          className="shrink-0 rounded-md border border-edge bg-subtle px-2 py-1 font-mono text-[10px] text-muted hover:text-action hover:border-action"
+                        >
+                          INSPECT
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}

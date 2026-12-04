@@ -1,5 +1,5 @@
 from app.services.chunking import PageText, chunk_pages
-from app.services.citations import grounding, parse_headline, parse_markers
+from app.services.citations import claims_breakdown, grounding, parse_headline, parse_markers
 from app.services.general import is_greeting
 from app.services.ingest import needs_ocr
 from app.services.rerank import LocalReranker, lexical_rerank, mmr, reciprocal_rank_fusion
@@ -193,3 +193,11 @@ def test_grounding_ignores_marker_only_fragments():
     answer = "HEADLINE: 100\n\nTotal is 100. [1]"
     supported, total = grounding(answer, {1})
     assert (supported, total) == (1, 1)
+
+
+def test_claims_breakdown_marks_supported_and_unsupported_sentences():
+    answer = "HEADLINE: Status\n\nRevenue grew 18% [1]. Future plans remain unclear."
+    claims = claims_breakdown(answer, {1})
+    assert len(claims) == 2
+    assert claims[0] == {"text": "Revenue grew 18% [1].", "supported": True, "markers": [1]}
+    assert claims[1] == {"text": "Future plans remain unclear.", "supported": False, "markers": []}

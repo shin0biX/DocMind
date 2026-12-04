@@ -9,6 +9,8 @@ from app.routers import (
     api_keys,
     auth,
     chat,
+    collections,
+    compare,
     conversations,
     documents,
     extractions,
@@ -117,6 +119,8 @@ app.include_router(api_keys.router, prefix="/api/v1")
 app.include_router(question_bank.router, prefix="/api/v1")
 app.include_router(usage.router, prefix="/api/v1")
 app.include_router(models.router, prefix="/api/v1")
+app.include_router(collections.router, prefix="/api/v1")
+app.include_router(compare.router, prefix="/api/v1")
 
 
 @app.get("/healthz")

@@ -42,6 +42,25 @@ def grounding(answer: str, valid_markers: set[int]) -> tuple[int, int]:
     return supported, len(sentences)
 
 
+def claims_breakdown(answer: str, valid_markers: set[int]) -> list[dict]:
+    """Return per-sentence verification status and cited markers for the Evidence Inspector."""
+    claims: list[dict] = []
+    for sentence in split_sentences(answer):
+        markers = [
+            int(m)
+            for m in dict.fromkeys(MARKER_RE.findall(sentence))
+            if int(m) in valid_markers
+        ]
+        claims.append(
+            {
+                "text": sentence,
+                "supported": bool(markers),
+                "markers": markers,
+            }
+        )
+    return claims
+
+
 def parse_headline(answer: str) -> tuple[str, str]:
     """Return (headline, body). Headline from HEADLINE: first line."""
     lines = answer.split("\n", 1)
