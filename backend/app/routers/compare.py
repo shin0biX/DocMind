@@ -118,6 +118,7 @@ async def compare_documents(
                 status_code=502,
                 detail=format_llm_error(exc, "Comparison"),
             ) from exc
+        model = "fake" if provider.name == "fake" else getattr(provider, "active_model", model)
 
     prompt_tokens = int(result["prompt_tokens"])
     completion_tokens = int(result["completion_tokens"])

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     llm_model_chat: str = "gpt-4o-mini"
     llm_model_fast: str = "gpt-4o-mini"
+    llm_fallback_models: str = ""
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = 1536
     openai_api_key: str | None = None

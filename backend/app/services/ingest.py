@@ -15,6 +15,7 @@ from app.services.parsers import (
     IMAGE_MIMES,
     MIME_BY_EXT,
     _convert_with_soffice,
+    _markdown_table,
     parse_delimited,
     parse_doc,
     parse_docx,
@@ -143,26 +144,180 @@ def page_needs_ocr(page, text: str | None = None) -> bool:
     return page_image_coverage(page) >= settings.ocr_image_coverage
 
 
+_TOC_DOTS_RE = re.compile(r"\.{4,}")
+
+
+def _clean_cell(val: str | None) -> str:
+    return re.sub(r"\s+", " ", clean_unicode_pua(str(val or ""))).strip()
+
+
+def _rows_to_markdown(raw_rows: list[list[str | None]]) -> str:
+    non_empty = [
+        [c for c in row]
+        for row in raw_rows
+        if any((c or "").strip() for c in row)
+    ]
+    if len(non_empty) < 2:
+        return ""
+    col_count = max(len(r) for r in non_empty)
+    if col_count < 2:
+        return ""
+
+    # Reject Table-of-Contents leader lines misdetected as 2-column tables.
+    populated = [clean for r in non_empty for c in r if (clean := _clean_cell(c))]
+    if not populated:
+        return ""
+    dot_cells = sum(1 for c in populated if _TOC_DOTS_RE.search(c))
+    if dot_cells / len(populated) > 0.35:
+        return ""
+
+    expanded: list[list[str]] = []
+    for row_idx, raw_row in enumerate(non_empty):
+        padded = list(raw_row) + [""] * (col_count - len(raw_row))
+        split_cols = [
+            [_clean_cell(ln) for ln in str(cell or "").splitlines() if _clean_cell(ln)]
+            for cell in padded
+        ]
+        if row_idx >= 1:
+            lengths = {len(col) for col in split_cols if col}
+            if len(lengths) == 1 and (sub_rows := next(iter(lengths))) >= 2:
+                for sub_i in range(sub_rows):
+                    expanded.append([col[sub_i] if col else "" for col in split_cols])
+                continue
+        expanded.append([" / ".join(col) for col in split_cols])
+
+    non_empty_cols = sum(
+        1 for col_i in range(col_count) if any(r[col_i] for r in expanded)
+    )
+    if non_empty_cols < 2 or len(expanded) < 2:
+        return ""
+    return _markdown_table(expanded)
+
+
+def _overlap_ratio(box_a: tuple[float, float, float, float], box_b: tuple[float, float, float, float]) -> float:
+    ix0 = max(box_a[0], box_b[0])
+    iy0 = max(box_a[1], box_b[1])
+    ix1 = min(box_a[2], box_b[2])
+    iy1 = min(box_a[3], box_b[3])
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    inter = (ix1 - ix0) * (iy1 - iy0)
+    area_a = max((box_a[2] - box_a[0]) * (box_a[3] - box_a[1]), 1.0)
+    area_b = max((box_b[2] - box_b[0]) * (box_b[3] - box_b[1]), 1.0)
+    return inter / min(area_a, area_b)
+
+
+def _extract_pdf_tables(fitz_page, plumber_page) -> list[tuple[tuple[float, float, float, float], str]]:
+    """Extract real bordered and horizontal-rule booktabs tables as (bbox, markdown)."""
+    found: list[tuple[tuple[float, float, float, float], str]] = []
+    if plumber_page is not None:
+        try:
+            for ptbl in plumber_page.find_tables():
+                md = _rows_to_markdown(ptbl.extract())
+                if md and ptbl.bbox:
+                    found.append((tuple(float(v) for v in ptbl.bbox), md))
+        except Exception:
+            pass
+    try:
+        ftbls = fitz_page.find_tables(strategy="lines")
+        for ftbl in getattr(ftbls, "tables", []):
+            bbox = tuple(float(v) for v in ftbl.bbox)
+            if any(_overlap_ratio(bbox, existing) > 0.3 for existing, _ in found):
+                continue
+            md = _rows_to_markdown(ftbl.extract())
+            if md:
+                found.append((bbox, md))
+    except Exception:
+        pass
+    return found
+
+
+def _page_text_with_tables(fitz_page, plumber_page) -> tuple[str, str]:
+    """Return (raw_plain_text, structured_page_text_with_markdown_tables)."""
+    plain_raw = extract_pdf_page_text(fitz_page)
+    tables = _extract_pdf_tables(fitz_page, plumber_page)
+    if not tables:
+        return plain_raw, structure_text(plain_raw)
+
+    # Preserve legacy Indic font conversion cleanly when page uses Kruti Dev spans.
+    from app.services.font_cleanup import is_legacy_hindi_font, is_symbolic_font
+
+    try:
+        for entry in fitz_page.get_fonts(full=False):
+            fn = entry[3] if len(entry) > 3 else ""
+            if is_legacy_hindi_font(fn) or is_symbolic_font(fn):
+                return plain_raw, structure_text(plain_raw)
+    except Exception:
+        pass
+
+    items: list[tuple[float, float, str, bool]] = []
+    for bbox, md in tables:
+        items.append((bbox[1], bbox[0], md, True))
+
+    try:
+        for blk in fitz_page.get_text("blocks"):
+            if len(blk) < 5 or (len(blk) >= 7 and blk[6] != 0):
+                continue
+            bx0, by0, bx1, by1, btext = float(blk[0]), float(blk[1]), float(blk[2]), float(blk[3]), str(blk[4])
+            cx, cy = (bx0 + bx1) / 2.0, (by0 + by1) / 2.0
+            if any(
+                tb[0] - 2 <= cx <= tb[2] + 2 and tb[1] - 2 <= cy <= tb[3] + 2
+                for tb, _ in tables
+            ):
+                continue
+            cleaned_blk = clean_unicode_pua(btext).strip()
+            if cleaned_blk:
+                items.append((by0, bx0, structure_text(cleaned_blk), False))
+    except Exception:
+        return plain_raw, structure_text(plain_raw)
+
+    if not items:
+        return plain_raw, structure_text(plain_raw)
+    items.sort(key=lambda item: (round(item[0], 1), item[1]))
+    combined = "\n\n".join(text_part for _, _, text_part, _ in items if text_part)
+    return plain_raw, combined or structure_text(plain_raw)
+
+
 def parse_pdf(path: str) -> list[PageText]:
     import fitz
 
     pages = []
-    with fitz.open(path) as doc:
-        if doc.needs_pass:
-            raise ValueError("Encrypted PDFs are not supported")
-        if len(doc) > settings.max_pages:
-            raise ValueError(f"PDF exceeds {settings.max_pages} pages")
-        for i, page in enumerate(doc, start=1):
-            raw = extract_pdf_page_text(page)
-            words = [list(word[:5]) for word in page.get_text("words")]
-            pages.append(PageText(
-                page_no=i,
-                text=structure_text(raw),
-                width=page.rect.width,
-                height=page.rect.height,
-                words=words,
-                is_scanned=page_needs_ocr(page, raw),
-            ))
+    plumber_doc = None
+    try:
+        import pdfplumber
+
+        plumber_doc = pdfplumber.open(path)
+    except Exception:
+        plumber_doc = None
+
+    try:
+        with fitz.open(path) as doc:
+            if doc.needs_pass:
+                raise ValueError("Encrypted PDFs are not supported")
+            if len(doc) > settings.max_pages:
+                raise ValueError(f"PDF exceeds {settings.max_pages} pages")
+            for i, page in enumerate(doc, start=1):
+                plumber_page = (
+                    plumber_doc.pages[i - 1]
+                    if plumber_doc is not None and i - 1 < len(plumber_doc.pages)
+                    else None
+                )
+                plain_raw, formatted_text = _page_text_with_tables(page, plumber_page)
+                words = [list(word[:5]) for word in page.get_text("words")]
+                pages.append(PageText(
+                    page_no=i,
+                    text=formatted_text,
+                    width=page.rect.width,
+                    height=page.rect.height,
+                    words=words,
+                    is_scanned=page_needs_ocr(page, plain_raw),
+                ))
+    finally:
+        if plumber_doc is not None:
+            try:
+                plumber_doc.close()
+            except Exception:
+                pass
     return pages
 
 

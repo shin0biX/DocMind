@@ -362,9 +362,10 @@ async def chat(
             answer = "".join(parts).strip()
             prompt_tokens = count_tokens(body.question) + sum(count_tokens(t["content"]) for t in history)
             completion_tokens = count_tokens(answer)
-            cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
+            used_model = getattr(provider, "active_model", chat_model)
+            cost = compute_cost(used_model, prompt_tokens, completion_tokens)
             usage = {
-                "model": chat_model,
+                "model": used_model,
                 "prompt_tokens": prompt_tokens,
                 "completion_tokens": completion_tokens,
                 "tokens": prompt_tokens + completion_tokens,
@@ -372,7 +373,7 @@ async def chat(
                 "latency_ms": int((time.monotonic() - started) * 1000),
                 "source": "general",
             }
-            await record_usage("chat", prompt_tokens, completion_tokens, cost)
+            await record_usage("chat", prompt_tokens, completion_tokens, cost, model=used_model)
             yield sse("citations", {"citations": [], "grounding": {"supported": 0, "total": 0}})
             yield sse("usage", usage)
             await persist(answer, citations=[], grounding={"supported": 0, "total": 0},
@@ -435,9 +436,10 @@ async def chat(
                     count_tokens(turn["content"]) for turn in history
                 )
                 completion_tokens = count_tokens(answer)
-                cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
+                used_model = getattr(provider, "active_model", chat_model)
+                cost = compute_cost(used_model, prompt_tokens, completion_tokens)
                 usage = {
-                    "model": chat_model,
+                    "model": used_model,
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "tokens": prompt_tokens + completion_tokens,
@@ -445,7 +447,7 @@ async def chat(
                     "latency_ms": int((time.monotonic() - started) * 1000),
                     "source": "general_fallback",
                 }
-                await record_usage("chat", prompt_tokens, completion_tokens, cost)
+                await record_usage("chat", prompt_tokens, completion_tokens, cost, model=used_model)
                 yield sse("citations", {"citations": [], "grounding": {"supported": 0, "total": 0}})
                 yield sse("usage", usage)
                 await persist(answer, citations=[], grounding={"supported": 0, "total": 0},
@@ -505,9 +507,10 @@ async def chat(
         headline, _body_text = parse_headline(answer)
         prompt_tokens = count_tokens(prompt) + count_tokens(active_sys_prompt)
         completion_tokens = count_tokens(answer)
-        cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
+        used_model = getattr(provider, "active_model", chat_model)
+        cost = compute_cost(used_model, prompt_tokens, completion_tokens)
         usage = {
-            "model": chat_model,
+            "model": used_model,
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
             "tokens": prompt_tokens + completion_tokens,
@@ -515,7 +518,7 @@ async def chat(
             "latency_ms": int((time.monotonic() - started) * 1000),
             "headline": headline,
         }
-        await record_usage("chat", prompt_tokens, completion_tokens, cost)
+        await record_usage("chat", prompt_tokens, completion_tokens, cost, model=used_model)
         yield sse("citations", {
             "citations": citations,
             "grounding": {"supported": supported, "total": total},

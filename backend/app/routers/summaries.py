@@ -68,8 +68,9 @@ async def summarize(
         ).scalars().all()
         try:
             data, prompt_tokens, completion_tokens = await summarize_document_with_usage(
-                doc.name, [p.text for p in pages]
+                doc.name, [p.text for p in pages], provider=provider
             )
+            model = "fake" if provider.name == "fake" else getattr(provider, "active_model", model)
         except TimeoutError as exc:
             raise HTTPException(
                 status_code=504,

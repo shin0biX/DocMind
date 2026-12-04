@@ -28,16 +28,28 @@ _STOPWORDS = frozenset({
 })
 
 
+def _stem(word: str) -> str:
+    for suf in (
+        "ations", "ation", "ments", "ment", "ities", "ity", "ings", "ing", "ies", "es", "ed", "ly", "s"
+    ):
+        if len(word) > len(suf) + 3 and word.endswith(suf):
+            return (word[:-3] + "y") if suf == "ies" else word[: -len(suf)]
+    return word
+
+
 def _tokens(text: str) -> list[str]:
     words = [
         w for w in _WORD_RE.findall(text.lower()) if w not in _STOPWORDS and len(w) > 2
     ]
-    bigrams = [f"{a}_{b}" for a, b in itertools.pairwise(words)]
-    return words + bigrams
+    stems = [_stem(w) for w in words]
+    stem_tokens = [f"st:{s}" for s, w in zip(stems, words) if s != w]
+    raw_bigrams = [f"{a}_{b}" for a, b in itertools.pairwise(words)]
+    stem_bigrams = [f"sb:{a}_{b}" for a, b in itertools.pairwise(stems)]
+    return words + stem_tokens + raw_bigrams + stem_bigrams
 
 
 class LocalEmbeddingProvider(EmbeddingProvider):
-    """Offline embedding model using signed feature hashing over words and bigrams.
+    """Offline embedding model using signed feature hashing over words, stems, and bigrams.
 
     It is a real vector-space model (sublinear term frequency + L2 normalisation),
     so cosine similarity reflects lexical-semantic overlap instead of random bytes.

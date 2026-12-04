@@ -37,8 +37,12 @@ async def summarize_document(name: str, pages: list[str]) -> dict:
     return data
 
 
-async def summarize_document_with_usage(name: str, pages: list[str]) -> tuple[dict, int, int]:
-    provider = get_llm_provider()
+async def summarize_document_with_usage(
+    name: str,
+    pages: list[str],
+    provider=None,
+) -> tuple[dict, int, int]:
+    provider = provider or get_llm_provider()
     text = "\n\n".join(f"[p.{i + 1}] {p}" for i, p in enumerate(pages))
     total_in = 0
     total_out = 0

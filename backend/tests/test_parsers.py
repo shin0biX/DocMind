@@ -416,6 +416,43 @@ async def test_vision_ocr_image_falls_back_to_tesseract(tmp_path, monkeypatch):
     assert "Transcribed via Tesseract fallback" in pages[0].text
 
 
+def test_parse_pdf_extracts_ruled_tables_and_skips_toc_leaders(tmp_path):
+    from app.services.ingest import parse_pdf
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+
+    pdf_path = tmp_path / "tables_and_toc.pdf"
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("Table of Contents", styles["Heading2"]),
+        Paragraph("1. Overview ........................................................ 2", styles["Normal"]),
+        Paragraph("2. Metrics ......................................................... 3", styles["Normal"]),
+        Paragraph("Performance Comparison Table", styles["Heading2"]),
+        Table(
+            [
+                ["Model", "Score", "Latency"],
+                ["Baseline", "81.2", "18 ms"],
+                ["Transformer", "92.4", "11 ms"],
+            ],
+            style=TableStyle([
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+            ]),
+        ),
+    ]
+    SimpleDocTemplate(str(pdf_path)).build(story)
+
+    pages = parse_pdf(str(pdf_path))
+    assert len(pages) == 1
+    txt = pages[0].text
+    assert "| Model | Score | Latency |" in txt
+    assert "| Transformer | 92.4 | 11 ms |" in txt
+    assert "1. Overview ........................................................ 2" in txt
+    assert "| --- |" in txt
+    assert len(pages[0].words or []) > 5
+
+
 @pytest.mark.asyncio
 async def test_ocr_presentation_vision_and_tesseract_fallback(tmp_path, monkeypatch):
     import fitz

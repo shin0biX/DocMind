@@ -368,3 +368,51 @@ async def test_openai_compatible_complete_json_falls_back_when_json_object_rejec
     assert len(seen_kwargs) == 3
     assert "response_format" not in seen_kwargs[2]
     _JSON_MODE_UNSUPPORTED.clear()
+
+
+@pytest.mark.asyncio
+async def test_fallback_llm_provider_fails_over_on_rate_limit():
+    from app.providers.llm.base import FallbackLLMProvider, LLMProvider
+
+    class _RateLimited(LLMProvider):
+        name = "opencode-go"
+
+        async def stream(self, messages, **kwargs):
+            raise RuntimeError("Error code: 429 - OpenCode Go usage limit reached")
+            yield ""  # pragma: no cover
+
+        async def complete_json(self, messages, schema=None, **kwargs):
+            raise RuntimeError("RateLimitError: 429")
+
+    class _Working(LLMProvider):
+        name = "opencode-go"
+
+        async def stream(self, messages, **kwargs):
+            yield "HEADLINE: OK\n\nRecovered cleanly."
+
+        async def complete_json(self, messages, schema=None, **kwargs):
+            return {"ok": True}
+
+    wrapped = FallbackLLMProvider([("m1-exhausted", _RateLimited()), ("m2-free", _Working())])
+    tokens = [tok async for tok in wrapped.stream([{"role": "user", "content": "hi"}])]
+    assert "Recovered cleanly." in "".join(tokens)
+    assert wrapped.active_model == "m2-free"
+
+    data = await wrapped.complete_json([{"role": "user", "content": "hi"}])
+    assert data == {"ok": True}
+    assert wrapped.active_model == "m2-free"
+
+
+@pytest.mark.asyncio
+async def test_local_embedding_stems_improve_morphological_similarity():
+    from app.providers.embeddings.local import LocalEmbeddingProvider
+
+    emb = LocalEmbeddingProvider(dimension=1536)
+    vecs = await emb.embed([
+        "termination of contract obligations",
+        "terminating contractual obligation",
+        "unrelated weather forecast for tomorrow",
+    ])
+    sim_related = sum(a * b for a, b in zip(vecs[0], vecs[1]))
+    sim_unrelated = sum(a * b for a, b in zip(vecs[0], vecs[2]))
+    assert sim_related > sim_unrelated + 0.10

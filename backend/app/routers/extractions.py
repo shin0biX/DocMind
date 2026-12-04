@@ -151,9 +151,10 @@ async def extract(
             })
 
         result = normalize_extraction_result(raw, fields, pages, chunks, schema_props=schema_props)
-        cost = compute_cost(chat_model, prompt_tokens, completion_tokens)
+        used_model = getattr(provider, "active_model", chat_model)
+        cost = compute_cost(used_model, prompt_tokens, completion_tokens)
         usage = {
-            "model": chat_model,
+            "model": used_model,
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
             "cost_usd": cost,
@@ -173,7 +174,7 @@ async def extract(
             id=str(uuid4()),
             user_id=user_id,
             kind="extract",
-            model=chat_model,
+            model=used_model,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             cost_usd=cost,
