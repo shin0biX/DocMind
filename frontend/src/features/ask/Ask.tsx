@@ -54,6 +54,7 @@ interface Props {
 }
 
 const STARTER_PROMPTS = [
+  'Teach me this document step by step in detail.',
   'Summarize the key findings and conclusions.',
   'What important dates, figures, or metrics appear?',
   'List any issues, risks, or action items.',

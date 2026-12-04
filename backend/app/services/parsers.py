@@ -423,7 +423,7 @@ def _walk_ppt_records(data: bytes, start: int, end: int, slides: list[list[str]]
             _walk_ppt_records(data, body_start, body_end, slides, slide_idx)
         elif rec_type == 0x0FA0:  # TextCharsAtom (UTF-16LE)
             text = data[body_start:body_end].decode("utf-16-le", errors="replace")
-            text = text.replace("\r", "\n").strip()
+            text = text.replace("\r", "\n").replace("\x0b", "\n").strip()
             if text:
                 if active is None:
                     slides.append([])
@@ -431,7 +431,7 @@ def _walk_ppt_records(data: bytes, start: int, end: int, slides: list[list[str]]
                 slides[active].append(text)
         elif rec_type == 0x0FA8:  # TextBytesAtom (cp1252)
             text = data[body_start:body_end].decode("cp1252", errors="replace")
-            text = text.replace("\r", "\n").strip()
+            text = text.replace("\r", "\n").replace("\x0b", "\n").strip()
             if text:
                 if active is None:
                     slides.append([])

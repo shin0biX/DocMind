@@ -3,7 +3,13 @@ from app.services.citations import claims_breakdown, grounding, parse_headline, 
 from app.services.general import is_greeting
 from app.services.ingest import needs_ocr
 from app.services.rerank import LocalReranker, lexical_rerank, mmr, reciprocal_rank_fusion
-from app.services.retrieval import as_vector, should_abstain
+from app.services.retrieval import (
+    Retrieved,
+    _sample_comprehensive_chunks,
+    as_vector,
+    is_comprehensive_query,
+    should_abstain,
+)
 from app.services.routing import obvious_route
 from app.services.text_structure import extract_questions, structure_text
 
@@ -101,6 +107,33 @@ def test_should_abstain_rules():
     assert should_abstain([], 0.1, "gemini") is True
     assert should_abstain([], 0.5, "gemini") is False
     assert should_abstain(["c1"], 0.0, "openai") is False
+
+
+def test_comprehensive_study_detection_and_sampling():
+    assert is_comprehensive_query("teach me this pdf in detail") is True
+    assert is_comprehensive_query("walk me through the whole ppt") is True
+    assert is_comprehensive_query("explain this presentation step by step") is True
+    assert is_comprehensive_query("what is the termination notice period?") is False
+
+    chunks = [
+        Retrieved(
+            id=f"c{i}", document_id="doc1", document_name="deck.ppt",
+            text=f"Slide {i} content " * 40, page_start=i, page_end=i,
+            section_title=f"Slide {i}",
+        )
+        for i in range(1, 21)
+    ]
+    toks = {c.id: len(c.text) // 4 for c in chunks}
+    # When total fits under budget, every chunk is preserved in order.
+    full = _sample_comprehensive_chunks({"doc1": chunks}, toks, sum(toks.values()) + 100)
+    assert len(full) == 20
+    assert [c.id for c in full] == [c.id for c in chunks]
+
+    # When exceeding budget, samples span start through end cleanly.
+    sampled = _sample_comprehensive_chunks({"doc1": chunks}, toks, 1000)
+    assert 2 <= len(sampled) < 20
+    assert sampled[0].page_start == 1
+    assert sampled[-1].page_start == 20
 
 
 def test_local_embeddings_put_related_text_closer():

@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     local_min_similarity: float = 0.04
     chat_allow_general: bool = True
     summary_context_tokens: int = 60000
+    study_context_tokens: int = 16000
     llm_timeout_seconds: int = 90
     llm_first_token_seconds: int = 30
     llm_idle_seconds: int = 45

@@ -61,10 +61,66 @@ def _is_heading_only(text: str) -> bool:
 
 
 OVERVIEW_RE = re.compile(
-    r"\b(what is (this|the) (document|file|pdf) about|what does (this|the) (document|file|pdf)"
+    r"\b(what is (this|the) (document|file|pdf|ppt|pptx|presentation|deck|slides) about|"
+    r"what does (this|the) (document|file|pdf|ppt|pptx|presentation|deck|slides)"
     r" (cover|contain|describe)|summar(y|ise|ize)|overview|main (topic|point|idea)|table of contents)\b",
     re.IGNORECASE,
 )
+
+COMPREHENSIVE_RE = re.compile(
+    r"\b("
+    r"teach\s+me(\s+everything|\s+this|\s+the|\s+about|\s+in\s+detail)?|"
+    r"walk\s+me\s+through|"
+    r"study\s+guide|"
+    r"(explain|cover|summarize|summarise)\s+(all|every|the\s+whole|the\s+entire|this\s+entire|this\s+whole)\b|"
+    r"explain\s+(this|the)\s+(document|doc|pdf|ppt|pptx|presentation|deck|file|slides|chapter|unit|notes)"
+    r"\s+(in\s+detail|step\s+by\s+step|from\s+start|completely|thoroughly)|"
+    r"(full|complete|comprehensive|detailed)\s+(walkthrough|lesson|breakdown|explanation|study\s+notes)|"
+    r"everything\s+in\s+(this|the)\s+(document|doc|pdf|ppt|pptx|presentation|deck|file|slides)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def is_comprehensive_query(question: str) -> bool:
+    """Return True when the user wants a full-document lesson, walkthrough, or complete slide coverage."""
+    return bool(COMPREHENSIVE_RE.search(question))
+
+
+def _sample_comprehensive_chunks(
+    chunks_by_doc: dict[str, list[Retrieved]],
+    token_counts: dict[str, int],
+    max_tokens: int,
+) -> list[Retrieved]:
+    """Return all ordered chunks when under budget, otherwise evenly sample across every file's span."""
+    total_tokens = sum(token_counts.values())
+    ordered_all: list[Retrieved] = []
+    for doc_chunks in chunks_by_doc.values():
+        ordered_all.extend(doc_chunks)
+    if total_tokens <= max_tokens:
+        return ordered_all
+
+    n_docs = max(len(chunks_by_doc), 1)
+    per_doc_budget = max(600, max_tokens // n_docs)
+    selected: list[Retrieved] = []
+    for doc_chunks in chunks_by_doc.values():
+        doc_total = sum(token_counts.get(c.id, 1) for c in doc_chunks)
+        if doc_total <= per_doc_budget:
+            selected.extend(doc_chunks)
+            continue
+        # Estimate evenly spaced indices so start, middle, and closing slides/sections are all covered.
+        avg_tok = max(1, doc_total // max(len(doc_chunks), 1))
+        target_k = max(2, min(len(doc_chunks), per_doc_budget // avg_tok))
+        indices = sorted({round(i * (len(doc_chunks) - 1) / max(target_k - 1, 1)) for i in range(target_k)})
+        used = 0
+        for idx in indices:
+            chunk = doc_chunks[idx]
+            ctok = token_counts.get(chunk.id, 1)
+            if selected and used + ctok > per_doc_budget and used > 0:
+                continue
+            selected.append(chunk)
+            used += ctok
+    return selected
 
 
 def similarity_threshold(embedding_provider: str) -> float:
@@ -112,6 +168,18 @@ OPENING_SQL = text("""
       AND c.document_id IN :document_ids
     ORDER BY c.document_id, c.ordinal
     LIMIT :k
+""").bindparams(bindparam("document_ids", expanding=True))
+
+FULL_ORDERED_SQL = text("""
+    SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
+           c.bboxes, c.char_start, c.char_end, d.name,
+           0.0 AS similarity,
+           NULL
+    FROM chunks c
+    JOIN documents d ON d.id = c.document_id
+    WHERE (c.user_id = :uid OR d.is_demo)
+      AND c.document_id IN :document_ids
+    ORDER BY c.document_id, c.ordinal
 """).bindparams(bindparam("document_ids", expanding=True))
 
 EXACT_ITEM_SQL = text("""
@@ -164,6 +232,25 @@ async def retrieve(
 ) -> list[Retrieved]:
     if not document_ids:
         return []
+    if is_comprehensive_query(question):
+        full_rows = (
+            await db.execute(
+                FULL_ORDERED_SQL,
+                {"uid": user_id, "document_ids": document_ids},
+            )
+        ).fetchall()
+        chunks_by_doc: dict[str, list[Retrieved]] = {}
+        token_counts: dict[str, int] = {}
+        for row in full_rows:
+            item = _row_meta(row)
+            if _is_heading_only(item.text):
+                continue
+            chunks_by_doc.setdefault(item.document_id, []).append(item)
+            token_counts[item.id] = max(1, len(item.text) // 4)
+        if chunks_by_doc:
+            return _sample_comprehensive_chunks(
+                chunks_by_doc, token_counts, settings.study_context_tokens
+            )
     provider = get_embedding_provider()
     qvec = (await provider.embed([question]))[0]
     params = {
