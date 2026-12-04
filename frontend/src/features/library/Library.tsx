@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useAppStore } from '../../app/store';
 import { resolveTheme } from '../../lib/theme';
@@ -110,9 +110,17 @@ export default function Library({
 
   const openSettings = onOpenSettings ?? onOpenModels;
   const activeCollection = collections.find((c) => c.id === activeCollectionId) ?? null;
+  const filedDocIds = useMemo(
+    () => new Set(collections.flatMap((c) => c.document_ids)),
+    [collections],
+  );
+  const unfiledDocs = useMemo(
+    () => docs.filter((d) => !filedDocIds.has(d.id)),
+    [docs, filedDocIds],
+  );
   const visibleDocs = activeCollection
     ? docs.filter((d) => activeCollection.document_ids.includes(d.id))
-    : docs;
+    : unfiledDocs;
 
   function selectProject(id: string | null) {
     setActiveCollectionId(id);
@@ -339,7 +347,7 @@ export default function Library({
                     onClick={() => selectProject(null)}
                     className="hover:text-ink underline underline-offset-2"
                   >
-                    ALL FILES ({docs.length})
+                    ALL FOLDERS ({collections.length})
                   </button>
                   <span>/</span>
                   <span className="text-ink font-semibold">{activeCollection.name}</span>
@@ -444,7 +452,7 @@ export default function Library({
                     onClick={() => selectProject(null)}
                     className="rounded-lg border border-edge bg-surface px-2.5 py-1 font-mono text-[10px] font-medium text-ink hover:border-action min-h-[30px]"
                   >
-                    ← ALL FILES ({docs.length})
+                    ← BACK TO LIBRARY
                   </button>
                 )}
               </div>
@@ -480,13 +488,13 @@ export default function Library({
                     className="rounded-lg border border-edge bg-subtle text-ink px-3 py-2 text-xs min-h-[38px]"
                   />
                 </div>
-                {docs.length > 0 && (
+                {unfiledDocs.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                      Include existing files (optional):
+                      Include unfiled files (optional):
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                      {docs.map((d) => {
+                      {unfiledDocs.map((d) => {
                         const checked = collectionDocIds.includes(d.id);
                         return (
                           <button
@@ -632,7 +640,7 @@ export default function Library({
                 {confirmDeleteProject && (
                   <div className="rounded-lg border border-danger-edge bg-danger-bg px-3 py-2 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                     <span className="text-danger-ink">
-                      Delete project folder &quot;{activeCollection.name}&quot;? Underlying files stay in All Files.
+                      Delete project folder &quot;{activeCollection.name}&quot;? Files inside it will move back to Library.
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -699,14 +707,14 @@ export default function Library({
                       Click any library file to add it to {activeCollection.name}:
                     </p>
                     {(() => {
-                      const unfiled = docs.filter((d) => !activeCollection.document_ids.includes(d.id));
-                      return unfiled.length === 0 ? (
+                      const available = unfiledDocs.filter((d) => !activeCollection.document_ids.includes(d.id));
+                      return available.length === 0 ? (
                         <p className="font-mono text-[11px] text-muted">
-                          All library files are already in this project folder.
+                          No unfiled files left in Library.
                         </p>
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
-                          {unfiled.map((d) => (
+                          {available.map((d) => (
                             <button
                               key={d.id}
                               type="button"
@@ -729,7 +737,9 @@ export default function Library({
             <h2 className="font-mono text-xs uppercase tracking-wider text-muted">
               {activeCollection
                 ? `${activeCollection.name.toUpperCase()} · ${visibleDocs.length} ${visibleDocs.length === 1 ? 'FILE' : 'FILES'}`
-                : `LIBRARY · ${visibleDocs.length} FILES`}
+                : collections.length > 0 && docs.length > 0
+                  ? `UNFILED FILES · ${visibleDocs.length} ${visibleDocs.length === 1 ? 'FILE' : 'FILES'}`
+                  : `LIBRARY · ${visibleDocs.length} FILES`}
             </h2>
             <button
               type="button"
@@ -743,7 +753,9 @@ export default function Library({
             <div className="rounded-xl border border-dashed border-edge bg-surface p-8 font-mono text-xs text-muted text-center">
               {activeCollection
                 ? 'NO FILES IN THIS PROJECT FOLDER YET · DRAG FILES ABOVE OR CLICK + ADD EXISTING FILES'
-                : 'NO DOCUMENTS YET'}
+                : docs.length > 0
+                  ? 'ALL FILES ARE INSIDE PROJECT FOLDERS · OPEN A FOLDER ABOVE OR UPLOAD HERE TO ADD AN UNFILED FILE'
+                  : 'NO DOCUMENTS YET'}
             </div>
           ) : (
             <div className="space-y-2.5">

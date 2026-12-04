@@ -352,6 +352,10 @@ describe('EvidenceInspector, Compare & Collections', () => {
       />
     );
 
+    // Files inside a folder must stay hidden outside the folder at root Library view
+    expect(screen.queryByText('audit-a.pdf')).not.toBeInTheDocument();
+    expect(screen.getByText('other.pdf')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Audit Pack (1)' }));
     expect(screen.getByText('audit-a.pdf')).toBeInTheDocument();
     expect(screen.queryByText('other.pdf')).not.toBeInTheDocument();

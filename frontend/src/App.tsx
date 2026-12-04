@@ -761,58 +761,69 @@ function Workbench() {
                         </div>
                       )}
 
-                      <div className="space-y-1.5">
-                        <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
-                          DOCUMENTS
-                        </p>
-                        {docs.map((d) => {
-                          const isViewing = d.id === effectiveViewerId;
-                          const isReady = d.status === 'ready';
-                          const included = selectedDocIds.includes(d.id);
-                          return (
-                            <div
-                              key={d.id}
-                              className={`rounded-lg border p-2 transition-colors ${
-                                isViewing ? 'border-action bg-action/5' : 'border-edge bg-paper'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                disabled={!isReady}
-                                onClick={() => isReady && switchViewerDoc(d.id)}
-                                className="w-full text-left text-xs font-medium text-ink truncate enabled:hover:text-action disabled:opacity-60"
-                              >
-                                {d.name}
-                              </button>
-                              <div className="flex items-center justify-between mt-1.5">
-                                <span className="font-mono text-[10px] text-muted">
-                                  {isReady ? `${d.page_count ?? '—'} pp` : d.status.toUpperCase()}
-                                </span>
-                                {isReady && (selectedDocIds.length > 1 || d.id !== activeId) && (
+                      {(() => {
+                        const filedIds = new Set(collections.flatMap((c) => c.document_ids));
+                        const looseDocs = docs.filter((d) => !filedIds.has(d.id));
+                        return (
+                          <div className="space-y-1.5">
+                            <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
+                              {collections.length > 0 ? 'UNFILED DOCUMENTS' : 'DOCUMENTS'}
+                            </p>
+                            {looseDocs.length === 0 && collections.length > 0 && (
+                              <p className="font-mono text-[10px] text-muted px-1 py-1">
+                                All documents are inside folders above.
+                              </p>
+                            )}
+                            {looseDocs.map((d) => {
+                              const isViewing = d.id === effectiveViewerId;
+                              const isReady = d.status === 'ready';
+                              const included = selectedDocIds.includes(d.id);
+                              return (
+                                <div
+                                  key={d.id}
+                                  className={`rounded-lg border p-2 transition-colors ${
+                                    isViewing ? 'border-action bg-action/5' : 'border-edge bg-paper'
+                                  }`}
+                                >
                                   <button
                                     type="button"
-                                    onClick={() => toggleContextDoc(d.id)}
-                                    className={`rounded px-1.5 py-0.5 font-mono text-[9px] border ${
-                                      included
-                                        ? 'bg-action text-white border-action'
-                                        : 'bg-subtle text-muted border-edge hover:text-ink'
-                                    }`}
+                                    disabled={!isReady}
+                                    onClick={() => isReady && switchViewerDoc(d.id)}
+                                    className="w-full text-left text-xs font-medium text-ink truncate enabled:hover:text-action disabled:opacity-60"
                                   >
-                                    {included ? 'IN CHAT' : '+ ADD'}
+                                    {d.name}
                                   </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                        <button
-                          type="button"
-                          onClick={() => useAppStore.getState().setActiveDocument(null)}
-                          className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
-                        >
-                          + Upload / Manage Projects
-                        </button>
-                      </div>
+                                  <div className="flex items-center justify-between mt-1.5">
+                                    <span className="font-mono text-[10px] text-muted">
+                                      {isReady ? `${d.page_count ?? '—'} pp` : d.status.toUpperCase()}
+                                    </span>
+                                    {isReady && (selectedDocIds.length > 1 || d.id !== activeId) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleContextDoc(d.id)}
+                                        className={`rounded px-1.5 py-0.5 font-mono text-[9px] border ${
+                                          included
+                                            ? 'bg-action text-white border-action'
+                                            : 'bg-subtle text-muted border-edge hover:text-ink'
+                                        }`}
+                                      >
+                                        {included ? 'IN CHAT' : '+ ADD'}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              onClick={() => useAppStore.getState().setActiveDocument(null)}
+                              className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
+                            >
+                              + Upload / Manage Projects
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </aside>

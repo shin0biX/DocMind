@@ -129,7 +129,9 @@ test('collections, cross-document comparison side-by-side, and evidence inspecto
   await page.getByLabel('Edit project name').fill('Renamed Folder');
   await page.getByRole('button', { name: 'SAVE PROJECT' }).click();
   await expect(page.getByRole('heading', { name: 'Renamed Folder', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /← ALL FILES/i }).click();
+  await page.getByRole('button', { name: /← BACK TO LIBRARY/i }).click();
+  await expect(page.getByText('msa_2025.pdf')).not.toBeVisible();
+  await expect(page.getByText('msa_2026.pdf')).not.toBeVisible();
 
   await page.getByRole('button', { name: 'Contracts Pack (2)' }).click();
   await page.getByRole('button', { name: 'OPEN PROJECT WORKSPACE' }).click();
