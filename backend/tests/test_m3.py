@@ -11,7 +11,10 @@ from app.services.extract import (
     verify_quote,
 )
 from app.services.question_bank import parse_questions
-from app.services.summarize import summarize_document_with_usage
+from app.services.summarize import (
+    summarize_document_with_usage,
+    summarize_multi_documents_with_usage,
+)
 
 
 def test_presets():
@@ -160,3 +163,42 @@ def test_pdf_export_for_chat_and_summary():
         result={"tldr": "Short.", "key_points": [], "action_items": []},
     )
     assert "# Summary: report.pdf" in md
+
+
+@pytest.mark.asyncio
+async def test_multi_doc_summary_balances_every_document():
+    from app.providers.llm.base import LLMProvider
+
+    seen_prompts: list[str] = []
+
+    class _StubProvider(LLMProvider):
+        @property
+        def name(self) -> str:
+            return "stub-multi"
+
+        async def stream(self, messages: list[dict], **kwargs):
+            yield "{}"
+
+        async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
+            seen_prompts.append(messages[-1]["content"])
+            return {
+                "tldr": "Combined brief across invoice, certificate, and deck.",
+                "key_points": [
+                    {"text": "[invoice.pdf] Invoice total $1,200.", "pages": [1]},
+                    {"text": "[cert.pdf] Certificate issued to Ujjawal.", "pages": [1]},
+                ],
+                "action_items": [],
+            }
+
+    huge_deck = [(i, f"Slide {i} content " * 120) for i in range(1, 30)]
+    docs_with_pages = [
+        ("deck.pptx", huge_deck),
+        ("invoice.pdf", [(1, "Invoice #42 Total $1,200 due May 1.")]),
+        ("cert.pdf", [(1, "Certificate of Completion awarded to Ujjawal.")]),
+    ]
+    result, p_tok, c_tok = await summarize_multi_documents_with_usage(
+        docs_with_pages, "Project CHECK", provider=_StubProvider()
+    )
+    assert "invoice" in seen_prompts[0] and "Ujjawal" in seen_prompts[0] and "Slide 29 content" in seen_prompts[0]
+    assert len(result["key_points"]) == 2
+    assert p_tok > 0 and c_tok > 0

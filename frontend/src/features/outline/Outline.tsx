@@ -19,11 +19,22 @@ interface FactEntry {
   page: number;
 }
 
+interface WorkspaceDoc {
+  id: string;
+  name: string;
+  status: string;
+  page_count: number | null;
+}
+
 interface Props {
   documentName?: string;
   pageCount: number;
   chunkCount: number;
   pages: Page[];
+  workspaceDocs?: WorkspaceDoc[];
+  activeDocId?: string | null;
+  projectTitle?: string | null;
+  onSelectDoc?: (docId: string) => void;
   onJumpPage: (page: number) => void;
   onHighlightSnippet: (highlight: ViewerHighlight) => void;
   onAskPrompt: (prompt: string) => void;
@@ -81,6 +92,10 @@ export default function Outline({
   pageCount,
   chunkCount,
   pages,
+  workspaceDocs = [],
+  activeDocId,
+  projectTitle,
+  onSelectDoc,
   onJumpPage,
   onHighlightSnippet,
   onAskPrompt,
@@ -93,15 +108,43 @@ export default function Outline({
   const failedPages = pages.filter((p) => p.ocr_failed).map((p) => p.page_no);
   const sections = extractSections(pages);
   const facts = extractFacts(pages);
+  const multiWorkspace = workspaceDocs.length > 1;
+  const totalWorkspacePages = workspaceDocs.reduce((sum, d) => sum + (d.page_count ?? 0), 0);
 
   return (
     <div className="p-5 overflow-auto h-full space-y-5">
       <div>
         <p className="font-mono text-[11px] uppercase tracking-wider text-muted mb-1">
-          DOCUMENT OUTLINE &amp; SIGNALS
+          {multiWorkspace
+            ? `${projectTitle ? `PROJECT · ${projectTitle}` : 'WORKSPACE FILES'} · ${workspaceDocs.length} FILES · ${totalWorkspacePages} PP TOTAL`
+            : 'DOCUMENT OUTLINE & SIGNALS'}
         </p>
         {documentName && <p className="font-semibold text-sm text-ink break-all">{documentName}</p>}
       </div>
+
+      {multiWorkspace && onSelectDoc && (
+        <div className="flex flex-wrap gap-1.5">
+          {workspaceDocs.map((d) => {
+            const active = d.id === activeDocId;
+            const ready = d.status === 'ready';
+            return (
+              <button
+                key={d.id}
+                type="button"
+                disabled={!ready}
+                onClick={() => ready && onSelectDoc(d.id)}
+                className={`rounded-md border px-2 py-1 font-mono text-[10px] min-h-[30px] max-w-full truncate disabled:opacity-50 ${
+                  active
+                    ? 'border-action bg-action text-white font-semibold'
+                    : 'border-edge bg-subtle text-ink hover:border-action'
+                }`}
+              >
+                {d.name} ({d.page_count ?? 0}p)
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-lg border border-edge bg-subtle p-3">
@@ -168,7 +211,13 @@ export default function Outline({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onAskPrompt(`Explain what the "${sec.title}" section says.`)}
+                  onClick={() =>
+                    onAskPrompt(
+                      multiWorkspace && documentName
+                        ? `Explain what the "${sec.title}" section in ${documentName} says.`
+                        : `Explain what the "${sec.title}" section says.`
+                    )
+                  }
                   aria-label={`Ask about ${sec.title}`}
                   className="border-l border-edge px-3 bg-subtle font-mono text-[10px] font-semibold text-muted hover:bg-action hover:text-white transition-colors min-h-[42px]"
                 >

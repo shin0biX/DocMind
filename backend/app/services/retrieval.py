@@ -65,13 +65,21 @@ def _is_heading_only(text: str) -> bool:
 
 OVERVIEW_RE = re.compile(
     r"\b("
-    r"what is (this|the) (document|file|pdf|ppt|pptx|presentation|deck|slides) about|"
-    r"what does (this|the) (document|file|pdf|ppt|pptx|presentation|deck|slides)"
-    r" (cover|contain|describe)|"
-    r"summar(y|ise|ize)|overview|table of contents|"
-    r"(main|key) (topic|topics|point|points|idea|ideas|subject|subjects|fact|facts|theme|themes|finding|findings|takeaway|takeaways)|"
-    r"(compare|contrast|synthesize)\b.*\b(documents?|files?|pdfs?|slides?|ppts?)|"
-    r"across (all|every|these|selected) (documents?|files?)"
+    r"what\s+(?:(?:is|are)\s+)?(?:all\s+(?:of\s+)?)?(?:this|these|those|the|my)\s+"
+    r"(?:document|documents|doc|docs|file|files|pdf|pdfs|ppt|ppts|pptx|"
+    r"presentation|presentations|deck|decks|slides?)(?:\s+(?:is|are))?\s+about|"
+    r"what\s+(?:does|do)\s+(?:all\s+(?:of\s+)?)?(?:this|these|those|the|my)\s+"
+    r"(?:document|documents|doc|docs|file|files|pdf|pdfs|ppt|ppts|pptx|"
+    r"presentation|presentations|deck|decks|slides?)\s+(?:cover|contain|describe|include)|"
+    r"what(?:'s|\s+is|\s+are)\s+(?:contained\s+)?in\s+(?:all\s+(?:of\s+)?)?"
+    r"(?:this|these|those|the|my)\s+(?:project|workspace|folder|collection|files|documents)|"
+    r"(?:tell\s+me|explain)\s+about\s+(?:all\s+(?:of\s+)?|each\s+(?:of\s+)?)?"
+    r"(?:these|those|the)\s+(?:documents?|docs?|files?)|"
+    r"each\s+(?:document|doc|file)|"
+    r"summar(?:y|ise|ize)|overview|table of contents|"
+    r"(?:main|key) (?:topic|topics|point|points|idea|ideas|subject|subjects|fact|facts|theme|themes|finding|findings|takeaway|takeaways)|"
+    r"(?:compare|contrast|synthesize)\b.*\b(?:documents?|files?|pdfs?|slides?|ppts?)|"
+    r"across (?:all|every|these|selected) (?:documents?|files?)"
     r")\b",
     re.IGNORECASE,
 )
@@ -117,26 +125,30 @@ def _balance_multi_doc(
     """Preserve top relevance while guaranteeing multi-doc coverage across every matching file."""
     if len(document_ids) <= 1:
         return ranked_ids[:target_n]
-    out: list[str] = list(ranked_ids[: settings.rerank_top_n])
+    head_slots = min(settings.rerank_top_n, max(1, target_n - len(document_ids)))
+    out: list[str] = list(ranked_ids[:head_slots])
     seen = set(out)
-    # Ensure every matching document has at least up to 2 chunks represented in context.
     per_doc: dict[str, int] = {}
     for cid in out:
         item = meta.get(cid)
         if item is not None:
             per_doc[item.document_id] = per_doc.get(item.document_id, 0) + 1
-    for did in document_ids:
-        for cid in candidate_pool:
-            if len(out) >= target_n:
-                break
-            item = meta.get(cid)
-            if item is None or item.document_id != did or cid in seen:
+    # First seed at least 1 match per document before filling up to 2 matches per document.
+    for cap in (1, 2):
+        for did in document_ids:
+            if per_doc.get(did, 0) >= cap:
                 continue
-            if per_doc.get(did, 0) >= 2:
-                break
-            out.append(cid)
-            seen.add(cid)
-            per_doc[did] = per_doc.get(did, 0) + 1
+            for cid in candidate_pool:
+                if len(out) >= target_n:
+                    break
+                item = meta.get(cid)
+                if item is None or item.document_id != did or cid in seen:
+                    continue
+                out.append(cid)
+                seen.add(cid)
+                per_doc[did] = per_doc.get(did, 0) + 1
+                if per_doc[did] >= cap:
+                    break
     for cid in ranked_ids:
         if len(out) >= target_n:
             break
@@ -306,6 +318,107 @@ LEXICAL_OR_SQL = text("""
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
 
+VECTOR_PER_DOC_SQL = text("""
+    SELECT id, document_id, text, page_start, page_end, section_title,
+           bboxes, char_start, char_end, name, similarity, embedding
+    FROM (
+        SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
+               c.bboxes, c.char_start, c.char_end, d.name,
+               1 - (c.embedding <=> CAST(:qvec AS vector)) AS similarity,
+               c.embedding,
+               ROW_NUMBER() OVER (
+                   PARTITION BY c.document_id
+                   ORDER BY c.embedding <=> CAST(:qvec AS vector)
+               ) AS rn
+        FROM chunks c
+        JOIN documents d ON d.id = c.document_id
+        WHERE (c.user_id = :uid OR d.is_demo)
+          AND c.document_id IN :document_ids
+    ) ranked
+    WHERE rn <= :per_doc_k
+    ORDER BY similarity DESC
+""").bindparams(bindparam("document_ids", expanding=True))
+
+LEXICAL_PER_DOC_SQL = text("""
+    SELECT id, document_id, text, page_start, page_end, section_title,
+           bboxes, char_start, char_end, name, similarity, NULL
+    FROM (
+        SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
+               c.bboxes, c.char_start, c.char_end, d.name,
+               ts_rank_cd(c.tsv, websearch_to_tsquery('english', :q)) AS similarity,
+               ROW_NUMBER() OVER (
+                   PARTITION BY c.document_id
+                   ORDER BY ts_rank_cd(c.tsv, websearch_to_tsquery('english', :q)) DESC
+               ) AS rn
+        FROM chunks c
+        JOIN documents d ON d.id = c.document_id
+        WHERE (c.user_id = :uid OR d.is_demo)
+          AND c.document_id IN :document_ids
+          AND c.tsv @@ websearch_to_tsquery('english', :q)
+    ) ranked
+    WHERE rn <= :per_doc_k
+    ORDER BY similarity DESC
+""").bindparams(bindparam("document_ids", expanding=True))
+
+LEXICAL_OR_PER_DOC_SQL = text("""
+    SELECT id, document_id, text, page_start, page_end, section_title,
+           bboxes, char_start, char_end, name, similarity, NULL
+    FROM (
+        SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
+               c.bboxes, c.char_start, c.char_end, d.name,
+               ts_rank_cd(c.tsv, to_tsquery('english', :or_q)) AS similarity,
+               ROW_NUMBER() OVER (
+                   PARTITION BY c.document_id
+                   ORDER BY ts_rank_cd(c.tsv, to_tsquery('english', :or_q)) DESC
+               ) AS rn
+        FROM chunks c
+        JOIN documents d ON d.id = c.document_id
+        WHERE (c.user_id = :uid OR d.is_demo)
+          AND c.document_id IN :document_ids
+          AND c.tsv @@ to_tsquery('english', :or_q)
+    ) ranked
+    WHERE rn <= :per_doc_k
+    ORDER BY similarity DESC
+""").bindparams(bindparam("document_ids", expanding=True))
+
+
+async def _sample_all_documents(
+    db: AsyncSession,
+    user_id: str,
+    document_ids: list[str],
+    budget: int,
+    *,
+    zero_similarity: bool = False,
+) -> list[Retrieved]:
+    full_rows = (
+        await db.execute(
+            FULL_ORDERED_SQL,
+            {"uid": user_id, "document_ids": document_ids},
+        )
+    ).fetchall()
+    chunks_by_doc: dict[str, list[Retrieved]] = {}
+    fallback_by_doc: dict[str, list[Retrieved]] = {}
+    token_counts: dict[str, int] = {}
+    for row in full_rows:
+        item = _row_meta(row)
+        if zero_similarity:
+            item.similarity = 0.0
+        token_counts[item.id] = max(1, len(item.text) // 4)
+        fallback_by_doc.setdefault(item.document_id, []).append(item)
+        if _is_heading_only(item.text):
+            continue
+        chunks_by_doc.setdefault(item.document_id, []).append(item)
+    # Keep at least one chunk for short files whose text looks heading-only.
+    for did in document_ids:
+        if did not in chunks_by_doc and fallback_by_doc.get(did):
+            chunks_by_doc[did] = fallback_by_doc[did][:1]
+    if not chunks_by_doc:
+        return []
+    ordered_by_doc = {did: chunks_by_doc[did] for did in document_ids if did in chunks_by_doc}
+    for did, doc_chunks in chunks_by_doc.items():
+        ordered_by_doc.setdefault(did, doc_chunks)
+    return _sample_comprehensive_chunks(ordered_by_doc, token_counts, budget)
+
 
 def _row_meta(row) -> Retrieved:
     return Retrieved(
@@ -329,24 +442,18 @@ async def retrieve(
     if not document_ids:
         return []
     if is_comprehensive_query(question):
-        full_rows = (
-            await db.execute(
-                FULL_ORDERED_SQL,
-                {"uid": user_id, "document_ids": document_ids},
-            )
-        ).fetchall()
-        chunks_by_doc: dict[str, list[Retrieved]] = {}
-        token_counts: dict[str, int] = {}
-        for row in full_rows:
-            item = _row_meta(row)
-            if _is_heading_only(item.text):
-                continue
-            chunks_by_doc.setdefault(item.document_id, []).append(item)
-            token_counts[item.id] = max(1, len(item.text) // 4)
-        if chunks_by_doc:
-            return _sample_comprehensive_chunks(
-                chunks_by_doc, token_counts, settings.study_context_tokens
-            )
+        sampled = await _sample_all_documents(
+            db, user_id, document_ids, settings.study_context_tokens
+        )
+        if sampled:
+            return sampled
+    if len(document_ids) > 1 and OVERVIEW_RE.search(question):
+        overview_budget = min(
+            settings.study_context_tokens, max(6000, len(document_ids) * 1400)
+        )
+        sampled = await _sample_all_documents(db, user_id, document_ids, overview_budget)
+        if sampled:
+            return sampled
     # Widen pgvector HNSW candidate graph & enable iterative scan so filtered multi-doc
     # queries still search every page/document cleanly without graph starvation.
     with suppress(Exception):
@@ -354,12 +461,13 @@ async def retrieve(
             await db.execute(text("SET LOCAL hnsw.ef_search = 200"))
             await db.execute(text("SET LOCAL hnsw.iterative_scan = 'relaxed_order'"))
 
+    multi_doc = len(document_ids) > 1
     is_exhaustive = bool(EXHAUSTIVE_RE.search(question))
     k_vec = max(settings.retrieve_k_vector, 60) if is_exhaustive else settings.retrieve_k_vector
     k_lex = max(settings.retrieve_k_lexical, 60) if is_exhaustive else settings.retrieve_k_lexical
     target_top_n = max(settings.rerank_top_n, 12)
-    if len(document_ids) > 1:
-        target_top_n = max(target_top_n, min(len(document_ids) * 4, 24))
+    if multi_doc:
+        target_top_n = max(target_top_n, min(len(document_ids) * 3, 32))
     if is_exhaustive:
         target_top_n = max(target_top_n, min(max(settings.rerank_top_n * 3, 18), 24))
 
@@ -372,14 +480,33 @@ async def retrieve(
         "q": question,
     }
 
-    vector_rows = (await db.execute(VECTOR_SQL, {**params, "k": k_vec})).fetchall()
-    strict_lex_rows = (await db.execute(LEXICAL_SQL, {**params, "k": k_lex})).fetchall()
+    if multi_doc:
+        per_doc_k = max(4, (k_vec // len(document_ids)) + 2)
+        vector_rows = (
+            await db.execute(VECTOR_PER_DOC_SQL, {**params, "per_doc_k": per_doc_k})
+        ).fetchall()
+        strict_lex_rows = (
+            await db.execute(LEXICAL_PER_DOC_SQL, {**params, "per_doc_k": per_doc_k})
+        ).fetchall()
+    else:
+        vector_rows = (await db.execute(VECTOR_SQL, {**params, "k": k_vec})).fetchall()
+        strict_lex_rows = (await db.execute(LEXICAL_SQL, {**params, "k": k_lex})).fetchall()
     strict_lex_ids = [str(r[0]) for r in strict_lex_rows]
 
     lexical_rows = list(strict_lex_rows)
     or_q = _or_tsquery_str(question)
-    if len(strict_lex_rows) < 8 and or_q:
-        relaxed_rows = (await db.execute(LEXICAL_OR_SQL, {**params, "or_q": or_q, "k": k_lex})).fetchall()
+    if len(strict_lex_rows) < (max(8, len(document_ids) * 2) if multi_doc else 8) and or_q:
+        if multi_doc:
+            relaxed_rows = (
+                await db.execute(
+                    LEXICAL_OR_PER_DOC_SQL,
+                    {**params, "or_q": or_q, "per_doc_k": max(4, (k_lex // len(document_ids)) + 2)},
+                )
+            ).fetchall()
+        else:
+            relaxed_rows = (
+                await db.execute(LEXICAL_OR_SQL, {**params, "or_q": or_q, "k": k_lex})
+            ).fetchall()
         seen_lex = set(strict_lex_ids)
         for row in relaxed_rows:
             cid = str(row[0])
@@ -390,34 +517,17 @@ async def retrieve(
     vector_ids = [str(r[0]) for r in vector_rows]
     lexical_ids = [str(r[0]) for r in lexical_rows]
     strong_lexical = _has_strong_lexical_match(
-        question, strict_lex_ids, [str(r[2]) for r in lexical_rows[:12]]
+        question, strict_lex_ids, [str(r[2]) for r in lexical_rows[: max(12, len(document_ids) * 3)]]
     )
     best_similarity = max((float(r[10] or 0.0) for r in vector_rows), default=0.0)
 
     if should_abstain(lexical_ids if strong_lexical else [], best_similarity, settings.embedding_provider):
         if not OVERVIEW_RE.search(question):
             return []
-        # Sample opening, middle, and closing chunks across all selected files so
-        # overview/summary queries cover the whole document instead of only page 1.
-        full_rows = (
-            await db.execute(
-                FULL_ORDERED_SQL,
-                {"uid": user_id, "document_ids": document_ids},
-            )
-        ).fetchall()
-        chunks_by_doc: dict[str, list[Retrieved]] = {}
-        token_counts: dict[str, int] = {}
-        for row in full_rows:
-            item = _row_meta(row)
-            if _is_heading_only(item.text):
-                continue
-            item.similarity = 0.0
-            chunks_by_doc.setdefault(item.document_id, []).append(item)
-            token_counts[item.id] = max(1, len(item.text) // 4)
-        if chunks_by_doc:
-            overview_budget = min(max(settings.study_context_tokens // 2, 4000), 6000)
-            return _sample_comprehensive_chunks(chunks_by_doc, token_counts, overview_budget)
-        return []
+        overview_budget = min(max(settings.study_context_tokens // 2, 4000), 6000)
+        return await _sample_all_documents(
+            db, user_id, document_ids, overview_budget, zero_similarity=True
+        )
 
     number = NUMBER_RE.search(question)
     exact_rows = []
@@ -431,7 +541,7 @@ async def retrieve(
     rankings = [lexical_ids]
     if settings.embedding_provider != "fake":
         rankings = [vector_ids, lexical_ids]
-    fused_limit = max(20, target_top_n * 2)
+    fused_limit = max(20, target_top_n * 3 if multi_doc else target_top_n * 2)
     fused = reciprocal_rank_fusion(rankings)[:fused_limit]
     if not fused and not exact_rows:
         return []

@@ -5,6 +5,7 @@ from app.services.ingest import needs_ocr
 from app.services.rerank import LocalReranker, lexical_rerank, mmr, reciprocal_rank_fusion
 from app.services.retrieval import (
     EXHAUSTIVE_RE,
+    OVERVIEW_RE,
     Retrieved,
     _balance_multi_doc,
     _has_strong_lexical_match,
@@ -291,3 +292,34 @@ def test_claims_breakdown_marks_supported_and_unsupported_sentences():
     assert len(claims) == 2
     assert claims[0] == {"text": "Revenue grew 18% [1].", "supported": True, "markers": [1]}
     assert claims[1] == {"text": "Future plans remain unclear.", "supported": False, "markers": []}
+
+
+def test_overview_regex_and_eight_doc_balancing():
+    assert OVERVIEW_RE.search("what all these files are about??")
+    assert OVERVIEW_RE.search("what are these files about")
+    assert OVERVIEW_RE.search("what is in this project?")
+    assert OVERVIEW_RE.search("tell me about all these documents")
+    assert not OVERVIEW_RE.search("What is the invoice due date?")
+
+    doc_ids = [f"doc_{i}" for i in range(8)]
+    meta: dict[str, Retrieved] = {}
+    for idx, did in enumerate(doc_ids):
+        count = 12 if idx == 0 else 1
+        for p in range(1, count + 1):
+            cid = f"{did}_c{p}"
+            meta[cid] = Retrieved(
+                id=cid,
+                document_id=did,
+                document_name=f"file_{idx}.pdf",
+                text=f"content for {did} page {p}",
+                page_start=p,
+                page_end=p,
+                section_title=None,
+            )
+
+    ranked = [f"doc_0_c{p}" for p in range(1, 10)] + [f"doc_{i}_c1" for i in range(1, 5)]
+    fused = ranked + [f"doc_{i}_c1" for i in range(5, 8)]
+    balanced = _balance_multi_doc(ranked, fused, meta, doc_ids, target_n=24)
+    represented = {meta[cid].document_id for cid in balanced}
+    assert represented == set(doc_ids)
+    assert balanced[:6] == ranked[:6]

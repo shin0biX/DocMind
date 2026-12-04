@@ -41,6 +41,7 @@ interface Props {
   selectedDocIds?: string[];
   onToggleDoc?: (id: string) => void;
   currentPage?: number;
+  currentDocId?: string | null;
   streaming: boolean;
   answer: string;
   headline: string;
@@ -60,6 +61,13 @@ const STARTER_PROMPTS = [
   'List any issues, risks, or action items.',
 ];
 
+const MULTI_STARTER_PROMPTS = [
+  'What are all these files about?',
+  'Compare key findings, dates, and figures across all selected files.',
+  'Teach me these documents step by step in detail.',
+  'List any discrepancies, risks, or action items across the files.',
+];
+
 export default function Ask({
   onSubmit,
   onStop,
@@ -71,6 +79,7 @@ export default function Ask({
   selectedDocIds = [],
   onToggleDoc,
   currentPage,
+  currentDocId,
   streaming,
   answer,
   headline,
@@ -86,6 +95,10 @@ export default function Ask({
   const [showDocs, setShowDocs] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(true);
   const isAbstain = answer.trim().toUpperCase() === 'NOT FOUND IN THIS DOCUMENT';
+  const multiSelected = selectedDocIds.length > 1;
+  const distinctCitedDocs = new Set(citations.map((c) => c.document_id).filter(Boolean)).size;
+  const showDocOnChip = multiSelected || distinctCitedDocs > 1;
+  const prompts = multiSelected ? MULTI_STARTER_PROMPTS : STARTER_PROMPTS;
 
   return (
     <div className="flex flex-col h-full">
@@ -176,20 +189,29 @@ export default function Ask({
 
               {citations.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  {citations.map((c) => (
-                    <button
-                      key={c.n}
-                      type="button"
-                      onClick={() => onCite?.(c)}
-                      className={`min-h-[36px] rounded-md border px-2.5 font-mono text-[11px] font-medium transition-colors ${
-                        currentPage === c.page_start
-                          ? 'bg-evidence text-evidence-ink border-amber-400/70 shadow-soft'
-                          : 'bg-paper text-ink border-edge hover:border-action hover:text-action'
-                      }`}
-                    >
-                      [{c.n}] P.{c.page_start}
-                    </button>
-                  ))}
+                  {citations.map((c) => {
+                    const isActiveCite =
+                      currentPage === c.page_start &&
+                      (!c.document_id || !currentDocId || c.document_id === currentDocId);
+                    const shortName =
+                      showDocOnChip && c.document_name
+                        ? ` · ${c.document_name.length > 18 ? `${c.document_name.slice(0, 15)}…` : c.document_name}`
+                        : '';
+                    return (
+                      <button
+                        key={c.n}
+                        type="button"
+                        onClick={() => onCite?.(c)}
+                        className={`min-h-[36px] rounded-md border px-2.5 font-mono text-[11px] font-medium transition-colors ${
+                          isActiveCite
+                            ? 'bg-evidence text-evidence-ink border-amber-400/70 shadow-soft'
+                            : 'bg-paper text-ink border-edge hover:border-action hover:text-action'
+                        }`}
+                      >
+                        [{c.n}] P.{c.page_start}{shortName}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
@@ -265,7 +287,11 @@ export default function Ask({
         {!answer && !streaming && !error && (
           <div className="space-y-4">
             <div className="rounded-xl border border-dashed border-edge bg-subtle/60 p-7 text-center">
-              <p className="text-sm font-medium text-ink mb-1">Ask anything about this document</p>
+              <p className="text-sm font-medium text-ink mb-1">
+                {multiSelected
+                  ? `Ask anything across all ${selectedDocIds.length} selected files`
+                  : 'Ask anything about this document'}
+              </p>
               <p className="text-xs text-muted">
                 Grounded citations jump straight to highlighted source passages.
               </p>
@@ -273,7 +299,7 @@ export default function Ask({
             <div className="space-y-2">
               <p className="font-mono text-[10px] uppercase tracking-wider text-muted">SUGGESTED PROMPTS</p>
               <div className="flex flex-wrap gap-2">
-                {STARTER_PROMPTS.map((prompt) => (
+                {prompts.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
@@ -308,7 +334,7 @@ export default function Ask({
               onClick={() => setShowDocs((v) => !v)}
               className="rounded-md border border-edge bg-subtle px-2 py-1 font-mono text-[10px] text-muted hover:text-ink"
             >
-              DOCS · {selectedDocIds.length}
+              {multiSelected ? `ASKING ALL ${selectedDocIds.length} FILES · EDIT` : `DOCS · ${selectedDocIds.length}`}
             </button>
           </div>
         )}

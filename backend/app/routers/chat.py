@@ -400,8 +400,8 @@ async def chat(
                 heat[str(page_no)] = 2
         yield sse("heat", {"page_heat": heat})
         yield sse("sources", {"sources": [
-            {"n": i + 1, "id": c.id, "document_id": c.document_id, "page": c.page_start,
-             "section": c.section_title, "text": c.text}
+            {"n": i + 1, "id": c.id, "document_id": c.document_id, "document_name": c.document_name,
+             "page": c.page_start, "section": c.section_title, "text": c.text}
             for i, c in enumerate(chunks)
         ]})
 
@@ -477,6 +477,12 @@ async def chat(
         yield sse("status", {"stage": "generating", "message": "Writing answer"})
         is_teach = is_comprehensive_query(body.question) or is_comprehensive_query(search_question)
         active_sys_prompt = TEACH_SYSTEM_PROMPT if is_teach else SYSTEM_PROMPT
+        if len({c.document_id for c in chunks}) > 1:
+            active_sys_prompt = (
+                f"{active_sys_prompt} SOURCES span multiple documents (labeled as `doc: <filename>`). "
+                "Address EVERY relevant document in SOURCES rather than answering from only one file, "
+                "and cite each file with its marker."
+            )
         answer_parts: list[str] = []
         try:
             async for token in stream_with_retry(provider, [

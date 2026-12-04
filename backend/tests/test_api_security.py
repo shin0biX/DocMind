@@ -1225,3 +1225,103 @@ async def test_presentation_slides_endpoint_and_tenancy(
         await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_multi_summary_endpoint_and_tenancy(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    from app.providers.llm.base import LLMProvider
+
+    g1 = await client.post("/api/v1/auth/guest")
+    u1 = decode_token(g1.json()["access_token"])["sub"]
+    h1 = {"Authorization": f"Bearer {g1.json()['access_token']}"}
+
+    g2 = await client.post("/api/v1/auth/guest")
+    u2 = decode_token(g2.json()["access_token"])["sub"]
+    h2 = {"Authorization": f"Bearer {g2.json()['access_token']}"}
+
+    d1, d2 = str(uuid.uuid4()), str(uuid.uuid4())
+    captured: list[str] = []
+
+    class _MultiSumLLM(LLMProvider):
+        @property
+        def name(self) -> str:
+            return "stub-multi-api"
+
+        async def stream(self, messages: list[dict], **kwargs):
+            yield "{}"
+
+        async def complete_json(self, messages: list[dict], schema: dict | None = None, **kwargs) -> dict:
+            captured.append(messages[-1]["content"])
+            return {
+                "tldr": "Covers invoice A and certificate B.",
+                "key_points": [
+                    {"text": "[a.pdf] Total due is $500.", "pages": [1]},
+                    {"text": "[b.pdf] Issued for Python track.", "pages": [1]},
+                ],
+                "action_items": [],
+            }
+
+    monkeypatch.setattr("app.routers.summaries.get_llm_provider", lambda: _MultiSumLLM())
+
+    try:
+        db_session.add_all([
+            Document(
+                id=d1, user_id=u1, name="a.pdf", mime_type="application/pdf",
+                size_bytes=128, file_hash=uuid.uuid4().hex, storage_key=f"{u1}/{d1}.pdf",
+                status="ready", page_count=1, chunk_count=1, is_demo=False,
+            ),
+            Document(
+                id=d2, user_id=u1, name="b.pdf", mime_type="application/pdf",
+                size_bytes=128, file_hash=uuid.uuid4().hex, storage_key=f"{u1}/{d2}.pdf",
+                status="ready", page_count=1, chunk_count=1, is_demo=False,
+            ),
+            DocPage(
+                id=str(uuid.uuid4()), document_id=d1, page_no=1,
+                text="Invoice total due $500", char_count=22, is_scanned=False,
+            ),
+            DocPage(
+                id=str(uuid.uuid4()), document_id=d2, page_no=1,
+                text="Certificate for Python track", char_count=28, is_scanned=False,
+            ),
+        ])
+        await db_session.commit()
+
+        res = await client.post(
+            "/api/v1/summaries/multi",
+            headers=h1,
+            json={"document_ids": [d1, d2], "title": "CHECK"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["document_ids"] == [d1, d2]
+        assert len(body["result"]["key_points"]) == 2
+        assert "Invoice total due $500" in captured[0]
+        assert "Certificate for Python track" in captured[0]
+
+        export_md = await client.post(
+            "/api/v1/summaries/multi/export",
+            headers=h1,
+            json={
+                "title": "CHECK",
+                "model": body["model"],
+                "format": "md",
+                "result": body["result"],
+            },
+        )
+        assert export_md.status_code == 200
+        assert "# Summary: CHECK" in export_md.text
+
+        # Other user cannot summarize u1's documents.
+        denied = await client.post(
+            "/api/v1/summaries/multi",
+            headers=h2,
+            json={"document_ids": [d1, d2]},
+        )
+        assert denied.status_code == 404
+    finally:
+        await db_session.execute(text("DELETE FROM usage_ledger WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.execute(text("DELETE FROM documents WHERE user_id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.execute(text("DELETE FROM users WHERE id IN (:a, :b)"), {"a": u1, "b": u2})
+        await db_session.commit()

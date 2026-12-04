@@ -91,15 +91,23 @@ export async function apiText(path: string): Promise<string> {
   return res.text();
 }
 
-export async function apiBlob(path: string): Promise<Blob> {
+export async function apiBlob(path: string, init?: RequestInit): Promise<Blob> {
   const token = getAccessToken();
+  const hasJsonBody = typeof init?.body === 'string';
+  const buildHeaders = (authToken: string | null) => ({
+    ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    ...init?.headers,
+  });
   const res = await fetch(`/api/v1${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    ...init,
+    headers: buildHeaders(token),
   });
   if (res.status === 401) {
     const fresh = await refreshGuestToken();
     const retry = await fetch(`/api/v1${path}`, {
-      headers: { Authorization: `Bearer ${fresh}` },
+      ...init,
+      headers: buildHeaders(fresh),
     });
     if (!retry.ok) throw new Error(await readErrorMessage(retry));
     return retry.blob();

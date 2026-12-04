@@ -103,3 +103,62 @@ async def _summary_call(provider, name: str, text: str) -> tuple[dict, int, int]
     else:
         fallback_tldr = str(last_raw)
     return SummaryResult(tldr=fallback_tldr).model_dump(), prompt_tokens, completion_tokens
+
+
+def _balanced_doc_excerpt(doc_name: str, paged_texts: list[tuple[int, str]], budget_tokens: int) -> str:
+    """Build an evenly sampled page-labeled excerpt for one document within its token share."""
+    non_empty = [(p, txt.strip()) for p, txt in paged_texts if (txt or "").strip()]
+    if not non_empty:
+        return f"[No extracted text in {doc_name}]"
+    entries = [f"[Page {p}]\n{txt}" for p, txt in non_empty]
+    entry_tokens = [count_tokens(e) for e in entries]
+    total_tok = sum(entry_tokens)
+    if total_tok <= budget_tokens:
+        return "\n\n".join(entries)
+
+    # Sample opening, middle, and closing pages evenly while respecting budget_tokens.
+    avg_tok = max(1, total_tok // max(len(entries), 1))
+    target_k = max(2, min(len(entries), budget_tokens // avg_tok))
+    indices = sorted({round(i * (len(entries) - 1) / max(target_k - 1, 1)) for i in range(target_k)})
+    parts: list[str] = []
+    used = 0
+    last_idx = indices[-1]
+    last_tok = entry_tokens[last_idx] if last_idx != indices[0] else 0
+    max_chars = max(600, budget_tokens * 3)
+    for idx in indices:
+        chunk = entries[idx]
+        if len(chunk) > max_chars and not parts:
+            chunk = chunk[:max_chars]
+        ctok = count_tokens(chunk)
+        reserved = last_tok if idx != last_idx else 0
+        if parts and used + ctok + reserved > budget_tokens:
+            continue
+        parts.append(chunk)
+        used += ctok
+    return "\n\n".join(parts)
+
+
+async def summarize_multi_documents_with_usage(
+    docs_with_pages: list[tuple[str, list[tuple[int, str]]]],
+    label: str,
+    provider=None,
+) -> tuple[dict, int, int]:
+    """Synthesize a unified summary across every document in the active project/selection."""
+    provider = provider or get_llm_provider()
+    if not docs_with_pages:
+        return SummaryResult(tldr="No content available.").model_dump(), 0, 0
+
+    total_budget = min(max(settings.summary_context_tokens, 8000), 28000)
+    per_doc_budget = max(1200, total_budget // len(docs_with_pages))
+    sections: list[str] = []
+    for idx, (doc_name, paged_texts) in enumerate(docs_with_pages, start=1):
+        excerpt = _balanced_doc_excerpt(doc_name, paged_texts, per_doc_budget)
+        sections.append(f"=== DOCUMENT {idx}/{len(docs_with_pages)}: {doc_name} ===\n{excerpt}")
+
+    combined_prompt = (
+        "Synthesize EVERY document below rather than focusing on only one file. "
+        "Cover each file in tldr and key_points. Prefix each key_point.text and action_item.text "
+        "with `[filename] ` and put its integer page number(s) in `pages`.\n\n"
+        + "\n\n".join(sections)
+    )
+    return await _summary_call(provider, label, combined_prompt)

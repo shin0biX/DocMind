@@ -503,6 +503,14 @@ function Workbench() {
       ? citations[0].page_start
       : null;
 
+  const projectScopeDocs = activeProject
+    ? docs.filter((d) => activeProject.document_ids.includes(d.id))
+    : selectedDocIds.length > 1
+      ? docs.filter((d) => selectedDocIds.includes(d.id))
+      : primaryDoc
+        ? [primaryDoc]
+        : [];
+  const activeOutlineDoc = viewerDoc ?? primaryDoc;
   const isDualCompare = tab === 'compare' && Boolean(compareSplit?.active);
 
   if (!authReady) {
@@ -985,10 +993,11 @@ function Workbench() {
               }}
               onExport={(fmt) => void exportCurrentChat(fmt)}
               canExport={Boolean(conversationId)}
-              contextDocs={docs.filter((d) => d.status === 'ready').map((d) => ({ id: d.id, name: d.name }))}
+              contextDocs={(activeProject ? projectScopeDocs : docs).filter((d) => d.status === 'ready').map((d) => ({ id: d.id, name: d.name }))}
               selectedDocIds={selectedDocIds}
               onToggleDoc={toggleContextDoc}
               currentPage={page}
+              currentDocId={effectiveViewerId}
               streaming={streaming}
               answer={answer}
               headline={headline}
@@ -1005,6 +1014,8 @@ function Workbench() {
             <Compare
               docs={docs}
               activeDocumentId={activeId}
+              preferredDocIds={projectScopeDocs.map((d) => d.id)}
+              projectTitle={activeProject?.name ?? null}
               sideBySideActive={Boolean(compareSplit?.active)}
               onToggleSideBySide={(enabled) =>
                 setCompareSplit((prev) => (prev ? { ...prev, active: enabled } : null))
@@ -1026,17 +1037,33 @@ function Workbench() {
             />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'summary' ? '' : 'hidden'}`}>
-            <Summary documentId={activeId} onJumpPage={(p) => setPage(p)} />
+            <Summary
+              documentId={activeId}
+              selectedDocIds={selectedDocIds}
+              docs={docs}
+              projectTitle={activeProject?.name ?? null}
+              onJumpPage={(p) => setPage(p)}
+              onJumpSource={(p, docId) => {
+                if (docId && docId !== effectiveViewerId) {
+                  switchViewerDoc(docId);
+                }
+                setPage(p);
+              }}
+            />
           </div>
           <div className={`flex-1 overflow-hidden ${tab === 'outline' ? '' : 'hidden'}`}>
             <Outline
-              documentName={primaryDoc?.name}
-              pageCount={primaryDoc?.page_count ?? 0}
-              chunkCount={primaryDoc?.chunk_count ?? 0}
-              pages={primaryPages}
+              documentName={activeOutlineDoc?.name}
+              pageCount={activeOutlineDoc?.page_count ?? 0}
+              chunkCount={activeOutlineDoc?.chunk_count ?? 0}
+              pages={currentViewerPages}
+              workspaceDocs={projectScopeDocs}
+              activeDocId={effectiveViewerId}
+              projectTitle={activeProject?.name ?? null}
+              onSelectDoc={(docId) => switchViewerDoc(docId)}
               onJumpPage={(p) => setPage(p)}
               onHighlightSnippet={(hl) => {
-                setViewerDocId(activeId);
+                if (effectiveViewerId) setViewerDocId(effectiveViewerId);
                 setPage(hl.page);
                 setHighlight(hl);
               }}

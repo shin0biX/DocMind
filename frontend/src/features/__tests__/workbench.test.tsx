@@ -441,4 +441,94 @@ describe('EvidenceInspector, Compare & Collections', () => {
     expect(await screen.findByRole('heading', { name: 'New Folder' })).toBeInTheDocument();
     fetchMock.mockRestore();
   });
+
+  it('supports multi-file Summary, Outline file switcher, and Project-scoped Compare defaults', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({
+        document_ids: ['d1', 'd2'],
+        title: 'CHECK',
+        model: 'glm-5.3-flash',
+        prompt_version: 'v1',
+        result: {
+          tldr: 'Synthesized invoice and certificate together.',
+          key_points: [
+            { text: '[invoice.pdf] Invoice total due $450.', pages: [1] },
+            { text: '[cert.pdf] Issued to Ujjawal Jain.', pages: [1] },
+          ],
+          action_items: [],
+        },
+        cached: false,
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    );
+
+    const onJumpSource = vi.fn();
+    render(
+      <Summary
+        documentId="d1"
+        selectedDocIds={['d1', 'd2']}
+        docs={[
+          { id: 'd1', name: 'invoice.pdf', status: 'ready' },
+          { id: 'd2', name: 'cert.pdf', status: 'ready' },
+        ]}
+        projectTitle="CHECK"
+        onJumpSource={onJumpSource}
+      />
+    );
+
+    expect(screen.getByText('SUMMARY · 2 FILES')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ALL 2 FILES' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'SUMMARIZE' }));
+
+    expect(await screen.findByText('Synthesized invoice and certificate together.')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/summaries/multi',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    const pageButtons = screen.getAllByRole('button', { name: '1' });
+    fireEvent.click(pageButtons[1]);
+    expect(onJumpSource).toHaveBeenCalledWith(1, 'd2');
+
+    const onSelectDoc = vi.fn();
+    render(
+      <Outline
+        documentName="invoice.pdf"
+        pageCount={1}
+        chunkCount={1}
+        pages={[{ page_no: 1, text: '# Invoice Summary\nTotal: $450' }]}
+        workspaceDocs={[
+          { id: 'd1', name: 'invoice.pdf', status: 'ready', page_count: 1 },
+          { id: 'd2', name: 'cert.pdf', status: 'ready', page_count: 1 },
+        ]}
+        activeDocId="d1"
+        projectTitle="CHECK"
+        onSelectDoc={onSelectDoc}
+        onJumpPage={vi.fn()}
+        onHighlightSnippet={vi.fn()}
+        onAskPrompt={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/PROJECT · CHECK · 2 FILES · 2 PP TOTAL/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'cert.pdf (1p)' }));
+    expect(onSelectDoc).toHaveBeenCalledWith('d2');
+
+    render(
+      <Compare
+        docs={[
+          { id: 'unrelated', name: 'unrelated.pdf', status: 'ready', page_count: 3 },
+          { id: 'd1', name: 'invoice.pdf', status: 'ready', page_count: 1 },
+          { id: 'd2', name: 'cert.pdf', status: 'ready', page_count: 1 },
+        ]}
+        activeDocumentId="d1"
+        preferredDocIds={['d1', 'd2']}
+        projectTitle="CHECK"
+        sideBySideActive={false}
+        onToggleSideBySide={vi.fn()}
+        onInspectComparison={vi.fn()}
+      />
+    );
+    expect(screen.getByLabelText('DOCUMENT A')).toHaveValue('d1');
+    expect(screen.getByLabelText('DOCUMENT B')).toHaveValue('d2');
+    fetchMock.mockRestore();
+  });
 });

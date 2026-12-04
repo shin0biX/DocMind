@@ -40,6 +40,8 @@ interface ReadyDoc {
 interface Props {
   docs: ReadyDoc[];
   activeDocumentId: string | null;
+  preferredDocIds?: string[];
+  projectTitle?: string | null;
   sideBySideActive: boolean;
   onToggleSideBySide: (enabled: boolean) => void;
   onInspectComparison: (item: CompareItem, report: CompareReport) => void;
@@ -54,11 +56,19 @@ const COMPARE_PRESETS = [
 export default function Compare({
   docs,
   activeDocumentId,
+  preferredDocIds = [],
+  projectTitle,
   sideBySideActive,
   onToggleSideBySide,
   onInspectComparison,
 }: Props) {
-  const readyDocs = docs.filter((d) => d.status === 'ready');
+  const readyDocsRaw = docs.filter((d) => d.status === 'ready');
+  const preferredSet = new Set(preferredDocIds);
+  const projectDocs = readyDocsRaw.filter((d) => preferredSet.has(d.id));
+  const otherDocs = readyDocsRaw.filter((d) => !preferredSet.has(d.id));
+  const readyDocs = projectDocs.length > 0 ? [...projectDocs, ...otherDocs] : readyDocsRaw;
+  const scopeKey = preferredDocIds.join(',');
+
   const [docAId, setDocAId] = useState('');
   const [docBId, setDocBId] = useState('');
   const [topic, setTopic] = useState('');
@@ -68,8 +78,20 @@ export default function Compare({
 
   useEffect(() => {
     if (!readyDocs.length) return;
+    const pool = projectDocs.length >= 2 ? projectDocs : readyDocs;
+    const nextA = activeDocumentId && pool.some((d) => d.id === activeDocumentId)
+      ? activeDocumentId
+      : pool[0].id;
+    const nextB = pool.find((d) => d.id !== nextA)?.id ?? readyDocs.find((d) => d.id !== nextA)?.id ?? '';
+    setDocAId(nextA);
+    setDocBId(nextB);
+  }, [scopeKey, activeDocumentId]);
+
+  useEffect(() => {
+    if (!readyDocs.length) return;
     if (!docAId || !readyDocs.some((d) => d.id === docAId)) {
-      setDocAId(activeDocumentId && readyDocs.some((d) => d.id === activeDocumentId) ? activeDocumentId : readyDocs[0].id);
+      const pool = projectDocs.length > 0 ? projectDocs : readyDocs;
+      setDocAId(activeDocumentId && pool.some((d) => d.id === activeDocumentId) ? activeDocumentId : pool[0].id);
     }
     const candidateB = readyDocs.find((d) => d.id !== (docAId || activeDocumentId));
     if ((!docBId || docBId === docAId || !readyDocs.some((d) => d.id === docBId)) && candidateB) {
@@ -158,9 +180,24 @@ export default function Compare({
                 onChange={(e) => setDocAId(e.target.value)}
                 className="w-full rounded-lg border border-edge bg-surface text-ink px-2.5 py-2 font-mono text-xs min-h-[40px]"
               >
-                {readyDocs.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
+                {projectDocs.length > 0 && otherDocs.length > 0 ? (
+                  <>
+                    <optgroup label={projectTitle ? `PROJECT · ${projectTitle}` : 'WORKSPACE FILES'}>
+                      {projectDocs.map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="OTHER LIBRARY FILES">
+                      {otherDocs.map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </optgroup>
+                  </>
+                ) : (
+                  readyDocs.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))
+                )}
               </select>
             </div>
             <div>
@@ -173,9 +210,24 @@ export default function Compare({
                 onChange={(e) => setDocBId(e.target.value)}
                 className="w-full rounded-lg border border-edge bg-surface text-ink px-2.5 py-2 font-mono text-xs min-h-[40px]"
               >
-                {readyDocs.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
+                {projectDocs.length > 0 && otherDocs.length > 0 ? (
+                  <>
+                    <optgroup label={projectTitle ? `PROJECT · ${projectTitle}` : 'WORKSPACE FILES'}>
+                      {projectDocs.map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="OTHER LIBRARY FILES">
+                      {otherDocs.map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </optgroup>
+                  </>
+                ) : (
+                  readyDocs.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))
+                )}
               </select>
             </div>
           </div>
