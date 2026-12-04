@@ -26,7 +26,7 @@ export interface CollectionItem {
 interface Props {
   docs: Doc[];
   collections?: CollectionItem[];
-  onOpen: (id: string, contextDocIds?: string[]) => void;
+  onOpen: (id: string, contextDocIds?: string[], projectId?: string) => void;
   onRefresh: () => void;
   onRefreshCollections?: () => void;
   onOpenAuth?: () => void;
@@ -594,7 +594,7 @@ export default function Library({
                       return readyIds.length > 0 ? (
                         <button
                           type="button"
-                          onClick={() => onOpen(readyIds[0], readyIds)}
+                          onClick={() => onOpen(readyIds[0], readyIds, activeCollection.id)}
                           className="rounded-lg bg-action text-white px-3 py-1.5 font-mono text-[10px] font-semibold min-h-[32px] hover:opacity-95"
                         >
                           OPEN PROJECT WORKSPACE
@@ -758,7 +758,8 @@ export default function Library({
                           doc.id,
                           activeCollection
                             ? visibleDocs.filter((d) => d.status === 'ready').map((d) => d.id)
-                            : undefined
+                            : undefined,
+                          activeCollection?.id
                         )
                       }
                       disabled={doc.status !== 'ready'}
@@ -785,7 +786,8 @@ export default function Library({
                             doc.id,
                             activeCollection
                               ? visibleDocs.filter((d) => d.status === 'ready').map((d) => d.id)
-                              : undefined
+                              : undefined,
+                            activeCollection?.id
                           )
                         }
                         disabled={doc.status !== 'ready'}

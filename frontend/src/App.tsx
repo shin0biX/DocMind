@@ -115,6 +115,7 @@ function Workbench() {
   const [activeModel, setActiveModel] = useState('');
   const [uploadLimits, setUploadLimits] = useState({ maxUploadMb: 100, accountMaxUploadMb: 100, isGuest: false });
   const [collections, setCollections] = useState<CollectionItem[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [viewerDocId, setViewerDocId] = useState<string | null>(null);
@@ -140,6 +141,8 @@ function Workbench() {
   const askTimer = useRef<number | null>(null);
   const prevActiveId = useRef<string | null>(null);
   const pendingContextRef = useRef<string[] | null>(null);
+  const pendingProjectRef = useRef<string | null>(null);
+  const autoAddedDocsRef = useRef<Set<string>>(new Set());
   const docsRef = useRef<Doc[]>([]);
 
   useEffect(() => {
@@ -240,9 +243,15 @@ function Workbench() {
     prevActiveId.current = activeId;
     const presetCtx = pendingContextRef.current;
     pendingContextRef.current = null;
+    const presetProject = pendingProjectRef.current;
+    pendingProjectRef.current = null;
+    setActiveProjectId(activeId ? presetProject : null);
     if (presetCtx && presetCtx.length) {
-      setSelectedDocIds(Array.from(new Set(activeId ? [activeId, ...presetCtx] : presetCtx)));
+      const next = Array.from(new Set(activeId ? [activeId, ...presetCtx] : presetCtx));
+      autoAddedDocsRef.current = new Set(next);
+      setSelectedDocIds(next);
     } else {
+      autoAddedDocsRef.current = new Set(activeId ? [activeId] : []);
       setSelectedDocIds(activeId ? [activeId] : []);
     }
     setViewerDocId(activeId);
@@ -394,15 +403,50 @@ function Workbench() {
   };
 
   const toggleContextDoc = (id: string) => {
-    if (!activeId || id === activeId) return;
-    setSelectedDocIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setSelectedDocIds((prev) => {
+      if (prev.includes(id)) {
+        return prev.length > 1 ? prev.filter((item) => item !== id) : prev;
+      }
+      return [...prev, id];
+    });
   };
 
-  const openDocument = (docId: string, contextIds?: string[]) => {
+  useEffect(() => {
+    if (!authReady || !docs.some((d) => !['ready', 'failed'].includes(d.status))) return;
+    const timer = window.setInterval(() => { void refetchDocs(); }, 1500);
+    return () => window.clearInterval(timer);
+  }, [authReady, docs, refetchDocs]);
+
+  const activeProject = collections.find((c) => c.id === activeProjectId) ?? null;
+
+  useEffect(() => {
+    if (!activeProject) return;
+    const newlyReady = docs
+      .filter(
+        (d) =>
+          d.status === 'ready' &&
+          activeProject.document_ids.includes(d.id) &&
+          !autoAddedDocsRef.current.has(d.id)
+      )
+      .map((d) => d.id);
+    if (!newlyReady.length) return;
+    newlyReady.forEach((id) => autoAddedDocsRef.current.add(id));
+    setSelectedDocIds((prev) => {
+      const next = Array.from(new Set([...prev, ...newlyReady]));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [activeProject, docs]);
+
+  const openDocument = (docId: string, contextIds?: string[], projectId?: string) => {
     pendingContextRef.current = contextIds ?? null;
+    pendingProjectRef.current = projectId ?? null;
     useAppStore.getState().setActiveDocument(docId);
+  };
+
+  const switchViewerDoc = (docId: string) => {
+    setViewerDocId(docId);
+    setPage(1);
+    setHighlight(null);
   };
 
   const handleInspectCompare = (item: CompareItem, report: CompareReport) => {
@@ -475,7 +519,7 @@ function Workbench() {
         <Library
           docs={docs}
           collections={collections}
-          onOpen={(id, ctx) => openDocument(id, ctx)}
+          onOpen={(id, ctx, projId) => openDocument(id, ctx, projId)}
           onRefresh={() => void refetchDocs()}
           onRefreshCollections={refreshCollections}
           onOpenAuth={() => setAuthOpen(true)}
@@ -525,7 +569,7 @@ function Workbench() {
           <span className="font-semibold text-sm tracking-tight">DOCMIND</span>
           <span className="text-edge max-[640px]:hidden">/</span>
           <span className="font-mono text-xs text-muted truncate max-[640px]:hidden">
-            {primaryDoc?.name ?? 'NO DOCUMENT'} · {primaryDoc?.page_count ?? 0} pp
+            {viewerDoc?.name ?? primaryDoc?.name ?? 'NO DOCUMENT'} · {viewerDoc?.page_count ?? primaryDoc?.page_count ?? 0} pp
           </span>
         </div>
 
@@ -590,123 +634,223 @@ function Workbench() {
       </header>
 
       <main className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-        {isDesktop && sidebarOpen && !isDualCompare && (
-          <aside className="w-56 shrink-0 border-r border-edge bg-surface flex flex-col overflow-hidden">
-            <div className="p-2 border-b border-edge flex gap-1 bg-subtle/60 shrink-0">
-              {(['pages', 'sources'] as const).map((rt) => (
-                <button
-                  key={rt}
-                  type="button"
-                  onClick={() => setRailTab(rt)}
-                  className={`flex-1 py-1.5 rounded-md font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors ${
-                    railTab === rt ? 'bg-surface text-ink shadow-soft border border-edge' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {rt === 'pages' ? 'Pages' : `Sources (${docs.length})`}
-                </button>
-              ))}
-            </div>
+        {(() => {
+          const workspaceDocs = activeProject
+            ? docs.filter((d) => activeProject.document_ids.includes(d.id))
+            : selectedDocIds.length > 1
+              ? docs.filter((d) => selectedDocIds.includes(d.id))
+              : [];
+          const viewerHeat = effectiveViewerId === activeId
+            ? heat
+            : Object.fromEntries(
+                citations
+                  .filter((c) => c.document_id === effectiveViewerId)
+                  .map((c) => [String(c.page_start), 2])
+              );
+          return (
+            <>
+              {isDesktop && sidebarOpen && !isDualCompare && (
+                <aside className="w-60 shrink-0 border-r border-edge bg-surface flex flex-col overflow-hidden">
+                  {(activeProject || workspaceDocs.length > 1) && (
+                    <div className="border-b border-edge bg-subtle/40 p-2.5 space-y-1.5 max-h-56 overflow-y-auto shrink-0">
+                      <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1 truncate">
+                        {activeProject ? `PROJECT · ${activeProject.name}` : 'WORKSPACE FILES'} ({workspaceDocs.length})
+                      </p>
+                      <div className="space-y-1">
+                        {workspaceDocs.map((d) => {
+                          const isViewing = d.id === effectiveViewerId;
+                          const isReady = d.status === 'ready';
+                          const included = selectedDocIds.includes(d.id);
+                          return (
+                            <div
+                              key={d.id}
+                              className={`rounded-lg border px-2 py-1.5 transition-colors flex items-center justify-between gap-1.5 ${
+                                isViewing ? 'border-action bg-action/10' : 'border-edge bg-paper'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                disabled={!isReady}
+                                onClick={() => isReady && switchViewerDoc(d.id)}
+                                title={d.name}
+                                className="flex-1 min-w-0 text-left text-[11px] font-medium text-ink truncate enabled:hover:text-action disabled:opacity-60"
+                              >
+                                {d.name}
+                              </button>
+                              {!isReady ? (
+                                <span className="shrink-0 font-mono text-[9px] uppercase px-1.5 py-0.5 rounded bg-warn-bg text-warn-ink border border-warn-edge">
+                                  {d.status}
+                                </span>
+                              ) : selectedDocIds.length > 1 || d.id !== activeId ? (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleContextDoc(d.id)}
+                                  className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] border ${
+                                    included
+                                      ? 'bg-action text-white border-action'
+                                      : 'bg-subtle text-muted border-edge hover:text-ink'
+                                  }`}
+                                >
+                                  {included ? 'IN CHAT' : '+ ADD'}
+                                </button>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
-            {railTab === 'pages' ? (
-              <PageMap
-                layout="rail"
-                pageCount={viewerDoc?.page_count ?? 0}
-                heat={effectiveViewerId === activeId ? heat : {}}
-                currentPage={page}
-                onSelect={setPage}
-              />
-            ) : (
-              <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
-                {collections.length > 0 && (
-                  <div className="space-y-1.5">
-                    <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
-                      PROJECTS
-                    </p>
-                    {collections.map((col) => (
+                  <div className="p-2 border-b border-edge flex gap-1 bg-subtle/60 shrink-0">
+                    {(['pages', 'sources'] as const).map((rt) => (
                       <button
-                        key={col.id}
+                        key={rt}
                         type="button"
-                        onClick={() => {
-                          const readyCol = docs
-                            .filter((d) => d.status === 'ready' && col.document_ids.includes(d.id))
-                            .map((d) => d.id);
-                          if (readyCol.length) {
-                            setSelectedDocIds(Array.from(new Set(activeId ? [activeId, ...readyCol] : readyCol)));
-                          }
-                        }}
-                        className="w-full text-left rounded-lg border border-edge bg-subtle px-2.5 py-1.5 text-[11px] font-mono text-ink hover:border-action flex items-center justify-between"
+                        onClick={() => setRailTab(rt)}
+                        className={`flex-1 py-1.5 rounded-md font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+                          railTab === rt ? 'bg-surface text-ink shadow-soft border border-edge' : 'text-muted hover:text-ink'
+                        }`}
                       >
-                        <span className="truncate">{col.name}</span>
-                        <span className="text-muted shrink-0 ml-1">{col.document_count}</span>
+                        {rt === 'pages' ? 'Pages' : `Sources (${docs.length})`}
                       </button>
                     ))}
                   </div>
-                )}
 
-                <div className="space-y-1.5">
-                  <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
-                    DOCUMENTS
-                  </p>
-                  {docs.filter((d) => d.status === 'ready').map((d) => {
-                    const isViewing = d.id === effectiveViewerId;
-                    const included = selectedDocIds.includes(d.id);
-                    return (
-                      <div
-                        key={d.id}
-                        className={`rounded-lg border p-2 transition-colors ${
-                          isViewing ? 'border-action bg-action/5' : 'border-edge bg-paper'
-                        }`}
-                      >
+                  {railTab === 'pages' ? (
+                    <PageMap
+                      layout="rail"
+                      pageCount={viewerDoc?.page_count ?? 0}
+                      heat={viewerHeat}
+                      currentPage={page}
+                      onSelect={setPage}
+                    />
+                  ) : (
+                    <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
+                      {collections.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
+                            PROJECTS
+                          </p>
+                          {collections.map((col) => (
+                            <button
+                              key={col.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveProjectId(col.id);
+                                const readyCol = docs
+                                  .filter((d) => d.status === 'ready' && col.document_ids.includes(d.id))
+                                  .map((d) => d.id);
+                                if (readyCol.length) {
+                                  autoAddedDocsRef.current = new Set(readyCol);
+                                  setSelectedDocIds(readyCol);
+                                  if (!effectiveViewerId || !readyCol.includes(effectiveViewerId)) {
+                                    switchViewerDoc(readyCol[0]);
+                                  }
+                                }
+                              }}
+                              className={`w-full text-left rounded-lg border px-2.5 py-1.5 text-[11px] font-mono flex items-center justify-between transition-colors ${
+                                activeProjectId === col.id
+                                  ? 'border-action bg-action/10 text-ink'
+                                  : 'border-edge bg-subtle text-ink hover:border-action'
+                              }`}
+                            >
+                              <span className="truncate">{col.name}</span>
+                              <span className="text-muted shrink-0 ml-1">{col.document_count}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <p className="font-mono text-[9px] uppercase tracking-wider text-muted px-1">
+                          DOCUMENTS
+                        </p>
+                        {docs.map((d) => {
+                          const isViewing = d.id === effectiveViewerId;
+                          const isReady = d.status === 'ready';
+                          const included = selectedDocIds.includes(d.id);
+                          return (
+                            <div
+                              key={d.id}
+                              className={`rounded-lg border p-2 transition-colors ${
+                                isViewing ? 'border-action bg-action/5' : 'border-edge bg-paper'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                disabled={!isReady}
+                                onClick={() => isReady && switchViewerDoc(d.id)}
+                                className="w-full text-left text-xs font-medium text-ink truncate enabled:hover:text-action disabled:opacity-60"
+                              >
+                                {d.name}
+                              </button>
+                              <div className="flex items-center justify-between mt-1.5">
+                                <span className="font-mono text-[10px] text-muted">
+                                  {isReady ? `${d.page_count ?? '—'} pp` : d.status.toUpperCase()}
+                                </span>
+                                {isReady && (selectedDocIds.length > 1 || d.id !== activeId) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleContextDoc(d.id)}
+                                    className={`rounded px-1.5 py-0.5 font-mono text-[9px] border ${
+                                      included
+                                        ? 'bg-action text-white border-action'
+                                        : 'bg-subtle text-muted border-edge hover:text-ink'
+                                    }`}
+                                  >
+                                    {included ? 'IN CHAT' : '+ ADD'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                         <button
                           type="button"
-                          onClick={() => openDocument(d.id)}
-                          className="w-full text-left text-xs font-medium text-ink truncate hover:text-action"
+                          onClick={() => useAppStore.getState().setActiveDocument(null)}
+                          className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
+                        >
+                          + Upload / Manage Projects
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </aside>
+              )}
+
+              {/* Mobile / tablet horizontal Page Map fallback */}
+              {!isDesktop && !isDualCompare && (
+                <div className="px-4 pt-3 border-b border-edge bg-surface shrink-0 space-y-2">
+                  {workspaceDocs.length > 1 && (
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {workspaceDocs.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          disabled={d.status !== 'ready'}
+                          onClick={() => d.status === 'ready' && switchViewerDoc(d.id)}
+                          className={`shrink-0 rounded-md border px-2.5 py-1 font-mono text-[10px] ${
+                            d.id === effectiveViewerId
+                              ? 'border-action bg-action text-white'
+                              : 'border-edge bg-subtle text-ink disabled:opacity-50'
+                          }`}
                         >
                           {d.name}
                         </button>
-                        <div className="flex items-center justify-between mt-1.5">
-                          <span className="font-mono text-[10px] text-muted">{d.page_count ?? '—'} pp</span>
-                          {d.id !== activeId && (
-                            <button
-                              type="button"
-                              onClick={() => toggleContextDoc(d.id)}
-                              className={`rounded px-1.5 py-0.5 font-mono text-[9px] border ${
-                                included
-                                  ? 'bg-action text-white border-action'
-                                  : 'bg-subtle text-muted border-edge hover:text-ink'
-                              }`}
-                            >
-                              {included ? 'IN CHAT' : '+ ADD'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => useAppStore.getState().setActiveDocument(null)}
-                    className="w-full rounded-lg border border-dashed border-edge p-2 font-mono text-[10px] text-muted hover:text-ink hover:border-action"
-                  >
-                    + Upload / Manage Projects
-                  </button>
+                      ))}
+                    </div>
+                  )}
+                  <PageMap
+                    pageCount={viewerDoc?.page_count ?? 0}
+                    heat={viewerHeat}
+                    currentPage={page}
+                    onSelect={setPage}
+                  />
                 </div>
-              </div>
-            )}
-          </aside>
-        )}
-
-        {/* Mobile / tablet horizontal Page Map fallback */}
-        {!isDesktop && !isDualCompare && (
-          <div className="px-4 pt-3 border-b border-edge bg-surface shrink-0">
-            <PageMap
-              pageCount={viewerDoc?.page_count ?? 0}
-              heat={effectiveViewerId === activeId ? heat : {}}
-              currentPage={page}
-              onSelect={setPage}
-            />
-          </div>
-        )}
+              )}
+            </>
+          );
+        })()}
 
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
           {isDualCompare && compareSplit ? (

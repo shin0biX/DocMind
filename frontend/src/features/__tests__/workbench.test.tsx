@@ -356,7 +356,7 @@ describe('EvidenceInspector, Compare & Collections', () => {
     expect(screen.getByText('audit-a.pdf')).toBeInTheDocument();
     expect(screen.queryByText('other.pdf')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'OPEN PROJECT WORKSPACE' }));
-    expect(onOpen).toHaveBeenCalledWith('d1', ['d1']);
+    expect(onOpen).toHaveBeenCalledWith('d1', ['d1'], 'c1');
   });
 
   it('creates a new Project folder and uploads a file straight into an open Project', async () => {

@@ -134,6 +134,15 @@ test('collections, cross-document comparison side-by-side, and evidence inspecto
   await page.getByRole('button', { name: 'Contracts Pack (2)' }).click();
   await page.getByRole('button', { name: 'OPEN PROJECT WORKSPACE' }).click();
 
+  // Left sidebar immediately shows all project files alongside PageMap, and clicking the 2nd switches viewer without resetting chat
+  const sidebar = page.locator('aside');
+  await expect(sidebar.getByText('PROJECT · Contracts Pack (2)')).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'msa_2025.pdf' })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'msa_2026.pdf' })).toBeVisible();
+  await sidebar.getByRole('button', { name: 'msa_2026.pdf' }).click();
+  await expect(page.getByText('Viewing cited source: msa_2026.pdf')).toBeVisible();
+  await sidebar.getByRole('button', { name: 'msa_2025.pdf' }).click();
+
   // Evidence Inspector flow
   await page.getByRole('textbox', { name: 'ASK THIS DOCUMENT' }).fill('What is the notice period?');
   await page.getByRole('button', { name: 'RUN' }).click();
