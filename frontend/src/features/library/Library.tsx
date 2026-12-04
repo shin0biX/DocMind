@@ -286,8 +286,8 @@ export default function Library({
 
   return (
     <div className="min-h-screen bg-canvas text-ink font-sans flex flex-col">
-      <header className="bg-surface border-b border-edge h-14 flex items-center justify-between px-5 md:px-6 shrink-0">
-        <div className="flex items-center gap-2.5">
+      <header className="bg-surface border-b border-edge h-14 flex items-center justify-between gap-2 px-3 sm:px-5 md:px-6 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-6 h-6 rounded-md bg-action text-white flex items-center justify-center font-mono text-xs font-bold">
             D
           </div>
@@ -295,7 +295,7 @@ export default function Library({
           <span className="text-edge">/</span>
           <span className="font-mono text-xs text-muted uppercase tracking-wider">LIBRARY</span>
         </div>
-        <div className="flex items-center gap-2 font-mono text-xs">
+        <div className="flex items-center gap-1.5 sm:gap-2 font-mono text-xs shrink-0">
           <button
             type="button"
             onClick={() => setTheme(isDark ? 'light' : 'dark')}
@@ -309,10 +309,12 @@ export default function Library({
             <button
               type="button"
               onClick={openSettings}
-              className="min-h-[38px] px-3 rounded-lg border border-edge bg-subtle hover:border-action text-ink uppercase tracking-wider flex items-center gap-1.5"
+              className="min-h-[38px] px-2.5 sm:px-3 rounded-lg border border-edge bg-subtle hover:border-action text-ink uppercase tracking-wider flex items-center gap-1.5"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>{activeModel ? `SETTINGS · ${activeModel}` : 'SETTINGS'}</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+              <span className="max-[1024px]:max-w-[76px] max-[1024px]:truncate">
+                {activeModel ? `SETTINGS · ${activeModel}` : 'SETTINGS'}
+              </span>
             </button>
           )}
           {onOpenApi && (

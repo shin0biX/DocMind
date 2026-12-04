@@ -11,7 +11,7 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **Frontend lint (`cd frontend && npm run lint`):** Clean
 - **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
 - **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
-- **Frontend E2E (`cd frontend && npm run e2e`):** **9 passed** (`Playwright`)
+- **Frontend E2E (`cd frontend && npm run e2e`):** **12 passed** (`Playwright`)
 - **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
 - **Live API eval smoke (`evals/run_evals.py --mode api`, 2026-12-05):** End-to-end `/chat` run against the running local stack completed (30 questions). Result was provider-sensitive and noisy vs offline baseline (**38.1% Hit@5**, **0.381 MRR**, **100.0% citation validity**, **93.8% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **4194 ms** median latency, **$0.000** mean cost) — report/chart were not committed as canonical baseline.
 - **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
@@ -52,16 +52,22 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **Populate `backend/prices.json`:** **Done (baseline).** Added per-1M-token USD entries (free/local/fake models at `0`, plus common hosted model placeholders/rates). Verify/adjust rates for the exact deployed production models before relying on spend caps/badges.
 
 ### Priority 2 — Workspace Parity & UX Polish
-- **Project-wide Outline aggregation:** Add an optional unified **All Project Files** signals view in `Outline.tsx`, and consider N-way multi-doc comparison beyond pairs. (Compare now has MD/PDF export; multi-file Summary is cached — both done 2026-12-04.)
-- **Optional Extraction UI surface:** `extractions.py` endpoints and tests are complete on the backend, while the frontend currently prioritizes `Ask`, `Compare`, `Evidence`, `Summary`, and `Outline`. Expose an Extract modal/drawer or tab if invoice/contract field extraction is needed in the UI.
-- **Expanded E2E specs:** Add Playwright E2E coverage specifically for multi-file `Summary` (`ALL N FILES`), `Outline` workspace switching, and Chat/Summary PDF download validation.
-- **Mobile (`< 1024px`) UI audit:** Verify responsive behavior cleanly at ~`390px` phone widths across bottom-sheet tabs, side-by-side Compare, and Project Library cards for Wi-Fi phone visitors.
+- **N-way multi-doc comparison:** Compare is still limited to pairs (with MD/PDF export). Extend to 3+ documents if the workflow needs it.
+- **Multi-file Summary + export E2E:** Covered for Summary scope toggling, Outline all-files aggregation and Compare export; Chat/Summary PDF *download bytes* are still only exercised through the backend export tests, not Playwright.
 
 ### Priority 3 — Production Deployment & Shared-Access Hardening
 - **Production Compose deployment (`make up`):** Docker is not available in this environment, so Compose runtime could not be validated here. `docker-compose.yml` exists; next step is to validate `make up` end-to-end on a Docker host (Nginx static frontend, multi-worker uvicorn, arq, Postgres, Redis, MinIO S3).
 - **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
 - **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
 
+
+## Work Log (2026-12-04, local) — workspace gaps
+
+- **Extract tab shipped:** `features/extract/Extract.tsx` wires the existing extraction API into the workspace: INVOICE / CONTRACT / CUSTOM chips, a custom schema builder (name, type, description rows), RUN, per-field value + confidence squares + verified page chip + quote, a hatched warning for unverified quotes, and CSV/JSON export. Reachable from the tab strip and `⌘K`.
+- **Project-wide Outline:** `ALL N FILES` in the Outline tab loads every ready project file's pages on demand, groups sections and detected figures by file, and jumps into the right document/page.
+- **E2E coverage:** new `e2e/extract_project.spec.ts` covers the extract flow (incl. request payload + CSV export request), Compare `EXPORT MD`, and Outline `ALL FILES` inside a project — 12 Playwright tests now, up from 9.
+- **Mobile audit at 390×844 (live preview):** fixed the PDF page being clipped horizontally (`Viewer.tsx` wrapper `max-w-full`), the EXTRACT tab being pushed out of the visible tab strip (all six tabs now fit with tighter mobile padding), and the Library header's `SETTINGS · model` chip overflowing the bar (truncated). Verified by screenshot at 390px: header, page map, bottom-sheet tabs, Extract panel and library all lay out without overflow.
+- **Live-provider eval pass (30 questions, `--mode api`):** completed against the local stack — 38.1% Hit@5, 0.381 MRR, **100% citation validity**, 94.7% supported-claim rate, 88.9% abstention accuracy, 38.1% false-abstain, 3820 ms median, $0.000. Reproduces the earlier smoke exactly, so it is a stable measurement, but it is far below the 90.5% offline Hit@5. Canonical `evals/report.md` / `report.png` were **not** overwritten (offline baseline restored); the live parity gap is the next retrieval investigation.
 
 ## Work Log (2026-12-04, local)
 

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { api } from '../../lib/api';
 import type { ViewerHighlight } from '../viewer/Viewer';
 
 interface Page {
@@ -7,16 +9,25 @@ interface Page {
   ocr_failed?: boolean;
 }
 
+interface LabeledPage extends Page {
+  docId: string;
+  docName: string;
+}
+
 interface SectionEntry {
   title: string;
   page: number;
   level: number;
+  docId: string;
+  docName: string;
 }
 
 interface FactEntry {
   kind: string;
   value: string;
   page: number;
+  docId: string;
+  docName: string;
 }
 
 interface WorkspaceDoc {
@@ -24,6 +35,7 @@ interface WorkspaceDoc {
   name: string;
   status: string;
   page_count: number | null;
+  chunk_count?: number | null;
 }
 
 interface Props {
@@ -35,12 +47,13 @@ interface Props {
   activeDocId?: string | null;
   projectTitle?: string | null;
   onSelectDoc?: (docId: string) => void;
+  onJumpToDocPage?: (docId: string, page: number) => void;
   onJumpPage: (page: number) => void;
   onHighlightSnippet: (highlight: ViewerHighlight) => void;
   onAskPrompt: (prompt: string) => void;
 }
 
-function extractSections(pages: Page[]): SectionEntry[] {
+function extractSections(pages: LabeledPage[]): SectionEntry[] {
   const sections: SectionEntry[] = [];
   const seen = new Set<string>();
   for (const page of pages) {
@@ -50,17 +63,23 @@ function extractSections(pages: Page[]): SectionEntry[] {
       if (!match) continue;
       const title = match[2].trim();
       if (!title || title.length > 100) continue;
-      const key = `${page.page_no}:${title.toLowerCase()}`;
+      const key = `${page.docId}:${page.page_no}:${title.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      sections.push({ title, page: page.page_no, level: match[1].length });
-      if (sections.length >= 60) return sections;
+      sections.push({
+        title,
+        page: page.page_no,
+        level: match[1].length,
+        docId: page.docId,
+        docName: page.docName,
+      });
+      if (sections.length >= 120) return sections;
     }
   }
   return sections;
 }
 
-function extractFacts(pages: Page[]): FactEntry[] {
+function extractFacts(pages: LabeledPage[]): FactEntry[] {
   const facts: FactEntry[] = [];
   const seen = new Set<string>();
   const patterns: Array<{ kind: string; re: RegExp }> = [
@@ -76,11 +95,17 @@ function extractFacts(pages: Page[]): FactEntry[] {
       let m: RegExpExecArray | null;
       while ((m = re.exec(page.text)) !== null) {
         const val = m[0].trim();
-        const key = `${kind}:${val}`;
+        const key = `${kind}:${page.docId}:${val}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        facts.push({ kind, value: val, page: page.page_no });
-        if (facts.length >= 24) return facts;
+        facts.push({
+          kind,
+          value: val,
+          page: page.page_no,
+          docId: page.docId,
+          docName: page.docName,
+        });
+        if (facts.length >= 48) return facts;
       }
     }
   }
@@ -96,30 +121,104 @@ export default function Outline({
   activeDocId,
   projectTitle,
   onSelectDoc,
+  onJumpToDocPage,
   onJumpPage,
   onHighlightSnippet,
   onAskPrompt,
 }: Props) {
-  const totalWords = pages.reduce(
+  const [scope, setScope] = useState<'file' | 'all'>('file');
+  const [projectPages, setProjectPages] = useState<Record<string, Page[]>>({});
+  const [loadingAll, setLoadingAll] = useState(false);
+  const [allError, setAllError] = useState('');
+
+  const readyDocs = workspaceDocs.filter((d) => d.status === 'ready');
+  const multiWorkspace = workspaceDocs.length > 1;
+  const canAggregate = multiWorkspace && Boolean(onJumpToDocPage);
+  const aggregated = scope === 'all' && canAggregate;
+
+  const labeled: LabeledPage[] = aggregated
+    ? readyDocs.flatMap((d) =>
+        (projectPages[d.id] ?? []).map((p) => ({ ...p, docId: d.id, docName: d.name }))
+      )
+    : pages.map((p) => ({
+        ...p,
+        docId: activeDocId ?? '',
+        docName: documentName ?? '',
+      }));
+
+  const loadProjectPages = async () => {
+    setScope('all');
+    if (!canAggregate) return;
+    const missing = readyDocs.filter((d) => !projectPages[d.id]);
+    if (missing.length === 0) return;
+    setLoadingAll(true);
+    setAllError('');
+    try {
+      const loaded = await Promise.all(
+        missing.map(async (d) => [d.id, await api<Page[]>(`/documents/${d.id}/pages`)] as const)
+      );
+      setProjectPages((prev) => ({ ...prev, ...Object.fromEntries(loaded) }));
+    } catch (e: any) {
+      setAllError(e?.message ?? 'COULD NOT LOAD PROJECT PAGES');
+    } finally {
+      setLoadingAll(false);
+    }
+  };
+
+  const totalWords = labeled.reduce(
     (sum, p) => sum + (p.text.trim() ? p.text.trim().split(/\s+/).length : 0),
     0
   );
   const scannedPages = pages.filter((p) => p.is_scanned).map((p) => p.page_no);
   const failedPages = pages.filter((p) => p.ocr_failed).map((p) => p.page_no);
-  const sections = extractSections(pages);
-  const facts = extractFacts(pages);
-  const multiWorkspace = workspaceDocs.length > 1;
+  const sections = extractSections(labeled);
+  const facts = extractFacts(labeled);
   const totalWorkspacePages = workspaceDocs.reduce((sum, d) => sum + (d.page_count ?? 0), 0);
+  const totalWorkspaceChunks = workspaceDocs.reduce((sum, d) => sum + (d.chunk_count ?? 0), 0);
+  const statsPages = aggregated ? totalWorkspacePages : pageCount || pages.length;
+  const statsChunks = aggregated ? totalWorkspaceChunks : chunkCount;
+
+  const jumpTo = (docId: string, page: number) => {
+    if (aggregated && docId && onJumpToDocPage) {
+      onJumpToDocPage(docId, page);
+      return;
+    }
+    onJumpPage(page);
+  };
 
   return (
     <div className="p-5 overflow-auto h-full space-y-5">
-      <div>
-        <p className="font-mono text-[11px] uppercase tracking-wider text-muted mb-1">
-          {multiWorkspace
-            ? `${projectTitle ? `PROJECT · ${projectTitle}` : 'WORKSPACE FILES'} · ${workspaceDocs.length} FILES · ${totalWorkspacePages} PP TOTAL`
-            : 'DOCUMENT OUTLINE & SIGNALS'}
-        </p>
-        {documentName && <p className="font-semibold text-sm text-ink break-all">{documentName}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-wider text-muted mb-1">
+            {multiWorkspace
+              ? `${projectTitle ? `PROJECT · ${projectTitle}` : 'WORKSPACE FILES'} · ${workspaceDocs.length} FILES · ${totalWorkspacePages} PP TOTAL`
+              : 'DOCUMENT OUTLINE & SIGNALS'}
+          </p>
+          {documentName && <p className="font-semibold text-sm text-ink break-all">{documentName}</p>}
+        </div>
+        {canAggregate && (
+          <div className="inline-flex rounded-md border border-edge bg-subtle p-0.5">
+            <button
+              type="button"
+              onClick={() => setScope('file')}
+              className={`rounded px-2 py-1 font-mono text-[10px] font-medium min-h-[30px] ${
+                scope === 'file' ? 'bg-action text-white' : 'text-muted hover:text-ink'
+              }`}
+            >
+              THIS FILE
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadProjectPages()}
+              className={`rounded px-2 py-1 font-mono text-[10px] font-medium min-h-[30px] ${
+                scope === 'all' ? 'bg-action text-white' : 'text-muted hover:text-ink'
+              }`}
+            >
+              ALL {readyDocs.length} FILES
+            </button>
+          </div>
+        )}
       </div>
 
       {multiWorkspace && onSelectDoc && (
@@ -132,7 +231,10 @@ export default function Outline({
                 key={d.id}
                 type="button"
                 disabled={!ready}
-                onClick={() => ready && onSelectDoc(d.id)}
+                onClick={() => {
+                  setScope('file');
+                  if (ready) onSelectDoc(d.id);
+                }}
                 className={`rounded-md border px-2 py-1 font-mono text-[10px] min-h-[30px] max-w-full truncate disabled:opacity-50 ${
                   active
                     ? 'border-action bg-action text-white font-semibold'
@@ -146,22 +248,35 @@ export default function Outline({
         </div>
       )}
 
+      {aggregated && loadingAll && (
+        <div className="rounded-xl border border-dashed border-edge bg-subtle/60 p-5 font-mono text-xs text-muted text-center">
+          LOADING ALL PROJECT PAGES…
+        </div>
+      )}
+      {aggregated && allError && (
+        <p className="rounded-lg border border-danger-edge bg-danger-bg text-danger-ink p-3 font-mono text-xs">
+          {allError}
+        </p>
+      )}
+
       <div className="grid grid-cols-3 gap-2">
         <div className="rounded-lg border border-edge bg-subtle p-3">
           <p className="font-mono text-[10px] uppercase text-muted">PAGES</p>
-          <p className="text-lg font-semibold text-ink">{pageCount || pages.length}</p>
+          <p className="text-lg font-semibold text-ink">{statsPages}</p>
         </div>
         <div className="rounded-lg border border-edge bg-subtle p-3">
           <p className="font-mono text-[10px] uppercase text-muted">CHUNKS</p>
-          <p className="text-lg font-semibold text-ink">{chunkCount}</p>
+          <p className="text-lg font-semibold text-ink">{statsChunks}</p>
         </div>
         <div className="rounded-lg border border-edge bg-subtle p-3">
-          <p className="font-mono text-[10px] uppercase text-muted">WORDS</p>
+          <p className="font-mono text-[10px] uppercase text-muted">
+            {aggregated ? 'WORDS LOADED' : 'WORDS'}
+          </p>
           <p className="text-lg font-semibold text-ink">{totalWords.toLocaleString()}</p>
         </div>
       </div>
 
-      {(scannedPages.length > 0 || failedPages.length > 0) && (
+      {!aggregated && (scannedPages.length > 0 || failedPages.length > 0) && (
         <div className="rounded-xl border border-edge bg-subtle p-3.5 space-y-2">
           <p className="font-mono text-[10px] uppercase tracking-wider font-semibold text-muted">
             OCR TELEMETRY · {scannedPages.length} SCANNED{failedPages.length > 0 ? ` · ${failedPages.length} FAILED` : ''}
@@ -187,7 +302,7 @@ export default function Outline({
 
       <section>
         <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted border-b border-edge pb-2 mb-3">
-          SECTIONS ({sections.length})
+          SECTIONS ({sections.length}){aggregated ? ' · ALL FILES' : ''}
         </h3>
         {sections.length === 0 ? (
           <div className="rounded-xl border border-dashed border-edge bg-subtle/60 p-5 font-mono text-xs text-muted text-center">
@@ -196,25 +311,32 @@ export default function Outline({
         ) : (
           <div className="space-y-2">
             {sections.map((sec, idx) => (
-              <div key={`${sec.page}-${idx}`} className="rounded-lg border border-edge bg-surface flex items-stretch overflow-hidden">
+              <div key={`${sec.docId}-${sec.page}-${idx}`} className="rounded-lg border border-edge bg-surface flex items-stretch overflow-hidden">
                 <button
                   type="button"
-                  onClick={() => onJumpPage(sec.page)}
+                  onClick={() => jumpTo(sec.docId, sec.page)}
                   className="flex-1 text-left px-3 py-2 hover:bg-subtle min-h-[42px] flex items-center gap-2.5"
                 >
                   <span className="rounded bg-evidence text-evidence-ink px-1.5 py-0.5 font-mono text-[10px] font-semibold shrink-0">
                     P.{sec.page}
                   </span>
-                  <span className={`text-xs text-ink ${sec.level === 1 ? 'font-semibold' : 'font-medium'} break-words`}>
-                    {sec.title}
+                  <span className="min-w-0">
+                    {aggregated && (
+                      <span className="block font-mono text-[9px] uppercase tracking-wider text-muted truncate">
+                        {sec.docName}
+                      </span>
+                    )}
+                    <span className={`text-xs text-ink ${sec.level === 1 ? 'font-semibold' : 'font-medium'} break-words`}>
+                      {sec.title}
+                    </span>
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() =>
                     onAskPrompt(
-                      multiWorkspace && documentName
-                        ? `Explain what the "${sec.title}" section in ${documentName} says.`
+                      multiWorkspace && sec.docName
+                        ? `Explain what the "${sec.title}" section in ${sec.docName} says.`
                         : `Explain what the "${sec.title}" section says.`
                     )
                   }
@@ -231,7 +353,7 @@ export default function Outline({
 
       <section>
         <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted border-b border-edge pb-2 mb-3">
-          DETECTED FIGURES, DATES &amp; IDENTIFIERS ({facts.length})
+          DETECTED FIGURES, DATES &amp; IDENTIFIERS ({facts.length}){aggregated ? ' · ALL FILES' : ''}
         </h3>
         {facts.length === 0 ? (
           <div className="rounded-xl border border-dashed border-edge bg-subtle/60 p-5 font-mono text-xs text-muted text-center">
@@ -241,9 +363,12 @@ export default function Outline({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {facts.map((fact, idx) => (
               <button
-                key={`${fact.kind}-${idx}`}
+                key={`${fact.kind}-${fact.docId}-${idx}`}
                 type="button"
-                onClick={() => onHighlightSnippet({ page: fact.page, snippet: fact.value })}
+                onClick={() => {
+                  jumpTo(fact.docId, fact.page);
+                  onHighlightSnippet({ page: fact.page, snippet: fact.value });
+                }}
                 className="text-left rounded-lg border border-edge bg-surface p-3 min-h-[44px] hover:border-action transition-colors"
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -253,6 +378,11 @@ export default function Outline({
                   </span>
                 </div>
                 <p className="font-mono text-xs font-medium text-ink break-all">{fact.value}</p>
+                {aggregated && (
+                  <p className="font-mono text-[9px] uppercase tracking-wider text-muted truncate mt-1">
+                    {fact.docName}
+                  </p>
+                )}
               </button>
             ))}
           </div>

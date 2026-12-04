@@ -406,7 +406,7 @@ export default function Viewer({ documentId, mimeType, pages, current, onNavigat
             RENDERING ORIGINAL SLIDES VIA LIBREOFFICE…
           </div>
         ) : isPdf ? (
-          <div className="relative w-fit mx-auto">
+          <div className="relative w-fit max-w-full mx-auto">
             <canvas
               ref={canvasRef}
               aria-label={`PDF page ${current}`}

@@ -10,6 +10,7 @@ import EvidenceInspector from './features/evidence/EvidenceInspector';
 import Compare, { type CompareItem, type CompareReport } from './features/compare/Compare';
 import Summary from './features/summary/Summary';
 import Outline from './features/outline/Outline';
+import Extract from './features/extract/Extract';
 import Library, { type CollectionItem } from './features/library/Library';
 import ApiDrawer from './features/api-drawer/ApiDrawer';
 import HistoryDrawer from './features/history/HistoryDrawer';
@@ -104,7 +105,7 @@ function Workbench() {
   const isDark = resolveTheme(theme) === 'dark';
 
   const [authReady, setAuthReady] = useState(false);
-  const [tab, setTab] = useState<'ask' | 'compare' | 'evidence' | 'summary' | 'outline'>('ask');
+  const [tab, setTab] = useState<'ask' | 'compare' | 'evidence' | 'summary' | 'outline' | 'extract'>('ask');
   const [railTab, setRailTab] = useState<'pages' | 'sources'>('pages');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [panelWidth, setPanelWidth] = useState(460);
@@ -964,13 +965,13 @@ function Workbench() {
           style={{ width: panelWidth }}
           className="bg-surface border-l border-edge overflow-hidden flex flex-col shrink-0 max-[1024px]:!w-full max-[1024px]:h-[46vh] max-[1024px]:border-l-0 max-[1024px]:border-t"
         >
-          <div className="p-1.5 m-3 mb-0 rounded-lg bg-subtle border border-edge flex gap-1 shrink-0 overflow-x-auto">
-            {(['ask', 'compare', 'evidence', 'summary', 'outline'] as const).map((t) => (
+          <div className="p-1.5 m-3 mb-0 rounded-lg bg-subtle border border-edge flex gap-1 shrink-0 overflow-x-auto max-[1024px]:gap-0.5">
+            {(['ask', 'compare', 'evidence', 'summary', 'outline', 'extract'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`flex-1 px-2.5 py-2 rounded-md font-mono text-[11px] uppercase tracking-wider min-h-[36px] transition-colors whitespace-nowrap ${
+                className={`flex-1 px-2.5 py-2 rounded-md font-mono text-[11px] uppercase tracking-wider min-h-[36px] transition-colors whitespace-nowrap shrink-0 max-[1024px]:px-1.5 max-[1024px]:text-[10px] max-[1024px]:tracking-normal ${
                   tab === t
                     ? 'bg-surface text-ink font-semibold shadow-soft border border-edge'
                     : 'text-muted hover:text-ink'
@@ -1051,6 +1052,18 @@ function Workbench() {
               }}
             />
           </div>
+          <div className={`flex-1 overflow-hidden ${tab === 'extract' ? '' : 'hidden'}`}>
+            <Extract
+              documentId={activeId}
+              documentName={primaryDoc?.name}
+              onJumpPage={(p) => setPage(p)}
+              onHighlightSnippet={(hl) => {
+                if (effectiveViewerId) setViewerDocId(effectiveViewerId);
+                setPage(hl.page);
+                setHighlight(hl);
+              }}
+            />
+          </div>
           <div className={`flex-1 overflow-hidden ${tab === 'outline' ? '' : 'hidden'}`}>
             <Outline
               documentName={activeOutlineDoc?.name}
@@ -1061,6 +1074,12 @@ function Workbench() {
               activeDocId={effectiveViewerId}
               projectTitle={activeProject?.name ?? null}
               onSelectDoc={(docId) => switchViewerDoc(docId)}
+              onJumpToDocPage={(docId, p) => {
+                if (docId && docId !== effectiveViewerId) {
+                  switchViewerDoc(docId);
+                }
+                setPage(p);
+              }}
               onJumpPage={(p) => setPage(p)}
               onHighlightSnippet={(hl) => {
                 if (effectiveViewerId) setViewerDocId(effectiveViewerId);
@@ -1103,6 +1122,7 @@ function Workbench() {
           ] : []),
           { label: 'Summarize document', run: () => setTab('summary') },
           { label: 'Open document outline', run: () => setTab('outline') },
+          { label: 'Extract invoice / contract fields', run: () => setTab('extract') },
           { label: 'Open API drawer', run: () => setApiOpen(true) },
           { label: 'Account settings', run: () => setAuthOpen(true) },
         ]}

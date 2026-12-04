@@ -46,7 +46,7 @@ test('outline tab, model switcher, and PDF exports work without extract or bank 
   await page.goto('/');
   await page.getByRole('button', { name: 'report.pdf ready · 2 PP' }).click();
 
-  await expect(page.getByRole('button', { name: 'EXTRACT' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'extract', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'BANK' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'outline', exact: true }).click();
