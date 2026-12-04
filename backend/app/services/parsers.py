@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -285,6 +286,9 @@ def _find_soffice() -> str | None:
     return str(mac_app) if mac_app.exists() else None
 
 
+_SOFFICE_SEMAPHORE = threading.BoundedSemaphore(2)
+
+
 def _convert_with_soffice(path: str, target_ext: str) -> str | None:
     soffice = _find_soffice()
     if not soffice:
@@ -292,25 +296,26 @@ def _convert_with_soffice(path: str, target_ext: str) -> str | None:
     tmp_dir = tempfile.mkdtemp(prefix="docmind-conv-")
     profile_dir = tempfile.mkdtemp(prefix="docmind-lo-prof-")
     try:
-        res = subprocess.run(
-            [
-                soffice,
-                f"-env:UserInstallation=file://{profile_dir}",
-                "--headless",
-                "--norestore",
-                "--nolockcheck",
-                "--nodefault",
-                "--convert-to",
-                target_ext,
-                "--outdir",
-                tmp_dir,
-                path,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
+        with _SOFFICE_SEMAPHORE:
+            res = subprocess.run(
+                [
+                    soffice,
+                    f"-env:UserInstallation=file://{profile_dir}",
+                    "--headless",
+                    "--norestore",
+                    "--nolockcheck",
+                    "--nodefault",
+                    "--convert-to",
+                    target_ext,
+                    "--outdir",
+                    tmp_dir,
+                    path,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
         if res.returncode != 0:
             shutil.rmtree(tmp_dir, ignore_errors=True)
             return None

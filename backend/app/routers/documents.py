@@ -97,8 +97,12 @@ async def upload_documents(
             )
             raise HTTPException(status_code=413, detail=msg)
         try:
-            mime = validate_upload(
-                data, upload.filename or "file", max_mb=max_mb, max_pages=max_pages
+            mime = await asyncio.to_thread(
+                validate_upload,
+                data,
+                upload.filename or "file",
+                max_mb=max_mb,
+                max_pages=max_pages,
             )
         except ValueError as exc:
             raise HTTPException(status_code=415, detail=str(exc))
@@ -147,7 +151,7 @@ async def list_documents(user_id: str = Depends(get_current_user), db: AsyncSess
     )
     docs = result.scalars().all()
     return [
-        {"id": d.id, "name": d.name, "status": d.status, "error": d.error,
+        {"id": d.id, "name": d.name, "mime_type": d.mime_type, "status": d.status, "error": d.error,
          "page_count": d.page_count, "chunk_count": d.chunk_count, "is_demo": d.is_demo}
         for d in docs
     ]
@@ -251,7 +255,7 @@ async def get_slides(
             select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
         )
     ).scalars().all()
-    return extract_slide_deck(raw, doc.mime_type, list(pages))
+    return await asyncio.to_thread(extract_slide_deck, raw, doc.mime_type, list(pages))
 
 
 @router.get("/{document_id}/events")
@@ -262,11 +266,14 @@ async def document_events(
     db: AsyncSession = Depends(get_db),
 ):
     doc = await _get_doc(document_id, user_id, db, allow_demo=True)
+    status = doc.status
+    # Release DB connection immediately before entering long-lived Redis pubsub SSE loop.
+    await db.close()
 
     async def stream():
-        progress = STATUSES.index(doc.status) * 20 if doc.status in STATUSES else 0
-        yield f"data: {json.dumps({'status': doc.status, 'progress': progress})}\n\n"
-        if doc.status in {"ready", "failed"}:
+        progress = STATUSES.index(status) * 20 if status in STATUSES else 0
+        yield f"data: {json.dumps({'status': status, 'progress': progress})}\n\n"
+        if status in {"ready", "failed"}:
             return
         redis = await _redis()
         channel = f"doc:{document_id}:events"
@@ -321,6 +328,7 @@ async def delete_document(document_id: str, user_id: str = Depends(get_current_u
     if doc.is_demo:
         raise HTTPException(status_code=403, detail="Demo documents cannot be deleted")
     storage = get_storage()
+    _PREVIEW_LOCKS.pop(document_id, None)
     await storage.delete(doc.storage_key)
     with suppress(Exception):
         await storage.delete(f"{doc.storage_key}.preview.pdf")

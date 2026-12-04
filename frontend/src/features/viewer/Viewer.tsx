@@ -68,6 +68,7 @@ interface Page {
 
 interface Props {
   documentId: string | null;
+  mimeType?: string | null;
   pages: Page[];
   current: number;
   onNavigate: (p: number) => void;
@@ -79,6 +80,25 @@ const PPT_MIMES = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.ms-powerpoint',
 ]);
+
+type CachedPayload =
+  | { kind: 'pdf'; bytes: Uint8Array }
+  | { kind: 'slides'; deck: SlideDeck }
+  | { kind: 'image'; blob: Blob }
+  | { kind: 'text' };
+
+const MAX_VIEWER_CACHE = 8;
+const PAYLOAD_CACHE = new Map<string, CachedPayload>();
+const IN_FLIGHT_LOADS = new Map<string, Promise<CachedPayload>>();
+
+function cachePut(key: string, value: CachedPayload) {
+  PAYLOAD_CACHE.delete(key);
+  PAYLOAD_CACHE.set(key, value);
+  if (PAYLOAD_CACHE.size > MAX_VIEWER_CACHE) {
+    const oldest = PAYLOAD_CACHE.keys().next().value;
+    if (oldest) PAYLOAD_CACHE.delete(oldest);
+  }
+}
 
 async function fetchAuth(url: string) {
   const request = (token: string | null) => fetch(url, {
@@ -95,6 +115,80 @@ async function fetchFile(documentId: string) {
   return res;
 }
 
+async function fetchPptPayload(documentId: string): Promise<CachedPayload> {
+  try {
+    const previewRes = await fetchAuth(`/api/v1/documents/${documentId}/preview`);
+    const prevType = (previewRes.headers.get('content-type') || '').toLowerCase();
+    if (previewRes.status === 200 && prevType.includes('application/pdf')) {
+      return { kind: 'pdf', bytes: new Uint8Array(await previewRes.arrayBuffer()) };
+    }
+  } catch {
+    // Fall through to structured visual slide deck
+  }
+  const slidesRes = await fetchAuth(`/api/v1/documents/${documentId}/slides`);
+  if (slidesRes.ok) {
+    return { kind: 'slides', deck: (await slidesRes.json()) as SlideDeck };
+  }
+  return { kind: 'text' };
+}
+
+async function loadViewerPayload(documentId: string, mimeType?: string | null): Promise<CachedPayload> {
+  const normalizedMime = (mimeType || '').split(';')[0].trim().toLowerCase();
+  const key = `${documentId}::${normalizedMime}`;
+  const cached = PAYLOAD_CACHE.get(key);
+  if (cached) {
+    // Refresh LRU order
+    PAYLOAD_CACHE.delete(key);
+    PAYLOAD_CACHE.set(key, cached);
+    return cached;
+  }
+  const pending = IN_FLIGHT_LOADS.get(key);
+  if (pending) return pending;
+
+  const task = (async (): Promise<CachedPayload> => {
+    if (normalizedMime) {
+      if (PPT_MIMES.has(normalizedMime)) {
+        const res = await fetchPptPayload(documentId);
+        cachePut(key, res);
+        return res;
+      }
+      if (!normalizedMime.includes('pdf') && !normalizedMime.startsWith('image/')) {
+        const res: CachedPayload = { kind: 'text' };
+        cachePut(key, res);
+        return res;
+      }
+    }
+
+    const res = await fetchFile(documentId);
+    const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (contentType.startsWith('image/')) {
+      const payload: CachedPayload = { kind: 'image', blob: await res.blob() };
+      cachePut(key, payload);
+      return payload;
+    }
+    if (PPT_MIMES.has(contentType)) {
+      const payload = await fetchPptPayload(documentId);
+      cachePut(key, payload);
+      return payload;
+    }
+    if (!contentType.includes('application/pdf')) {
+      const payload: CachedPayload = { kind: 'text' };
+      cachePut(key, payload);
+      return payload;
+    }
+    const payload: CachedPayload = { kind: 'pdf', bytes: new Uint8Array(await res.arrayBuffer()) };
+    cachePut(key, payload);
+    return payload;
+  })();
+
+  IN_FLIGHT_LOADS.set(key, task);
+  try {
+    return await task;
+  } finally {
+    IN_FLIGHT_LOADS.delete(key);
+  }
+}
+
 function renderHighlightedText(text: string, snippet?: string) {
   if (!snippet || snippet.trim().length < 3) return text;
   const target = snippet.trim().slice(0, 80);
@@ -109,7 +203,7 @@ function renderHighlightedText(text: string, snippet?: string) {
   );
 }
 
-export default function Viewer({ documentId, pages, current, onNavigate, highlight, bestMatchPage }: Props) {
+export default function Viewer({ documentId, mimeType, pages, current, onNavigate, highlight, bestMatchPage }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [isPdf, setIsPdf] = useState(false);
@@ -135,46 +229,25 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
     setError('');
 
     if (!documentId) return;
+    const normalizedMime = (mimeType || '').split(';')[0].trim().toLowerCase();
+    const isLikelyPpt = PPT_MIMES.has(normalizedMime);
     (async () => {
       try {
-        const res = await fetchFile(documentId);
-        const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-        if (contentType.startsWith('image/')) {
-          const blob = await res.blob();
-          if (cancelled) return;
-          objectUrl = URL.createObjectURL(blob);
+        if (isLikelyPpt) setLoadingSlides(true);
+        const payload = await loadViewerPayload(documentId, mimeType);
+        if (cancelled) return;
+        if (payload.kind === 'image') {
+          objectUrl = URL.createObjectURL(payload.blob);
           setImageUrl(objectUrl);
           return;
         }
-        if (PPT_MIMES.has(contentType)) {
-          setLoadingSlides(true);
-          try {
-            const previewRes = await fetchAuth(`/api/v1/documents/${documentId}/preview`);
-            const prevType = (previewRes.headers.get('content-type') || '').toLowerCase();
-            if (previewRes.status === 200 && prevType.includes('application/pdf')) {
-              const data = await previewRes.arrayBuffer();
-              loadingTask = getDocument({ data });
-              const loaded = await loadingTask.promise;
-              if (cancelled) return;
-              setPdf(loaded);
-              setIsPdf(true);
-              return;
-            }
-          } catch {
-            // Fall through to structured visual slide deck
-          } finally {
-            if (!cancelled) setLoadingSlides(false);
-          }
-          const slidesRes = await fetchAuth(`/api/v1/documents/${documentId}/slides`);
-          if (slidesRes.ok && !cancelled) {
-            const deck = (await slidesRes.json()) as SlideDeck;
-            setSlideDeck(deck);
-          }
+        if (payload.kind === 'slides') {
+          setSlideDeck(payload.deck);
           return;
         }
-        if (!contentType.includes('application/pdf')) return;
-        const data = await res.arrayBuffer();
-        loadingTask = getDocument({ data });
+        if (payload.kind === 'text') return;
+        // Clone buffer because pdf.js Worker transfers ownership of the ArrayBuffer.
+        loadingTask = getDocument({ data: payload.bytes.slice(0) });
         const loaded = await loadingTask.promise;
         if (cancelled) return;
         setPdf(loaded);
@@ -186,6 +259,8 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
           stack: detail?.stack?.slice(0, 500),
         }));
         if (!cancelled) setError('PDF UNAVAILABLE');
+      } finally {
+        if (!cancelled) setLoadingSlides(false);
       }
     })();
 
@@ -194,7 +269,7 @@ export default function Viewer({ documentId, pages, current, onNavigate, highlig
       void loadingTask?.destroy();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [documentId]);
+  }, [documentId, mimeType]);
 
   useEffect(() => {
     if (!pdf) return;

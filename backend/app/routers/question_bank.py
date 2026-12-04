@@ -250,10 +250,14 @@ async def bank_events(
     bank = await db.get(QuestionBank, bank_id)
     if not bank or bank.user_id != user_id:
         raise HTTPException(status_code=404, detail="Question bank not found")
+    status = bank.status
+    item_count = bank.item_count
+    # Release DB connection before entering the Redis pubsub SSE loop.
+    await db.close()
 
     async def stream():
-        yield f"data: {json.dumps({'status': bank.status, 'total': bank.item_count})}\n\n"
-        if bank.status in {"ready", "failed"}:
+        yield f"data: {json.dumps({'status': status, 'total': item_count})}\n\n"
+        if status in {"ready", "failed"}:
             return
         redis = Redis.from_url(WorkerSettings.redis_settings.dsn)
         channel = f"bank:{bank_id}:events"

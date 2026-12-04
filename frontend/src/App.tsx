@@ -18,7 +18,7 @@ import ModelsModal from './features/models/ModelsModal';
 import Palette from './features/palette/Palette';
 import { DEMO_FLAG, DEMO_QUESTION, replay } from './features/demo/replay';
 
-interface Doc { id: string; name: string; status: string; page_count: number | null; chunk_count: number; is_demo: boolean }
+interface Doc { id: string; name: string; mime_type?: string; status: string; page_count: number | null; chunk_count: number; is_demo: boolean }
 interface Page { page_no: number; text: string; width: number | null; height: number | null; is_scanned?: boolean; ocr_failed?: boolean }
 
 interface CompareSplitState {
@@ -413,7 +413,7 @@ function Workbench() {
 
   useEffect(() => {
     if (!authReady || !docs.some((d) => !['ready', 'failed'].includes(d.status))) return;
-    const timer = window.setInterval(() => { void refetchDocs(); }, 1500);
+    const timer = window.setInterval(() => { void refetchDocs(); }, 2000);
     return () => window.clearInterval(timer);
   }, [authReady, docs, refetchDocs]);
 
@@ -875,6 +875,7 @@ function Workbench() {
                   <div className="flex-1 overflow-hidden">
                     <Viewer
                       documentId={compareSplit.docAId}
+                      mimeType={docs.find((d) => d.id === compareSplit.docAId)?.mime_type}
                       pages={comparePagesA}
                       current={compareSplit.pageA}
                       onNavigate={(nextPage) =>
@@ -891,6 +892,7 @@ function Workbench() {
                   <div className="flex-1 overflow-hidden">
                     <Viewer
                       documentId={compareSplit.docBId}
+                      mimeType={docs.find((d) => d.id === compareSplit.docBId)?.mime_type}
                       pages={comparePagesB}
                       current={compareSplit.pageB}
                       onNavigate={(nextPage) =>
@@ -920,6 +922,7 @@ function Workbench() {
               )}
               <Viewer
                 documentId={effectiveViewerId}
+                mimeType={viewerDoc?.mime_type}
                 pages={currentViewerPages}
                 current={page}
                 onNavigate={setPage}

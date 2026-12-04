@@ -1,10 +1,31 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import time
+import weakref
 
 from app.config import settings
 from redis.asyncio import Redis
+
+_REDIS_POOLS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, tuple[object, Redis]]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _shared_redis(dsn: str) -> Redis | None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    by_dsn = _REDIS_POOLS.setdefault(loop, {})
+    factory = Redis.from_url
+    cached = by_dsn.get(dsn)
+    if cached is not None and cached[0] is factory:
+        return cached[1]
+    client = factory(dsn)
+    by_dsn[dsn] = (factory, client)
+    return client
 
 
 def rate_limit_key(scope: str, identifier: str, *, now: float | None = None) -> str:
@@ -24,12 +45,22 @@ async def check_rate_limit(
     if cap <= 0:
         return True, 0
     key = rate_limit_key(scope, identifier)
-    owns_client = redis_client is None
-    client = redis_client or Redis.from_url(settings.redis_url)
+    owns_client = False
+    client = redis_client or _shared_redis(settings.redis_url)
+    if client is None:
+        client = Redis.from_url(settings.redis_url)
+        owns_client = True
     try:
-        count = int(await client.incr(key))
-        if count == 1:
-            await client.expire(key, 65)
+        if hasattr(client, "pipeline"):
+            async with client.pipeline(transaction=False) as pipe:
+                pipe.incr(key)
+                pipe.expire(key, 65, nx=True)
+                results = await pipe.execute()
+            count = int(results[0])
+        else:
+            count = int(await client.incr(key))
+            if count == 1:
+                await client.expire(key, 65)
         return count <= cap, count
     except Exception:
         return True, 0

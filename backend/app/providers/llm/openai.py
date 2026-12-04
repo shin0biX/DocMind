@@ -36,8 +36,8 @@ class OpenAICompatibleProvider(LLMProvider):
         self._client = AsyncOpenAI(
             api_key=api_key,
             base_url=base_url,
-            timeout=60.0,
-            max_retries=2,
+            timeout=45.0,
+            max_retries=1,
             default_headers=headers,
         )
         self._model = model

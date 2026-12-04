@@ -97,7 +97,7 @@ async def process_document(ctx, document_id: str):
                 tmp.write(data)
                 path = tmp.name
             if doc.mime_type == "application/pdf":
-                pages = ingest.parse_pdf(path)
+                pages = await asyncio.to_thread(ingest.parse_pdf, path)
                 scanned = [p for p in pages if p.is_scanned]
                 if scanned:
                     if settings.vision_ocr:
@@ -111,9 +111,9 @@ async def process_document(ctx, document_id: str):
                         for p in pages
                     ):
                         await _set_status(db, doc, "ocr")
-                        ocr_path = ingest.ocr_pdf(path)
+                        ocr_path = await asyncio.to_thread(ingest.ocr_pdf, path)
                         try:
-                            ocr_pages = ingest.parse_pdf(ocr_path)
+                            ocr_pages = await asyncio.to_thread(ingest.parse_pdf, ocr_path)
                             merged = []
                             for i, page in enumerate(pages):
                                 replacement = ocr_pages[i] if i < len(ocr_pages) else None
@@ -141,7 +141,7 @@ async def process_document(ctx, document_id: str):
                 doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
                 doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
             else:
-                pages = ingest.parse_document(path, doc.mime_type)
+                pages = await asyncio.to_thread(ingest.parse_document, path, doc.mime_type)
             doc.page_count = len(pages)
             await db.commit()
 
@@ -153,8 +153,8 @@ async def process_document(ctx, document_id: str):
             await db.commit()
 
             await _set_status(db, doc, "chunking")
-            chunks = chunk_pages(pages)
-            attach_provenance(chunks, pages)
+            chunks = await asyncio.to_thread(chunk_pages, pages)
+            await asyncio.to_thread(attach_provenance, chunks, pages)
             provider = get_embedding_provider()
             await _set_status(db, doc, "embedding")
             texts = [f"{doc.name} > {c.section_title or ''}\n{c.text}" for c in chunks]
