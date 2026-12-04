@@ -75,10 +75,13 @@ export default function ApiDrawer({ open, onClose }: { open: boolean; onClose: (
   -H "Content-Type: application/json" \\
   -d '{"document_ids":["<DOC_ID>"],"question":"What is the total?"}'`;
 
-  const extractCurl = `curl -X POST ${baseUrl}/api/v1/documents/<DOC_ID>/extract \\
+  const summarizeCurl = `curl -X POST ${baseUrl}/api/v1/documents/<DOC_ID>/summarize \\
   -H "X-API-Key: ${keyPlaceholder}" \\
   -H "Content-Type: application/json" \\
-  -d '{"preset":"invoice"}'`;
+  -d '{}'`;
+
+  const exportPdfCurl = `curl -L ${baseUrl}/api/v1/conversations/<CONV_ID>/export?format=pdf \\
+  -H "X-API-Key: ${keyPlaceholder}" -o chat-report.pdf`;
 
   return (
     <div className="fixed inset-0 z-50 bg-ink/80 flex justify-end" onClick={onClose}>
@@ -148,7 +151,8 @@ export default function ApiDrawer({ open, onClose }: { open: boolean; onClose: (
         {[
           { id: 'upload', title: 'UPLOAD', cmd: uploadCurl },
           { id: 'chat', title: 'CHAT (SSE)', cmd: chatCurl },
-          { id: 'extract', title: 'EXTRACT', cmd: extractCurl },
+          { id: 'summarize', title: 'SUMMARIZE', cmd: summarizeCurl },
+          { id: 'export', title: 'EXPORT CHAT PDF', cmd: exportPdfCurl },
         ].map((item) => (
           <div key={item.id} className="mt-6">
             <div className="flex items-center justify-between mb-2">

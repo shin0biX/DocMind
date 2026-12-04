@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, apiText } from '../../lib/api';
+import { api, apiBlob, apiText } from '../../lib/api';
 
 interface ConversationItem {
   id: string;
@@ -36,13 +36,14 @@ export default function HistoryDrawer({ open, onClose, onSelect }: Props) {
 
   if (!open) return null;
 
-  const exportMd = async (id: string, title: string) => {
-    const md = await apiText(`/conversations/${id}/export?format=md`);
-    const blob = new Blob([md], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
+  const exportChat = async (id: string, title: string, format: 'md' | 'pdf') => {
+    const slug = title.slice(0, 32).replace(/[^a-z0-9]+/gi, '-') || 'chat';
+    const url = format === 'pdf'
+      ? URL.createObjectURL(await apiBlob(`/conversations/${id}/export?format=pdf`))
+      : URL.createObjectURL(new Blob([await apiText(`/conversations/${id}/export?format=md`)], { type: 'text/markdown' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${title.slice(0, 32).replace(/[^a-z0-9]+/gi, '-') || 'chat'}.md`;
+    a.download = `${slug}.${format}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -88,7 +89,14 @@ export default function HistoryDrawer({ open, onClose, onSelect }: Props) {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => void exportMd(item.id, item.title)}
+                    onClick={() => void exportChat(item.id, item.title, 'pdf')}
+                    className="border-2 border-ink bg-evidence px-2 min-h-[44px] font-bold hover:bg-action hover:text-white"
+                  >
+                    EXPORT PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void exportChat(item.id, item.title, 'md')}
                     className="border-2 border-ink px-2 min-h-[44px] hover:bg-evidence"
                   >
                     EXPORT MD

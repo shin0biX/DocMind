@@ -1,17 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
 import { useQuery, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { api, apiText, refreshGuestToken } from './lib/api';
+import { api, apiBlob, apiText, refreshGuestToken } from './lib/api';
 import { useAppStore } from './app/store';
 import PageMap from './features/pagemap/PageMap';
 import Viewer, { type ViewerHighlight } from './features/viewer/Viewer';
 import Ask, { type Citation } from './features/ask/Ask';
 import Summary from './features/summary/Summary';
-import Extract from './features/extract/Extract';
+import Outline from './features/outline/Outline';
 import Library from './features/library/Library';
-import QuestionBank from './features/bank/QuestionBank';
 import ApiDrawer from './features/api-drawer/ApiDrawer';
 import HistoryDrawer from './features/history/HistoryDrawer';
 import AuthModal from './features/auth/AuthModal';
+import ModelsModal from './features/models/ModelsModal';
 import Palette from './features/palette/Palette';
 import { DEMO_FLAG, DEMO_QUESTION, replay } from './features/demo/replay';
 
@@ -53,11 +53,14 @@ async function fetchSSE(body: unknown, handlers: Record<string, (d: any) => void
 function Workbench() {
   const activeId = useAppStore((s) => s.activeDocumentId);
   const [authReady, setAuthReady] = useState(false);
-  const [tab, setTab] = useState<'ask' | 'summary' | 'extract' | 'bank'>('ask');
+  const [tab, setTab] = useState<'ask' | 'summary' | 'outline'>('ask');
   const [apiOpen, setApiOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [modelsOpen, setModelsOpen] = useState(false);
+  const [activeModel, setActiveModel] = useState('');
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [highlight, setHighlight] = useState<ViewerHighlight | null>(null);
   const [heat, setHeat] = useState<Record<string, number>>({});
@@ -90,6 +93,19 @@ function Workbench() {
       .finally(() => setAuthReady(true));
   }, []);
 
+  useEffect(() => {
+    if (!authReady) return;
+    const token = localStorage.getItem('dm_access');
+    if (!token) return;
+    fetch('/api/v1/models/settings', { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = await res.json() as { chat_model?: string };
+        if (data.chat_model) setActiveModel(data.chat_model);
+      })
+      .catch(() => {});
+  }, [authReady]);
+
   const { data: docs = [], refetch: refetchDocs } = useQuery<Doc[]>({
     queryKey: ['docs'],
     queryFn: () => api('/documents'),
@@ -103,6 +119,7 @@ function Workbench() {
   useEffect(() => {
     const prev = prevActiveId.current;
     prevActiveId.current = activeId;
+    setSelectedDocIds(activeId ? [activeId] : []);
     setConversationId(null);
     setHistory([]);
     setHighlight(null);
@@ -172,8 +189,9 @@ function Workbench() {
     const controller = new AbortController();
     ctrl.current = controller;
     askTimer.current = window.setTimeout(() => controller.abort('timeout'), 300_000);
+    const docIds = selectedDocIds.length ? selectedDocIds : [activeId];
     fetchSSE({
-      document_ids: [activeId],
+      document_ids: docIds,
       question,
       ...(conversationId ? { conversation_id: conversationId } : {}),
     }, handlers, controller.signal)
@@ -203,16 +221,29 @@ function Workbench() {
     setTab('ask');
   };
 
-  const exportCurrentChat = async () => {
+  const exportCurrentChat = async (format: 'md' | 'pdf' = 'pdf') => {
     if (!conversationId) return;
-    const md = await apiText(`/conversations/${conversationId}/export?format=md`);
-    const blob = new Blob([md], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `docmind-chat-${conversationId.slice(0, 8)}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const url = format === 'pdf'
+        ? URL.createObjectURL(await apiBlob(`/conversations/${conversationId}/export?format=pdf`))
+        : URL.createObjectURL(
+          new Blob([await apiText(`/conversations/${conversationId}/export?format=md`)], { type: 'text/markdown' })
+        );
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `docmind-chat-${conversationId.slice(0, 8)}.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setAskError(err?.message ?? 'EXPORT FAILED');
+    }
+  };
+
+  const toggleContextDoc = (id: string) => {
+    if (!activeId || id === activeId) return;
+    setSelectedDocIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   // First visit: run a deterministic cached demo (zero cost) after documents load.
@@ -247,9 +278,16 @@ function Workbench() {
           onRefresh={() => void refetchDocs()}
           onOpenAuth={() => setAuthOpen(true)}
           onOpenApi={() => setApiOpen(true)}
+          onOpenModels={() => setModelsOpen(true)}
+          activeModel={activeModel}
         />
         <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
         <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => void refetchDocs()} />
+        <ModelsModal
+          open={modelsOpen}
+          onClose={() => setModelsOpen(false)}
+          onSaved={(state) => setActiveModel(state.chat_model)}
+        />
       </>
     );
   }
@@ -270,6 +308,9 @@ function Workbench() {
           <span className="font-mono text-xs text-bone/70 ml-2 truncate max-[640px]:hidden">{doc?.name ?? 'NO DOCUMENT'} · {doc?.page_count ?? 0} PP</span>
         </div>
         <div className="flex items-center gap-2 md:gap-4 font-mono text-xs uppercase tracking-widest shrink-0">
+          <button onClick={() => setModelsOpen(true)} className="min-h-[44px] px-2 hover:text-evidence max-[900px]:hidden">
+            {activeModel ? `MODELS · ${activeModel}` : 'MODELS'}
+          </button>
           <button onClick={() => setHistoryOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">HISTORY</button>
           <button onClick={() => useAppStore.getState().setActiveDocument(null)} className="min-h-[44px] px-2 hover:text-evidence">LIBRARY</button>
           <button onClick={() => setApiOpen(true)} className="min-h-[44px] px-2 hover:text-evidence">API</button>
@@ -293,7 +334,7 @@ function Workbench() {
         </div>
         <div className="bg-surface overflow-hidden flex flex-col max-[1024px]:border-t-3 max-[1024px]:border-ink">
           <div className="flex border-b-3 border-ink shrink-0">
-            {(['ask', 'summary', 'extract', 'bank'] as const).map((t) => (
+            {(['ask', 'summary', 'outline'] as const).map((t) => (
               <button key={t} onClick={() => setTab(t)}
                 className={`flex-1 px-4 py-3 font-mono text-xs uppercase tracking-widest min-h-[44px] ${tab === t ? 'bg-ink text-bone' : 'bg-surface'}`}>
                 {t}
@@ -308,6 +349,11 @@ function Workbench() {
                 setPage(c.page_start);
                 setHighlight({ page: c.page_start, bboxes: c.bboxes, snippet: c.snippet });
               }}
+              onExport={(fmt) => void exportCurrentChat(fmt)}
+              canExport={Boolean(conversationId)}
+              contextDocs={docs.filter((d) => d.status === 'ready').map((d) => ({ id: d.id, name: d.name }))}
+              selectedDocIds={selectedDocIds}
+              onToggleDoc={toggleContextDoc}
               currentPage={page}
               streaming={streaming}
               answer={answer}
@@ -324,22 +370,20 @@ function Workbench() {
           <div className={`flex-1 overflow-hidden ${tab === 'summary' ? '' : 'hidden'}`}>
             <Summary documentId={activeId} onJumpPage={(p) => setPage(p)} />
           </div>
-          <div className={`flex-1 overflow-hidden ${tab === 'extract' ? '' : 'hidden'}`}>
-            <Extract
-              documentId={activeId}
-              onSelectSource={(hl) => {
+          <div className={`flex-1 overflow-hidden ${tab === 'outline' ? '' : 'hidden'}`}>
+            <Outline
+              documentName={doc?.name}
+              pageCount={doc?.page_count ?? 0}
+              chunkCount={doc?.chunk_count ?? 0}
+              pages={pages}
+              onJumpPage={(p) => setPage(p)}
+              onHighlightSnippet={(hl) => {
                 setPage(hl.page);
                 setHighlight(hl);
               }}
-            />
-          </div>
-          <div className={`flex-1 overflow-hidden ${tab === 'bank' ? '' : 'hidden'}`}>
-            <QuestionBank
-              documentId={activeId}
-              onCite={(c) => {
-                if (!c.page_start) return;
-                setPage(c.page_start);
-                setHighlight({ page: c.page_start, bboxes: c.bboxes, snippet: c.snippet });
+              onAskPrompt={(prompt) => {
+                setTab('ask');
+                void ask(prompt);
               }}
             />
           </div>
@@ -348,14 +392,22 @@ function Workbench() {
       <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
       <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={(id) => void loadConversation(id)} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthChange={() => void refetchDocs()} />
+      <ModelsModal
+        open={modelsOpen}
+        onClose={() => setModelsOpen(false)}
+        onSaved={(state) => setActiveModel(state.chat_model)}
+      />
       <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} actions={[
         { label: 'Open library', run: () => useAppStore.getState().setActiveDocument(null) },
         { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); } },
         { label: 'Open history', run: () => setHistoryOpen(true) },
-        ...(conversationId ? [{ label: 'Export chat (.md)', run: () => void exportCurrentChat() }] : []),
+        ...(conversationId ? [
+          { label: 'Export chat (.pdf)', run: () => void exportCurrentChat('pdf') },
+          { label: 'Export chat (.md)', run: () => void exportCurrentChat('md') },
+        ] : []),
         { label: 'Summarize document', run: () => setTab('summary') },
-        { label: 'Run extraction', run: () => setTab('extract') },
-        { label: 'Open question bank', run: () => setTab('bank') },
+        { label: 'Open document outline', run: () => setTab('outline') },
+        { label: 'Switch AI model / provider', run: () => setModelsOpen(true) },
         { label: 'Open API drawer', run: () => setApiOpen(true) },
         { label: 'Account settings', run: () => setAuthOpen(true) },
       ]} />

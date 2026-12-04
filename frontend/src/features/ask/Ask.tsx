@@ -10,27 +10,48 @@ export interface Citation {
   section?: string | null;
 }
 
+interface ContextDoc {
+  id: string;
+  name: string;
+}
+
 interface Props {
   onSubmit: (q: string) => void;
   onStop?: () => void;
   onCite?: (c: Citation) => void;
+  onExport?: (format: 'pdf' | 'md') => void;
+  canExport?: boolean;
+  contextDocs?: ContextDoc[];
+  selectedDocIds?: string[];
+  onToggleDoc?: (id: string) => void;
   currentPage?: number;
   streaming: boolean;
   answer: string;
   headline: string;
   citations: Citation[];
   grounding: { supported: number; total: number } | null;
-  usage: { tokens: number; cost_usd: number | null; latency_ms: number; source?: string } | null;
+  usage: { tokens: number; cost_usd: number | null; latency_ms: number; source?: string; model?: string } | null;
   statusLine?: string;
   pinnedQuestion?: string;
   error?: string;
   history?: Array<{ role: string; content: string }>;
 }
 
+const STARTER_PROMPTS = [
+  'Summarize the key findings and conclusions.',
+  'What important dates, figures, or metrics appear?',
+  'List any issues, risks, or action items.',
+];
+
 export default function Ask({
   onSubmit,
   onStop,
   onCite,
+  onExport,
+  canExport = false,
+  contextDocs = [],
+  selectedDocIds = [],
+  onToggleDoc,
   currentPage,
   streaming,
   answer,
@@ -44,13 +65,36 @@ export default function Ask({
   history = [],
 }: Props) {
   const [question, setQuestion] = useState('');
+  const [showDocs, setShowDocs] = useState(false);
   const isAbstain = answer.trim().toUpperCase() === 'NOT FOUND IN THIS DOCUMENT';
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-auto p-6">
-        {statusLine && (
-          <p className="font-mono text-[11px] uppercase tracking-widest text-muted mb-3">{statusLine}</p>
+        {(statusLine || canExport) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <p className="font-mono text-[11px] uppercase tracking-widest text-muted">
+              {statusLine || 'CONVERSATION READY'}
+            </p>
+            {canExport && onExport && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onExport('pdf')}
+                  className="border-2 border-ink bg-evidence px-2.5 font-mono text-[10px] font-bold min-h-[36px] hover:bg-action hover:text-white"
+                >
+                  EXPORT PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExport('md')}
+                  className="border-2 border-ink bg-paper px-2.5 font-mono text-[10px] font-bold min-h-[36px] hover:bg-evidence"
+                >
+                  EXPORT MD
+                </button>
+              </div>
+            )}
+          </div>
         )}
         {history.length > 0 && (
           <div className="space-y-3 mb-6">
@@ -120,8 +164,25 @@ export default function Ask({
         )}
         {error && <div className="border-3 border-dashed border-ink bg-evidence p-4 font-mono text-xs font-bold mb-4">{error}</div>}
         {!answer && !streaming && !error && (
-          <div className="border-3 border-dashed border-ink dm-hatched p-8 text-center font-mono text-sm text-muted">
-            NO QUERY YET
+          <div className="space-y-4">
+            <div className="border-3 border-dashed border-ink dm-hatched p-8 text-center font-mono text-sm text-muted">
+              NO QUERY YET
+            </div>
+            <div className="space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-muted">QUICK PROMPTS</p>
+              <div className="flex flex-wrap gap-2">
+                {STARTER_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => onSubmit(prompt)}
+                    className="border-2 border-ink bg-paper px-3 py-2 text-left font-mono text-[11px] min-h-[44px] hover:bg-evidence"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
         {streaming && (
@@ -142,9 +203,37 @@ export default function Ask({
         }}
         className="border-t-3 border-ink bg-ink p-4"
       >
-        <label htmlFor="ask" className="block font-mono text-xs uppercase tracking-widest text-bone mb-1">
-          ASK THIS DOCUMENT — OR ANYTHING
-        </label>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <label htmlFor="ask" className="block font-mono text-xs uppercase tracking-widest text-bone">
+            ASK THIS DOCUMENT — OR ANYTHING
+          </label>
+          {contextDocs.length > 1 && onToggleDoc && (
+            <button
+              type="button"
+              onClick={() => setShowDocs((v) => !v)}
+              className="font-mono text-[10px] uppercase tracking-wider border border-bone/50 text-bone px-2 py-1 hover:bg-bone hover:text-ink"
+            >
+              DOCS · {selectedDocIds.length}
+            </button>
+          )}
+        </div>
+        {showDocs && contextDocs.length > 1 && onToggleDoc && (
+          <div className="mb-2 border border-bone/40 p-2 flex flex-wrap gap-2 max-h-24 overflow-auto">
+            {contextDocs.map((d) => {
+              const checked = selectedDocIds.includes(d.id);
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => onToggleDoc(d.id)}
+                  className={`font-mono text-[10px] px-2 py-1 border ${checked ? 'bg-evidence text-ink border-evidence font-bold' : 'text-bone border-bone/50'}`}
+                >
+                  {checked ? '✓ ' : '+ '}{d.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <p className="font-mono text-[10px] text-bone/60 mb-2">
           DOCUMENT QUESTIONS RETURN CITATIONS · GENERAL QUESTIONS ARE ANSWERED DIRECTLY
         </p>
@@ -164,7 +253,9 @@ export default function Ask({
           <button type="submit" className="bg-action text-white px-5 font-mono font-bold min-h-[44px]">RUN</button>
         </div>
         <p className="font-mono text-[10px] text-bone/70 mt-2">
-          {usage ? `${usage.tokens} TOKENS · $${usage.cost_usd ?? '—'} · ${usage.latency_ms}MS` : 'ENTER TO RUN · ESC TO STOP'}
+          {usage
+            ? `${usage.model ? `${usage.model} · ` : ''}${usage.tokens} TOKENS · $${usage.cost_usd ?? '—'} · ${usage.latency_ms}MS`
+            : 'ENTER TO RUN · ESC TO STOP'}
         </p>
       </form>
     </div>

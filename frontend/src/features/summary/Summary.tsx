@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../lib/api';
+import { api, apiBlob, apiText } from '../../lib/api';
 import ProgressBar from '../../components/ProgressBar';
 
 interface Props {
@@ -9,11 +9,13 @@ interface Props {
 
 export default function Summary({ documentId, onJumpPage }: Props) {
   const [data, setData] = useState<any>(null);
+  const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setData(null);
+    setCheckedItems({});
     setError('');
   }, [documentId]);
 
@@ -27,10 +29,30 @@ export default function Summary({ documentId, onJumpPage }: Props) {
         body: JSON.stringify({ refresh }),
       });
       setData(res.result);
+      setCheckedItems({});
     } catch (e: any) {
       setError(e.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const downloadSummary = async (format: 'pdf' | 'md') => {
+    if (!documentId) return;
+    setError('');
+    try {
+      const url = format === 'pdf'
+        ? URL.createObjectURL(await apiBlob(`/documents/${documentId}/summarize/export?format=pdf`))
+        : URL.createObjectURL(
+          new Blob([await apiText(`/documents/${documentId}/summarize/export?format=md`)], { type: 'text/markdown' })
+        );
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `docmind-summary-${documentId.slice(0, 8)}.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      setError(e?.message ?? 'EXPORT FAILED');
     }
   };
 
@@ -64,14 +86,24 @@ export default function Summary({ documentId, onJumpPage }: Props) {
           <div>
             <h3 className="font-mono text-xs uppercase tracking-widest border-b-2 border-ink pb-2 mb-3">ACTION ITEMS</h3>
             <ul className="space-y-3">
-              {(data.action_items ?? []).map((p: any, i: number) => (
-                <li key={i} className="flex gap-3 items-start">
-                  <span className="w-4 h-4 border-2 border-ink shrink-0 mt-1" />
-                  <span className="text-sm">
-                    {p.text} {p.owner && <em className="text-muted">— {p.owner}</em>}
-                  </span>
-                </li>
-              ))}
+              {(data.action_items ?? []).map((p: any, i: number) => {
+                const done = Boolean(checkedItems[i]);
+                return (
+                  <li key={i}>
+                    <label className="flex gap-3 items-start cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={done}
+                        onChange={() => setCheckedItems((prev) => ({ ...prev, [i]: !prev[i] }))}
+                        className="mt-1 w-4 h-4 accent-action shrink-0"
+                      />
+                      <span className={`text-sm ${done ? 'line-through text-muted' : ''}`}>
+                        {p.text} {p.owner && <em className="text-muted">— {p.owner}</em>}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </div>
@@ -83,13 +115,33 @@ export default function Summary({ documentId, onJumpPage }: Props) {
       )}
       <ProgressBar label="SUMMARIZING DOCUMENT" active={loading} />
       {error && <p className="border-3 border-dashed border-ink bg-evidence p-3 font-mono text-xs font-bold mt-4">{error}</p>}
-      <button
-        onClick={() => run(Boolean(data))}
-        disabled={loading}
-        className="mt-6 bg-action text-white px-6 py-3 font-mono font-bold min-h-[44px]"
-      >
-        {loading ? 'GENERATING…' : (data ? 'REGENERATE' : 'SUMMARIZE')}
-      </button>
+      <div className="flex flex-wrap gap-3 mt-6">
+        <button
+          onClick={() => run(Boolean(data))}
+          disabled={loading}
+          className="bg-action text-white px-6 py-3 font-mono font-bold min-h-[44px]"
+        >
+          {loading ? 'GENERATING…' : (data ? 'REGENERATE' : 'SUMMARIZE')}
+        </button>
+        {data && (
+          <>
+            <button
+              type="button"
+              onClick={() => void downloadSummary('pdf')}
+              className="border-3 border-ink bg-evidence px-4 py-3 font-mono text-xs font-bold min-h-[44px] hover:bg-action hover:text-white"
+            >
+              EXPORT PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => void downloadSummary('md')}
+              className="border-3 border-ink bg-paper px-4 py-3 font-mono text-xs font-bold min-h-[44px] hover:bg-evidence"
+            >
+              EXPORT MD
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

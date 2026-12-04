@@ -18,9 +18,19 @@ interface Props {
   onRefresh: () => void;
   onOpenAuth?: () => void;
   onOpenApi?: () => void;
+  onOpenModels?: () => void;
+  activeModel?: string;
 }
 
-export default function Library({ docs, onOpen, onRefresh, onOpenAuth, onOpenApi }: Props) {
+export default function Library({
+  docs,
+  onOpen,
+  onRefresh,
+  onOpenAuth,
+  onOpenApi,
+  onOpenModels,
+  activeModel,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -91,8 +101,13 @@ export default function Library({ docs, onOpen, onRefresh, onOpenAuth, onOpenApi
           <span className="font-bold tracking-tight">DOCMIND</span>
           <span className="font-mono text-xs text-bone/70 ml-4">LIBRARY</span>
         </div>
-        {(onOpenApi || onOpenAuth) && (
+        {(onOpenModels || onOpenApi || onOpenAuth) && (
           <div className="flex items-center gap-3 font-mono text-xs uppercase tracking-widest">
+            {onOpenModels && (
+              <button type="button" onClick={onOpenModels} className="min-h-[44px] px-2 hover:text-evidence">
+                {activeModel ? `MODELS · ${activeModel}` : 'MODELS'}
+              </button>
+            )}
             {onOpenApi && (
               <button type="button" onClick={onOpenApi} className="min-h-[44px] px-2 hover:text-evidence">
                 API

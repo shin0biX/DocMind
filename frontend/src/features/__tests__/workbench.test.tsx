@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import PageMap from '../pagemap/PageMap';
 import Ask from '../ask/Ask';
 import Summary from '../summary/Summary';
-import Extract from '../extract/Extract';
+import Outline from '../outline/Outline';
 import Library from '../library/Library';
 import ApiDrawer from '../api-drawer/ApiDrawer';
+import ModelsModal from '../models/ModelsModal';
 
 afterEach(() => {
   cleanup();
@@ -36,19 +37,22 @@ describe('PageMap', () => {
 });
 
 describe('Ask', () => {
-  it('renders headline, grounding, clickable citation chips, and abstain box', () => {
+  it('renders headline, grounding, clickable citation chips, export buttons, and abstain box', () => {
     const onCite = vi.fn();
+    const onExport = vi.fn();
     const { rerender } = render(
       <Ask
         onSubmit={vi.fn()}
         onCite={onCite}
+        onExport={onExport}
+        canExport
         currentPage={6}
         streaming={false}
         headline="30 DAYS"
         answer="The notice period is 30 days [2]."
         citations={[{ n: 2, page_start: 6, snippet: 'Termination notice period: 30 days.' }]}
         grounding={{ supported: 1, total: 1 }}
-        usage={{ tokens: 42, cost_usd: 0.0002, latency_ms: 150 }}
+        usage={{ tokens: 42, cost_usd: 0.0002, latency_ms: 150, model: 'glm-5.3-flash' }}
       />
     );
 
@@ -58,6 +62,9 @@ describe('Ask', () => {
     expect(chip).toHaveClass('bg-evidence');
     fireEvent.click(chip);
     expect(onCite).toHaveBeenCalledWith(expect.objectContaining({ n: 2, page_start: 6 }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'EXPORT PDF' }));
+    expect(onExport).toHaveBeenCalledWith('pdf');
 
     rerender(
       <Ask
@@ -74,22 +81,41 @@ describe('Ask', () => {
   });
 });
 
-describe('Summary & Extract', () => {
-  it('renders empty states and custom schema builder in Extract', () => {
+describe('Summary & Outline', () => {
+  it('renders Summary empty state and Outline headings + extracted facts', () => {
+    const onJumpPage = vi.fn();
+    const onAskPrompt = vi.fn();
+    const onHighlightSnippet = vi.fn();
+
     render(<Summary documentId="doc-1" />);
     expect(screen.getByText('NO SUMMARY YET')).toBeInTheDocument();
 
-    render(<Extract documentId="doc-1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'custom' }));
-    expect(screen.getByLabelText('Field name 1')).toHaveValue('party_a');
-    fireEvent.click(screen.getByRole('button', { name: '+ ADD FIELD' }));
-    expect(screen.getByLabelText('Field name 3')).toBeInTheDocument();
+    render(
+      <Outline
+        documentName="audit.pdf"
+        pageCount={2}
+        chunkCount={4}
+        pages={[
+          { page_no: 1, text: '# Verification Report\nDate: 2026-12-04\nFile report.txt failed at 50%.', is_scanned: true },
+          { page_no: 2, text: '## Conclusion\nAll other checksums matched.' },
+        ]}
+        onJumpPage={onJumpPage}
+        onAskPrompt={onAskPrompt}
+        onHighlightSnippet={onHighlightSnippet}
+      />
+    );
+
+    expect(screen.getByText('Verification Report')).toBeInTheDocument();
+    expect(screen.getByText('2026-12-04')).toBeInTheDocument();
+    expect(screen.getByText('report.txt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask about Verification Report' }));
+    expect(onAskPrompt).toHaveBeenCalledWith('Explain what the "Verification Report" section says.');
   });
 });
 
-describe('Library', () => {
-  it('shows active OCR progress banner, error detail, and retry button on failed docs', () => {
-    const onOpenAuth = vi.fn();
+describe('Library, ApiDrawer & ModelsModal', () => {
+  it('shows active OCR progress banner, error detail, Retry button, and Models button', () => {
+    const onOpenModels = vi.fn();
     render(
       <Library
         docs={[
@@ -105,19 +131,18 @@ describe('Library', () => {
         ]}
         onOpen={vi.fn()}
         onRefresh={vi.fn()}
-        onOpenAuth={onOpenAuth}
+        onOpenModels={onOpenModels}
+        activeModel="glm-5.3-flash"
       />
     );
     expect(screen.getByText(/OCR IN PROGRESS/i)).toBeInTheDocument();
     expect(screen.getByText(/Encrypted PDFs are not supported/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry broken.doc' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'ACCOUNT' }));
-    expect(onOpenAuth).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'MODELS · glm-5.3-flash' }));
+    expect(onOpenModels).toHaveBeenCalledTimes(1);
   });
-});
 
-describe('ApiDrawer', () => {
-  it('renders upload, chat, and extract snippets alongside active keys', async () => {
+  it('renders upload, chat, summarize, and PDF export curl snippets in ApiDrawer', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify([{ id: 'k1', name: 'cli', prefix: 'dm_abc12', last_used_at: null }]), {
         status: 200,
@@ -128,6 +153,39 @@ describe('ApiDrawer', () => {
     expect(await screen.findByText('cli')).toBeInTheDocument();
     expect(screen.getByText('UPLOAD')).toBeInTheDocument();
     expect(screen.getByText('CHAT (SSE)')).toBeInTheDocument();
-    expect(screen.getByText('EXTRACT')).toBeInTheDocument();
+    expect(screen.getByText('SUMMARIZE')).toBeInTheDocument();
+    expect(screen.getByText('EXPORT CHAT PDF')).toBeInTheDocument();
+  });
+
+  it('discovers provider models in ModelsModal', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({
+          provider: 'opencode-go',
+          chat_model: 'glm-5.3-flash',
+          fast_model: 'glm-5.3-flash',
+          vision_model: 'glm-5.3-flash',
+          is_custom: false,
+          has_custom_key: false,
+          key_hint: null,
+          providers: [
+            { id: 'opencode-go', label: 'OpenCode Go', requires_key: true, env_configured: true },
+            { id: 'openai', label: 'OpenAI', requires_key: true, env_configured: false },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({
+          provider: 'opencode-go',
+          models: ['glm-5.3-flash', 'claude-haiku-5-5'],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      );
+
+    render(<ModelsModal open onClose={vi.fn()} />);
+    await screen.findByText(/OpenCode Go/);
+    expect(screen.getByLabelText('CHAT MODEL')).toHaveValue('glm-5.3-flash');
+    fireEvent.click(screen.getByRole('button', { name: 'FETCH MODELS' }));
+    expect(await screen.findByText('AVAILABLE MODELS (2)')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

@@ -30,9 +30,24 @@ def _ensure_db_ready() -> None:
         pytest.skip(f"Postgres unavailable for API integration tests: {exc}")
 
 
+def _clear_test_rate_limits() -> None:
+    try:
+        import redis
+
+        r = redis.Redis.from_url(settings.redis_url)
+        for key in r.scan_iter("rl:api:*"):
+            r.delete(key)
+        r.close()
+    except Exception:
+        pass
+
+
 @pytest.fixture(scope="module", autouse=True)
 def _migrated_db():
     _ensure_db_ready()
+    _clear_test_rate_limits()
+    yield
+    _clear_test_rate_limits()
 
 
 @pytest_asyncio.fixture

@@ -79,8 +79,33 @@ export async function apiText(path: string): Promise<string> {
   const res = await fetch(`/api/v1${path}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+  if (res.status === 401) {
+    const fresh = await refreshGuestToken();
+    const retry = await fetch(`/api/v1${path}`, {
+      headers: { Authorization: `Bearer ${fresh}` },
+    });
+    if (!retry.ok) throw new Error(await readErrorMessage(retry));
+    return retry.text();
+  }
   if (!res.ok) throw new Error(await readErrorMessage(res));
   return res.text();
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const token = getAccessToken();
+  const res = await fetch(`/api/v1${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.status === 401) {
+    const fresh = await refreshGuestToken();
+    const retry = await fetch(`/api/v1${path}`, {
+      headers: { Authorization: `Bearer ${fresh}` },
+    });
+    if (!retry.ok) throw new Error(await readErrorMessage(retry));
+    return retry.blob();
+  }
+  if (!res.ok) throw new Error(await readErrorMessage(res));
+  return res.blob();
 }
 
 export const health = () => fetch('/healthz').then((r) => r.json());
