@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import logging
 from uuid import uuid4
 
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document, Summary, UsageLedger
 from app.providers.llm import get_llm_provider
+from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
 from app.services.model_config import active_chat_model, user_llm_context
 from app.services.pdf_export import build_summary_markdown, build_summary_pdf
@@ -17,6 +19,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["summaries"])
+logger = logging.getLogger(__name__)
 
 
 class SummaryIn(BaseModel):
@@ -63,9 +66,23 @@ async def summarize(
                 select(DocPage).where(DocPage.document_id == document_id).order_by(DocPage.page_no)
             )
         ).scalars().all()
-        data, prompt_tokens, completion_tokens = await summarize_document_with_usage(
-            doc.name, [p.text for p in pages]
-        )
+        try:
+            data, prompt_tokens, completion_tokens = await summarize_document_with_usage(
+                doc.name, [p.text for p in pages]
+            )
+        except TimeoutError as exc:
+            raise HTTPException(
+                status_code=504,
+                detail="Summary timed out. Try again or switch model in SETTINGS.",
+            ) from exc
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.exception("summarize_failed exc=%s", type(exc).__name__)
+            raise HTTPException(
+                status_code=502,
+                detail=format_llm_error(exc, "Summary"),
+            ) from exc
         cost = compute_cost(model, prompt_tokens, completion_tokens)
         usage = {
             "model": model,

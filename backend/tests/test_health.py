@@ -47,6 +47,37 @@ async def test_sse_heartbeats_and_disconnect():
 
 
 @pytest.mark.asyncio
+async def test_sse_heartbeats_preserves_apply_llm_config_context():
+    from app.services.model_config import (
+        ACTIVE_LLM_CONFIG,
+        RuntimeLLMConfig,
+        active_chat_model,
+        apply_llm_config,
+    )
+
+    cfg = RuntimeLLMConfig(
+        provider="openai",
+        chat_model="custom-sse-model",
+        fast_model="custom-fast-model",
+        vision_model="custom-vision-model",
+        api_key="sk-test",
+    )
+
+    async def context_stream():
+        async with apply_llm_config(cfg):
+            yield f"1:{active_chat_model()}"
+            await asyncio.sleep(0.01)
+            yield f"2:{active_chat_model()}"
+
+    async def never_disconnected():
+        return False
+
+    out = [c async for c in with_sse_heartbeats(context_stream(), never_disconnected, interval=1.0)]
+    assert out == ["1:custom-sse-model", "2:custom-sse-model"]
+    assert ACTIVE_LLM_CONFIG.get() is None
+
+
+@pytest.mark.asyncio
 async def test_s3_storage_operations():
     import io
 

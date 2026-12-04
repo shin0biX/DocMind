@@ -21,6 +21,7 @@ from app.models import (
     UsageLedger,
 )
 from app.providers.llm import get_llm_provider
+from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
 from app.services.chunking import count_tokens
 from app.services.citations import claims_breakdown, grounding, parse_headline, parse_markers
@@ -211,35 +212,53 @@ async def with_sse_heartbeats(
     is_disconnected: Callable[[], Awaitable[bool]],
     interval: float = 15.0,
 ):
-    """Emit SSE comment heartbeats on idle spans and abort streaming if client disconnects."""
-    iterator = producer.__aiter__()
-    next_task: asyncio.Task | None = asyncio.create_task(iterator.__anext__())
+    """Emit SSE comment heartbeats on idle spans inside a single ContextVar-safe task."""
+    queue: asyncio.Queue[object] = asyncio.Queue()
+    done_sentinel = object()
+
+    async def _pump() -> None:
+        try:
+            async for chunk in producer:
+                await queue.put(chunk)
+        except BaseException as exc:
+            await queue.put(exc)
+        finally:
+            aclose = getattr(producer, "aclose", None)
+            if aclose is not None:
+                with suppress(BaseException):
+                    await aclose()
+            await queue.put(done_sentinel)
+
+    pump_task = asyncio.create_task(_pump())
+    getter: asyncio.Task | None = None
     try:
-        while next_task is not None:
+        while True:
             if await is_disconnected():
                 break
-            done, _ = await asyncio.wait({next_task}, timeout=interval)
+            if getter is None:
+                getter = asyncio.create_task(queue.get())
+            done, _ = await asyncio.wait({getter}, timeout=interval)
             if not done:
                 if await is_disconnected():
                     break
                 yield ": heartbeat\n\n"
                 continue
-            try:
-                chunk = next_task.result()
-            except StopAsyncIteration:
-                next_task = None
+            item = getter.result()
+            getter = None
+            if item is done_sentinel:
                 break
-            yield chunk
-            next_task = asyncio.create_task(iterator.__anext__())
+            if isinstance(item, BaseException):
+                raise item
+            yield item
     finally:
-        if next_task is not None and not next_task.done():
-            next_task.cancel()
+        if getter is not None and not getter.done():
+            getter.cancel()
             with suppress(BaseException):
-                await next_task
-        aclose = getattr(iterator, "aclose", None)
-        if aclose is not None:
+                await getter
+        if not pump_task.done():
+            pump_task.cancel()
             with suppress(BaseException):
-                await aclose()
+                await pump_task
 
 
 @router.post("/chat")
@@ -316,13 +335,13 @@ async def chat(
             except TimeoutError:
                 message = (
                     f"The model did not start answering within {settings.llm_first_token_seconds}s "
-                    "after one retry. Try again or switch model in MODELS."
+                    "after one retry. Try again or switch model in SETTINGS."
                 )
                 yield sse("error", {"code": "generation_timeout", "message": message})
                 yield sse("done", {"ok": False, "error": "generation_timeout"})
                 return
             except Exception as exc:
-                msg = f"Answer failed ({type(exc).__name__}). Check model/API key in MODELS or try again."
+                msg = format_llm_error(exc, "Answer")
                 yield sse("error", {"code": "generation_failed", "message": msg})
                 yield sse("done", {"ok": False, "error": "generation_failed"})
                 return
@@ -387,13 +406,13 @@ async def chat(
                 except TimeoutError:
                     message = (
                         f"The model did not start answering within {settings.llm_first_token_seconds}s "
-                        "after one retry. Try again or switch model in MODELS."
+                        "after one retry. Try again or switch model in SETTINGS."
                     )
                     yield sse("error", {"code": "generation_timeout", "message": message})
                     yield sse("done", {"ok": False, "error": "generation_timeout"})
                     return
                 except Exception as exc:
-                    msg = f"Answer failed ({type(exc).__name__}). Check model/API key in MODELS or try again."
+                    msg = format_llm_error(exc, "Answer")
                     yield sse("error", {"code": "generation_failed", "message": msg})
                     yield sse("done", {"ok": False, "error": "generation_failed"})
                     return
@@ -451,13 +470,13 @@ async def chat(
         except TimeoutError:
             message = (
                 f"The model did not start answering within {settings.llm_first_token_seconds}s "
-                "after one retry. Try again or switch model in MODELS."
+                "after one retry. Try again or switch model in SETTINGS."
             )
             yield sse("error", {"code": "generation_timeout", "message": message})
             yield sse("done", {"ok": False, "error": "generation_timeout"})
             return
         except Exception as exc:
-            msg = f"Generation failed ({type(exc).__name__}). Check model/API key in MODELS or try again."
+            msg = format_llm_error(exc, "Generation")
             yield sse("error", {"code": "generation_failed", "message": msg})
             yield sse("done", {"ok": False, "error": "generation_failed"})
             return

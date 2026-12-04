@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Chunk, DocPage, Document, UsageLedger
 from app.providers.llm import get_llm_provider
+from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
 from app.services.compare import run_cross_doc_compare
 from app.services.model_config import active_chat_model, user_llm_context
@@ -17,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(tags=["compare"])
+logger = logging.getLogger(__name__)
 
 
 class CompareIn(BaseModel):
@@ -87,20 +90,34 @@ async def compare_documents(
         model = "fake" if provider.name == "fake" else active_chat_model()
         excerpts_a = await _load_excerpts(db, user_id, doc_a, query, chunks_a)
         excerpts_b = await _load_excerpts(db, user_id, doc_b, query, chunks_b)
-        result = await run_cross_doc_compare(
-            provider,
-            doc_a_id=doc_a.id,
-            doc_a_name=doc_a.name,
-            pages_a=pages_a,
-            chunks_a=chunks_a,
-            excerpts_a=excerpts_a,
-            doc_b_id=doc_b.id,
-            doc_b_name=doc_b.name,
-            pages_b=pages_b,
-            chunks_b=chunks_b,
-            excerpts_b=excerpts_b,
-            topic=body.topic,
-        )
+        try:
+            result = await run_cross_doc_compare(
+                provider,
+                doc_a_id=doc_a.id,
+                doc_a_name=doc_a.name,
+                pages_a=pages_a,
+                chunks_a=chunks_a,
+                excerpts_a=excerpts_a,
+                doc_b_id=doc_b.id,
+                doc_b_name=doc_b.name,
+                pages_b=pages_b,
+                chunks_b=chunks_b,
+                excerpts_b=excerpts_b,
+                topic=body.topic,
+            )
+        except TimeoutError as exc:
+            raise HTTPException(
+                status_code=504,
+                detail="Comparison timed out. Try again or switch model in SETTINGS.",
+            ) from exc
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.exception("compare_failed exc=%s", type(exc).__name__)
+            raise HTTPException(
+                status_code=502,
+                detail=format_llm_error(exc, "Comparison"),
+            ) from exc
 
     prompt_tokens = int(result["prompt_tokens"])
     completion_tokens = int(result["completion_tokens"])

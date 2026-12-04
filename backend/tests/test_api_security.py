@@ -1085,8 +1085,9 @@ async def test_collections_crud_tenancy_and_cascade_cleanup(
 
 @pytest.mark.asyncio
 async def test_cross_document_compare_contradiction_and_tenancy(
-    client: AsyncClient, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
 ):
+    monkeypatch.setattr(settings, "llm_provider", "fake")
     g1 = await client.post("/api/v1/auth/guest")
     u1 = decode_token(g1.json()["access_token"])["sub"]
     h1 = {"Authorization": f"Bearer {g1.json()['access_token']}"}

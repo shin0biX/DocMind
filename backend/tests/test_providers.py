@@ -315,3 +315,56 @@ async def test_model_config_encryption_context_override_and_discovery(monkeypatc
     monkeypatch.setattr("app.services.model_config.httpx.AsyncClient", _FakeHttpClient)
     models = await discover_models("openai", api_key=secret)
     assert models == ["gpt-4.1", "gpt-4o-mini"]
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_complete_json_falls_back_when_json_object_rejected():
+    from types import SimpleNamespace
+
+    import httpx
+    from app.providers.llm.openai import _JSON_MODE_UNSUPPORTED, OpenAICompatibleProvider
+    from openai import BadRequestError
+
+    _JSON_MODE_UNSUPPORTED.clear()
+    seen_kwargs: list[dict] = []
+
+    class _FakeCompletions:
+        async def create(self, **kwargs):
+            seen_kwargs.append(kwargs)
+            if kwargs.get("response_format") == {"type": "json_object"}:
+                req = httpx.Request("POST", "https://opencode.ai/inference/go/openai/v1/chat/completions")
+                resp = httpx.Response(400, request=req)
+                raise BadRequestError(
+                    "`response_format.type` 'json_object' is not supported.",
+                    response=resp,
+                    body=None,
+                )
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content='Here is the summary:\n{"tldr": "Works cleanly.", "key_points": []}'
+                        )
+                    )
+                ]
+            )
+
+    provider = OpenAICompatibleProvider(
+        api_key="test-key",
+        base_url="https://opencode.ai/inference/go/openai/v1",
+        model="glm-5.3-flash",
+        name="opencode-go",
+    )
+    provider._client = SimpleNamespace(chat=SimpleNamespace(completions=_FakeCompletions()))
+
+    first = await provider.complete_json([{"role": "user", "content": "Summarize"}])
+    assert first == {"tldr": "Works cleanly.", "key_points": []}
+    assert seen_kwargs[0]["response_format"] == {"type": "json_object"}
+    assert "response_format" not in seen_kwargs[1]
+
+    # Second call should skip the guaranteed 400 response_format attempt directly.
+    second = await provider.complete_json([{"role": "user", "content": "Compare"}])
+    assert second == {"tldr": "Works cleanly.", "key_points": []}
+    assert len(seen_kwargs) == 3
+    assert "response_format" not in seen_kwargs[2]
+    _JSON_MODE_UNSUPPORTED.clear()

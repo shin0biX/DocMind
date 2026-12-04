@@ -8,15 +8,48 @@ from dataclasses import dataclass
 
 
 def decode_json(content: str) -> dict:
-    """Parse a JSON object from a model reply, tolerating a code fence."""
+    """Parse a JSON object from a model reply, tolerating code fences and surrounding prose."""
     text = content.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
-        text = re.sub(r"\s*```$", "", text)
-    data = json.loads(text)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        fenced = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
+        if fenced:
+            try:
+                data = json.loads(fenced.group(1).strip())
+            except json.JSONDecodeError:
+                data = None
+        else:
+            data = None
+        if data is None:
+            decoder = json.JSONDecoder()
+            for idx, ch in enumerate(text):
+                if ch != "{":
+                    continue
+                try:
+                    candidate, _ = decoder.raw_decode(text, idx)
+                    if isinstance(candidate, dict):
+                        return candidate
+                except json.JSONDecodeError:
+                    continue
+            raise
     if not isinstance(data, dict):
         raise TypeError("Provider returned JSON that is not an object")
     return data
+
+
+def format_llm_error(exc: Exception, action: str = "Model request") -> str:
+    """Turn upstream provider exceptions into concise, actionable SETTINGS guidance."""
+    name = type(exc).__name__
+    lowered = f"{name} {exc}".lower()
+    if "ratelimit" in lowered or "429" in lowered or "usage limit" in lowered:
+        return (
+            f"{action} blocked by upstream rate/usage limit ({name}). "
+            "Switch model/provider or update your API key in SETTINGS."
+        )
+    if "authentication" in lowered or "unauthorized" in lowered or "invalid api key" in lowered:
+        return f"{action} failed authentication ({name}). Check your API key in SETTINGS."
+    return f"{action} failed ({name}). Check your model or API key in SETTINGS."
 
 
 @dataclass

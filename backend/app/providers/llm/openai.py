@@ -4,7 +4,21 @@ import base64
 from collections.abc import AsyncIterator
 
 from app.providers.llm.base import LLMProvider, decode_json
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, BadRequestError
+
+# Remember endpoints/models (such as OpenCode Go) that reject `response_format: json_object`
+# so subsequent summarize/compare calls skip the guaranteed 400 round-trip.
+_JSON_MODE_UNSUPPORTED: set[tuple[str, str]] = set()
+
+
+def _with_json_instruction(messages: list[dict]) -> list[dict]:
+    copied = [dict(m) for m in messages]
+    suffix = "\n\nRespond with a valid JSON object only, with no prose or markdown fences."
+    if copied and copied[-1].get("role") == "user" and isinstance(copied[-1].get("content"), str):
+        copied[-1]["content"] = copied[-1]["content"] + suffix
+    else:
+        copied.append({"role": "user", "content": suffix.strip()})
+    return copied
 
 
 class OpenAICompatibleProvider(LLMProvider):
@@ -28,6 +42,7 @@ class OpenAICompatibleProvider(LLMProvider):
         )
         self._model = model
         self._name = name
+        self._base_url_key = str(base_url or "default")
         self._session_id = headers.get("x-opencode-session") if headers else None
 
     @property
@@ -68,11 +83,29 @@ class OpenAICompatibleProvider(LLMProvider):
         temperature = options.pop("temperature", 0.1)
         session_id = options.pop("session_id", None)
         options.pop("stream", None)
+        explicit_format = options.pop("response_format", None)
+        key = (self._base_url_key, self._model)
+
+        if explicit_format is not None or key not in _JSON_MODE_UNSUPPORTED:
+            try:
+                response = await self._client.chat.completions.create(
+                    model=self._model,
+                    messages=messages,
+                    temperature=temperature,
+                    response_format=explicit_format or {"type": "json_object"},
+                    extra_headers=self._headers_for(session_id),
+                    **options,
+                )
+                return self._decode_json(response.choices[0].message.content or "{}")
+            except BadRequestError:
+                if explicit_format is not None:
+                    raise
+                _JSON_MODE_UNSUPPORTED.add(key)
+
         response = await self._client.chat.completions.create(
             model=self._model,
-            messages=messages,
+            messages=_with_json_instruction(messages),
             temperature=temperature,
-            response_format={"type": "json_object"},
             extra_headers=self._headers_for(session_id),
             **options,
         )
