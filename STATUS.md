@@ -1,0 +1,73 @@
+# DocMind — Project Status (What's Done & What's Left)
+
+_Snapshot as of 2026-12-04 · Commit `e7a46e0` on `main`_
+
+---
+
+## Current Verification & Runtime Snapshot
+
+- **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
+- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **95 passed**
+- **Frontend lint (`cd frontend && npm run lint`):** Clean
+- **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
+- **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
+- **Frontend E2E (`cd frontend && npm run e2e`):** **9 passed** (`Playwright`)
+- **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
+- **Live API eval smoke (`evals/run_evals.py --mode api`, 2026-12-05):** End-to-end `/chat` run against the running local stack completed (30 questions). Result was provider-sensitive and noisy vs offline baseline (**38.1% Hit@5**, **0.381 MRR**, **100.0% citation validity**, **93.8% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **4194 ms** median latency, **$0.000** mean cost) — report/chart were not committed as canonical baseline.
+- **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
+
+---
+
+## What's Done
+
+### 1. Core Architecture, Auth & Multi-Tenancy
+- **FastAPI + Postgres + pgvector + Redis + `arq`:** Async SQLAlchemy 2, Alembic migrations (`0005` deferrable `ON DELETE CASCADE`, `0006` encrypted user model settings, `0007` folder collections), `pgvector` HNSW cosine + Postgres `tsvector` GIN full-text search, pooled Redis rate limiting, and `/healthz` + `/readyz` dependency probes (`postgres`, `redis`, `storage`).
+- **Auth & API keys:** Email/password registration/login (`argon2`), in-memory JWT + `httpOnly` `refresh_token` rotation (`POST /api/v1/auth/refresh`), 24-hour guest sessions + purge job, and hashed `X-API-Key` / Bearer `dm_...` API keys. Strict owner-or-demo scoping (`404` across tenants).
+- **Providers & Config:** Pluggable `LLMProvider`, `EmbeddingProvider`, and `Reranker` supporting `opencode-go` / OpenAI-compatible (with `json_object` fallback), Anthropic, Gemini (`google-genai`), Ollama, `local` embeddings/reranker, and `fake` offline providers. Config-driven `LLM_FALLBACK_MODELS` failover (`FallbackLLMProvider`) handles upstream 429 limits, and per-user `user_model_settings` stores Fernet-encrypted API keys cleanly.
+
+### 2. Document Ingestion, Parsing & OCR
+- **Multi-format parsing (`backend/app/services/parsers.py`, `ingest.py`):** Supports PDF (PyMuPDF + `pdfplumber` bordered grids + `fitz.find_tables` booktabs tables interleaved in visual order while rejecting TOC leader dots), DOCX, PPT/PPTX (nested group shapes, tables, speaker notes, `ExportHiddenSlides: true` LibreOffice visual preview PDF + Slide View), XLSX, CSV/TSV, JSON/JSONL, HTML/XML/YAML, RTF, Markdown, plain text, and images (PNG/JPEG/WebP).
+- **OCR & legacy text cleanup (`backend/app/services/font_cleanup.py`):** Vision OCR with `OCR_CONCURRENCY`, per-page DPI retry + `ocr_failed` tracking, and local Tesseract TSV confidence filtering fallback; converts legacy Kruti Dev / DevLys / Wingdings text to clean Unicode across PPTX, PDF, and Slide View.
+- **Structure-aware chunking (`backend/app/services/chunking.py`):** Token-bounded chunking with overlap tracking per `(sentence, page_no)`, markdown table preservation, word-box union normalized `bboxes`, page-absolute char offsets, and SSE ingest progress events (`/documents/{id}/events`).
+
+### 3. Hybrid Retrieval, Grounded Chat & Multi-File Workspaces
+- **Multi-file & fair per-document retrieval (`backend/app/services/retrieval.py`):** `LocalEmbeddingProvider` indexes surface tokens, morphological stems, and raw/stemmed bigrams. Multi-document queries use `ROW_NUMBER() OVER (PARTITION BY document_id ...)` windowing (`VECTOR_PER_DOC_SQL`, `LEXICAL_PER_DOC_SQL`, `LEXICAL_OR_PER_DOC_SQL`) and two-pass `_balance_multi_doc` so large decks cannot crowd out single-page PDFs, certificates, or images.
+- **Study & Overview modes:** Broad multi-file overview prompts (`OVERVIEW_RE`) sample every file in scope (`_sample_all_documents`); comprehensive prompts (`COMPREHENSIVE_RE`, e.g., `"Teach me this document..."`) load ordered chunks across the entire document up to `STUDY_CONTEXT_TOKENS` paired with `TEACH_SYSTEM_PROMPT`.
+- **Grounded SSE Chat & Citations (`backend/app/routers/chat.py`, `citations.py`, `EvidenceInspector.tsx`):** Query rewriting for multi-turn follow-ups, intent routing (general chat vs document QA), abstention when evidence is weak, SSE heartbeats (`15s`), validated markers mapped to chunks/pages/bboxes, claim-level grounding counts, and an Evidence Inspector tab with neighbor-chunk context.
+- **Projects / Folders & Visual Viewers (`Library.tsx`, `App.tsx`, `Viewer.tsx`, `PageMap.tsx`):** Folder-style Projects hide filed documents from root Library & unfiled sidebars, auto-file uploads inside an open project, and provide a `PageMap` rail, PDF canvas viewer with `pdf.js` shims, PPTX Slide/Preview viewer, text/image viewer, side-by-side Compare split view, Dark/Light theme, `⌘K` command palette, and Settings modal.
+
+### 4. Summary, Outline, Compare & Exports
+- **Single & multi-file Summaries (`backend/app/routers/summaries.py`, `Summary.tsx`):** Map-reduce summarization cached per document plus `POST /api/v1/summaries/multi` (balanced token budgets across all selected project files) and `ALL N FILES` / `ACTIVE FILE` UI toggle with jump-to-file/page key points.
+- **Outline & Compare (`Outline.tsx`, `Compare.tsx`):** Outline adapts to the currently viewed document and lets users switch across every file in the Project (`WORKSPACE FILES`); Compare defaults to and groups active Project files cleanly.
+- **PDF & Markdown Exports (`backend/app/services/pdf_export.py`):** Conversation and Summary exports render Markdown headings, nested lists, bold/italic/code, tables, citation pills, word-bounded titles/snippets, deduplicated headlines, and full Unicode/Devanagari scripts cleanly via `pymupdf.Story`.
+- **Additional backend APIs (already implemented):** `POST /documents/{id}/extract` + presets/custom schema quote verification + CSV/JSON exports (`backend/app/routers/extractions.py`), and question-bank extraction/solving (`backend/app/routers/question_bank.py`).
+
+---
+
+## What's Left
+
+### Priority 1 — Evaluation, Pricing & Retrieval Calibration
+- **Live-provider evaluation (`evals/run_evals.py --mode api`):** API eval harness was exercised end-to-end on the running local stack (2026-12-05 smoke run). **Still left:** run a stable/controlled real-provider pass and refresh committed `evals/report.md` + `evals/report.png` as the canonical live baseline (smoke result was noisy/provider-sensitive).
+- **Tune abstention & semantic retrieval:** Unanswerable abstention in offline mode is `66.7%` (false-abstain `0.0%`). A stricter lexical-match gate was prototyped in `evals/run_evals.py` but regressed answerable retrieval on this small synthetic dataset; **not committed**. Next: tune against real/provider evals and/or neural embeddings + `RERANKER=local`.
+- **Populate `backend/prices.json`:** **Done (baseline).** Added per-1M-token USD entries (free/local/fake models at `0`, plus common hosted model placeholders/rates). Verify/adjust rates for the exact deployed production models before relying on spend caps/badges.
+
+### Priority 2 — Workspace Parity & UX Polish
+- **Multi-file Summary caching:** `POST /api/v1/summaries/multi` still returns `cached: False` on every call; add Redis/DB caching keyed by sorted `document_ids`, model, and `prompt_version`. (A small Redis-cache patch was started locally but not committed.)
+- **Project-wide Outline aggregation & Compare export:** Add an optional unified **All Project Files** signals view in `Outline.tsx`, add PDF/Markdown export buttons to `Compare.tsx` (matching Chat & Summary), and consider N-way multi-doc comparison beyond pairs.
+- **Optional Extraction UI surface:** `extractions.py` endpoints and tests are complete on the backend, while the frontend currently prioritizes `Ask`, `Compare`, `Evidence`, `Summary`, and `Outline`. Expose an Extract modal/drawer or tab if invoice/contract field extraction is needed in the UI.
+- **Expanded E2E specs:** Add Playwright E2E coverage specifically for multi-file `Summary` (`ALL N FILES`), `Outline` workspace switching, and Chat/Summary PDF download validation.
+- **Mobile (`< 1024px`) UI audit:** Verify responsive behavior cleanly at ~`390px` phone widths across bottom-sheet tabs, side-by-side Compare, and Project Library cards for Wi-Fi phone visitors.
+
+### Priority 3 — Production Deployment & Shared-Access Hardening
+- **Production Compose deployment (`make up`):** Docker is not available in this environment, so Compose runtime could not be validated here. `docker-compose.yml` exists; next step is to validate `make up` end-to-end on a Docker host (Nginx static frontend, multi-worker uvicorn, arq, Postgres, Redis, MinIO S3).
+- **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
+- **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
+
+
+## Work Log (2026-12-05, local)
+
+- Re-ran full local verification: `ruff` clean, `pytest -q` **95 passed**, frontend lint clean, Vitest **12 passed**, frontend build clean.
+- Populated `backend/prices.json` with per-1M-token USD entries for configured/free models and common hosted model IDs (previously `{}`) so cost accounting has a real lookup table.
+- Exercised live API eval harness against the running local stack (`PYTHONPATH=backend .venv/bin/python evals/run_evals.py --mode api`). Run completed end-to-end but results were provider-sensitive/noisy vs offline baseline; did **not** overwrite committed canonical `evals/report.md` / `evals/report.png`.
+- Prototyped a stricter offline lexical-abstention guard in `evals/run_evals.py`; it improved some unanswerable cases but regressed answerable retrieval on the small synthetic dataset, so the experiment was reverted (not committed).
+- **Not completed in this pass (blocked/remaining):** canonical live-provider eval refresh, multi-file summary caching (partial local attempt reverted), Outline all-files aggregation + Compare export, extraction UI surface, new Playwright E2E cases + mobile audit, Docker Compose/TLS/shared-access hardening validation (no Docker in this environment).
