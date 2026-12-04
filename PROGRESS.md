@@ -9,8 +9,8 @@
 
 ## Verification
 - `ruff check backend evals scripts`: clean
-- `pytest`: 68 passed (unit, multi-format parsers, providers & streaming keepalives, query rewriting, evals, extraction/summary repair, local reranker, SSE heartbeats, S3 storage mock, DB cascade deletes, and Postgres API auth/tenancy/upload/quota/budget/rate-limit/purge tests)
-- `frontend`: `npm run lint` clean, `npm test` (Vitest 5 passed), `npm run build` success, `npm run e2e` (Playwright 7 passed)
+- `pytest`: 71 passed (unit, multi-format parsers, providers, streaming keepalives, model config encryption/discovery, PDF report generation, query rewriting, evals, extraction/summary repair, local reranker, SSE heartbeats, S3 storage mock, DB cascade deletes, and Postgres API auth/tenancy/models/upload/quota/budget/rate-limit/purge tests)
+- `frontend`: `npm run lint` clean, `npm test` (Vitest 6 passed), `npm run build` success, `npm run e2e` (Playwright 7 passed)
 - `make eval` (offline baseline): 90.5% Hit@5, 0.803 MRR, 0.0% false-abstain rate, 23.0 ms median latency across 30 questions (`evals/report.md` + `evals/report.png`)
 - `/healthz`, `/readyz`: verified live (Postgres + Redis + storage dependency checks in `/readyz`)
 - Playwright e2e: 6 passed (demo replay, Page Map lit tile, grounded claim chip; stale-token recovery and PDF upload/open; original PDF canvas viewer; delete with confirmation; summary survives tab switches; question bank)
@@ -59,3 +59,4 @@
 - Scanned pages are transcribed `OCR_CONCURRENCY` at a time (default 3), so multi-page handwritten uploads do not wait one page at a time.
 - Multi-format ingest verified (60 pytest + 4 Vitest + 7 Playwright): added parsers and MIME sniffing for `.doc`, `.ppt`, `.pptx`, `.xlsx`, `.rtf`, `.md`, `.csv`/`.tsv`, `.json`/`.jsonl`, `.html`, `.xml`, `.yaml`, `.txt`/`.log`, and image vision OCR (`.png`/`.jpg`/`.webp`), plus UI Retry button, OCR status stage, and image preview.
 - Production hardening pass verified (68 pytest + 5 Vitest + 7 Playwright): fixed thinking/reasoning model stream timeouts, added Alembic `0005` deferrable `ON DELETE CASCADE` FKs + conversation ownership checks, enforced bounded upload reads and guest quotas, added `get_file` sandbox headers, closed Redis/arq pool leaks + added SSE heartbeats across `/documents/{id}/events` and `/question-banks/{id}/events`, checked storage in `/readyz`, added Nginx reverse proxy + security headers + Docker healthchecks/shared storage volumes, and polished Library/ApiDrawer/Document-switch state resets.
+- PDF export, Outline & UI model switcher verified (71 pytest + 6 Vitest + 7 Playwright): added `reportlab` PDF exports for Chat (`/conversations/{id}/export?format=pdf`, with summary overview + citations) and Summary (`/documents/{id}/summarize/export?format=pdf|md`), removed Extract/Bank UI tabs in favor of `OUTLINE` (headings/telemetry/detected facts) + multi-doc `ASK` + starter prompts, and added `0006_user_model_settings` + `MODELS` UI switcher with Fernet-encrypted keys and live model discovery.

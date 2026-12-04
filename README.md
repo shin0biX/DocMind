@@ -2,7 +2,7 @@
 
 **Ask your documents. Get answers with validated citations.**
 
-DocMind is a document workbench: upload PDF, DOC/DOCX, PPT/PPTX, XLSX, RTF, Markdown, CSV/TSV, JSON/JSONL, HTML, XML, YAML, TXT/LOG files, or scanned images (PNG/JPEG/WEBP), then ask questions (with page-level evidence), get structured summaries, and extract structured fields with provenance. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
+DocMind is a document workbench: upload PDF, DOC/DOCX, PPT/PPTX, XLSX, RTF, Markdown, CSV/TSV, JSON/JSONL, HTML, XML, YAML, TXT/LOG files, or scanned images (PNG/JPEG/WEBP), then ask questions across one or multiple documents (with page-level evidence), inspect structured outlines & key metrics, generate summaries, export reports to PDF/Markdown, and switch AI providers/models + API keys straight from the UI. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
 
 ## Why it's different
 
@@ -185,32 +185,22 @@ curl -N -X POST http://localhost:8000/api/v1/chat \
   -d '{"document_ids":["<ID>"],"question":"What is the total?"}'
 ```
 
-Extract:
+Summarize & Export (PDF / Markdown):
 ```bash
-curl -X POST http://localhost:8000/api/v1/documents/<ID>/extract \
+curl -X POST http://localhost:8000/api/v1/documents/<ID>/summarize \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"preset":"invoice"}'
+  -d '{}'
+
+curl -L http://localhost:8000/api/v1/documents/<ID>/summarize/export?format=pdf \
+  -H "Authorization: Bearer $TOKEN" -o summary.pdf
+
+curl -L http://localhost:8000/api/v1/conversations/<CONV_ID>/export?format=pdf \
+  -H "Authorization: Bearer $TOKEN" -o chat-report.pdf
 ```
 
-### Question bank
+### AI Models & Providers UI
 
-The **BANK** tab answers a list of questions against the active document. Upload a `.txt`/`.csv` file with one question per line, paste questions, generate questions from the PDF, or press **ANSWER THIS DOCUMENT'S QUESTIONS** to copy the numbered questions the document already contains. Answers are produced by the worker with retrieval and citations, so switching tabs or leaving the panel does not stop the job.
-
-```bash
-curl -X POST http://localhost:8000/api/v1/documents/<ID>/question-bank/extract \
-  -H "Authorization: Bearer $TOKEN"
-
-curl -X POST http://localhost:8000/api/v1/documents/<ID>/question-bank/generate \
-  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"count":10}'
-
-curl -X POST http://localhost:8000/api/v1/documents/<ID>/question-bank/upload \
-  -H "Authorization: Bearer $TOKEN" \
-  -F "files=@questions.txt"
-
-curl http://localhost:8000/api/v1/documents/<ID>/question-bank \
-  -H "Authorization: Bearer $TOKEN"
-```
+Open **MODELS** from the Library or Workbench header (or `⌘K`) to switch between **OpenCode Go**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, **Groq**, **Ollama**, or **Fake**, supply a per-user encrypted API key, fetch live models (`POST /api/v1/models/discover`), and configure separate **Chat**, **Fast**, and **Vision OCR** models cleanly (`GET/PUT/DELETE /api/v1/models/settings`).
 
 All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Auth uses a JWT access token (15 min, in memory) + refresh httpOnly cookie; API keys use `X-API-Key` and are hashed at rest.
 
