@@ -323,3 +323,36 @@ def test_overview_regex_and_eight_doc_balancing():
     represented = {meta[cid].document_id for cid in balanced}
     assert represented == set(doc_ids)
     assert balanced[:6] == ranked[:6]
+
+
+def test_provenance_keeps_pages_inside_chunk_range():
+    """Word boxes must stay within the chunk's page range.
+
+    An earlier ingest wrote page_start = 1 for every chunk while the boxes and page_end
+    were right, so citations jumped to page 1. This pins the invariant.
+    """
+    from app.services.chunking import attach_provenance
+
+    pages = [
+        PageText(
+            page_no=i,
+            text=f"Paragraph {i} alpha beta gamma. Paragraph {i} delta epsilon zeta.",
+            width=600.0,
+            height=800.0,
+            words=[
+                (10.0, 20.0, 60.0, 34.0, f"Paragraph {i} alpha beta gamma."),
+                (10.0, 40.0, 60.0, 54.0, f"Paragraph {i} delta epsilon zeta."),
+            ],
+        )
+        for i in range(1, 7)
+    ]
+    chunks = chunk_pages(pages, target=24, overlap=8)
+    before = [(c.page_start, c.page_end) for c in chunks]
+    attach_provenance(chunks, pages)
+
+    assert [(c.page_start, c.page_end) for c in chunks] == before
+    for chunk in chunks:
+        box_pages = [box["page"] for box in chunk.bboxes]
+        if not box_pages:
+            continue
+        assert chunk.page_start <= min(box_pages) <= max(box_pages) <= chunk.page_end

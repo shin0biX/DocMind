@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import os
@@ -430,6 +431,12 @@ async def run_offline_eval(
     return rows, label
 
 
+def _eval_document_name(name: str, path: Path) -> str:
+    """Unique per-file name for the eval's own upload, so it never reuses a seeded demo row."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+    return f"eval-{digest}-{name}"
+
+
 async def run_api_eval(items: list[dict[str, Any]], base_url: str, token: str | None) -> tuple[list[EvalRow], str]:
     import httpx
 
@@ -444,23 +451,41 @@ async def run_api_eval(items: list[dict[str, Any]], base_url: str, token: str | 
 
         docs_res = await client.get(f"{api}/documents", headers=headers)
         docs_res.raise_for_status()
-        doc_map = {d["name"]: d for d in docs_res.json()}
+        # Seeded demo rows are readable by everyone but owned by nobody, so they cannot be
+        # reprocessed and may predate the current chunker. Never evaluate against them.
+        doc_map = {d["name"]: d for d in docs_res.json() if not d.get("is_demo")}
+        served_name = {name: _eval_document_name(name, path) for name, path in pdf_paths.items()}
+        already_ingested = [n for n in served_name.values() if n in doc_map]
 
         for name, path in pdf_paths.items():
-            if name not in doc_map:
-                with path.open("rb") as f:
-                    up = await client.post(
-                        f"{api}/documents",
-                        headers=headers,
-                        files={"files": (name, f, "application/pdf")},
-                    )
-                    up.raise_for_status()
-                    doc_map[name] = up.json()[0]
+            upload_name = served_name[name]
+            if upload_name in doc_map:
+                continue
+            with path.open("rb") as f:
+                up = await client.post(
+                    f"{api}/documents",
+                    headers=headers,
+                    files={"files": (upload_name, f, "application/pdf")},
+                )
+                up.raise_for_status()
+                doc_map[upload_name] = up.json()[0]
+
+        # A stored document is deduplicated by file hash, so a previous eval run (or an older
+        # chunker) can leave chunks whose page provenance no longer matches the pipeline. Rebuild
+        # them, otherwise the eval silently scores stale data instead of the current retrieval.
+        for upload_name in already_ingested:
+            res = await client.post(
+                f"{api}/documents/{doc_map[upload_name]['id']}/reprocess", headers=headers
+            )
+            if res.status_code >= 400:
+                raise RuntimeError(
+                    f"Could not reprocess {upload_name} ({res.status_code}): {res.text[:200]}"
+                )
 
         for name, info in list(doc_map.items()):
-            if name not in pdf_paths:
+            if name not in served_name.values():
                 continue
-            for _ in range(60):
+            for _ in range(120):
                 detail = await client.get(f"{api}/documents/{info['id']}", headers=headers)
                 detail.raise_for_status()
                 status = detail.json()["status"]
@@ -469,10 +494,12 @@ async def run_api_eval(items: list[dict[str, Any]], base_url: str, token: str | 
                 if status == "failed":
                     raise RuntimeError(f"Demo document {name} failed ingestion: {detail.json().get('error')}")
                 await asyncio.sleep(1.0)
+            else:
+                raise RuntimeError(f"Demo document {name} did not finish ingesting")
 
         rows: list[EvalRow] = []
         for item in items:
-            doc_id = doc_map[item["document"]]["id"]
+            doc_id = doc_map[served_name[item["document"]]]["id"]
             started = time.perf_counter()
             events: dict[str, Any] = {"tokens": [], "sources": [], "citations": [], "grounding": {}, "usage": {}, "done": {}}
             async with client.stream(

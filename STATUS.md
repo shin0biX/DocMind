@@ -7,13 +7,13 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **98 passed**
+- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **99 passed**
 - **Frontend lint (`cd frontend && npm run lint`):** Clean
 - **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
 - **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
 - **Frontend E2E (`cd frontend && npm run e2e`):** **15 passed** (`Playwright`)
 - **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
-- **Live API eval smoke (`evals/run_evals.py --mode api`, 2026-12-05):** End-to-end `/chat` run against the running local stack completed (30 questions). Result was provider-sensitive and noisy vs offline baseline (**38.1% Hit@5**, **0.381 MRR**, **100.0% citation validity**, **93.8% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **4194 ms** median latency, **$0.000** mean cost) — report/chart were not committed as canonical baseline.
+- **Live API eval (`evals/run_evals.py --mode api`, 2026-12-05, after the harness fix):** **57.1% Hit@5**, **0.536 MRR**, **100.0% citation validity**, **77.3% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **3984 ms** median latency. The earlier 38.1% was not the model: the harness evaluated the seeded demo rows (globally readable, un-ownable) that were ingested days earlier by a chunker that wrote `page_start = 1` for every chunk, so every gold page above 1 was unreachable by construction. Offline stays the canonical committed baseline (`evals/report.md`).
 - **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
 
 ---
@@ -47,6 +47,8 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 ## What's Left
 
 ### Priority 1 — Evaluation, Pricing & Retrieval Calibration
+- **Eval harness staleness (fixed 2026-12-05):** API mode now ingests its own `eval-<sha>-<name>.pdf` copies (never the seeded demo rows), ignores `is_demo` documents, reprocesses anything it reuses and fails loudly if ingestion does not finish. That alone moved API Hit@5 from 38.1% to 57.1%.
+- **Remaining API-vs-offline gap (57.1% vs 90.5%):** measured, not guessed. The local embedding provider is a hashed bag-of-words (no neural model in the repo), so cosines on relevant chunks sit at 0.00–0.15 while `LOCAL_MIN_SIMILARITY=0.12`, and the score does not separate answerable from unanswerable questions (`0.153` on an unanswerable vs `0.037` on an answerable). Postgres `websearch_to_tsquery` AND-semantics also yields zero strict lexical rows for most questions, so `_has_strong_lexical_match` (needs 2 of the question's content tokens in one row) rejects the relaxed hits. Next: either add a neural local embedder / real embeddings key, or replace the absolute cosine floor with a rank-margin abstain gate — both must be validated on the 9 unanswerable questions so precision does not regress.
 - **Live-provider evaluation (`evals/run_evals.py --mode api`):** API eval harness was exercised end-to-end on the running local stack (2026-12-05 smoke run). **Still left:** run a stable/controlled real-provider pass and refresh committed `evals/report.md` + `evals/report.png` as the canonical live baseline (smoke result was noisy/provider-sensitive).
 - **Tune abstention & semantic retrieval:** Unanswerable abstention in offline mode is `66.7%` (false-abstain `0.0%`). A stricter lexical-match gate was prototyped in `evals/run_evals.py` but regressed answerable retrieval on this small synthetic dataset; **not committed**. Next: tune against real/provider evals and/or neural embeddings + `RERANKER=local`.
 - **Populate `backend/prices.json`:** **Done (baseline).** Added per-1M-token USD entries (free/local/fake models at `0`, plus common hosted model placeholders/rates). Verify/adjust rates for the exact deployed production models before relying on spend caps/badges.
