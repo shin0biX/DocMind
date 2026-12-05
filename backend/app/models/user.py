@@ -21,3 +21,11 @@ class User(UUIDMixin, TimestampMixin, Base):
     )
     # Refresh tokens carry this number; a password reset increments it so old sessions die.
     session_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Only the sha256 of a verification token is stored; it is cleared once confirmed.
+    email_verify_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    email_verify_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

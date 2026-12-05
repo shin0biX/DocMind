@@ -132,15 +132,17 @@ function Workbench() {
   const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
   const [grounding, setGrounding] = useState<any>(null);
   const [usage, setUsage] = useState<any>(null);
-  const [account, setAccount] = useState<{ email: string | null; isGuest: boolean }>({
+  const [account, setAccount] = useState<{ email: string | null; isGuest: boolean; verified: boolean }>({
     email: null,
     isGuest: true,
+    verified: false,
   });
   const [resetToken, setResetToken] = useState<string | null>(() =>
     typeof window === 'undefined'
       ? null
       : new URLSearchParams(window.location.search).get('reset')
   );
+  const [verifyNotice, setVerifyNotice] = useState('');
   const [pinnedQuestion, setPinnedQuestion] = useState('');
   const [askError, setAskError] = useState('');
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -172,6 +174,34 @@ function Workbench() {
   useEffect(() => {
     if (resetToken) setAuthOpen(true);
   }, [resetToken]);
+
+  // A verification link lands as /?verify=<token>: confirm it, then show the account panel.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get('verify');
+    if (!token) return;
+    const clear = () => {
+      url.searchParams.delete('verify');
+      window.history.replaceState({}, '', url.toString());
+    };
+    const access = localStorage.getItem('dm_access');
+    fetch('/api/v1/auth/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(access ? { Authorization: `Bearer ${access}` } : {}) },
+      body: JSON.stringify({ token }),
+    })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        setVerifyNotice(res.ok ? 'EMAIL CONFIRMED · PASSWORD RESET CAN NOW REACH YOU' : (body?.error?.message ?? body?.detail ?? 'COULD NOT VERIFY'));
+      })
+      .catch(() => setVerifyNotice('COULD NOT VERIFY'))
+      .finally(() => {
+        clear();
+        refreshSessionMeta();
+        setAuthOpen(true);
+      });
+  }, []);
 
   const clearResetToken = () => {
     setResetToken(null);
@@ -210,8 +240,13 @@ function Workbench() {
           account_max_upload_mb?: number;
           is_guest?: boolean;
           email?: string | null;
+          email_verified?: boolean;
         };
-        setAccount({ email: data.email ?? null, isGuest: Boolean(data.is_guest) });
+        setAccount({
+          email: data.email ?? null,
+          isGuest: Boolean(data.is_guest),
+          verified: Boolean(data.email_verified),
+        });
         if (typeof data.max_upload_mb === 'number') {
           setUploadLimits({
             maxUploadMb: data.max_upload_mb,
@@ -570,8 +605,9 @@ function Workbench() {
           open={authOpen}
           session={account}
           initialResetToken={resetToken}
+          initialNotice={verifyNotice}
           onResetTokenUsed={clearResetToken}
-          onClose={() => setAuthOpen(false)}
+          onClose={() => { setAuthOpen(false); setVerifyNotice(''); }}
           onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }}
         />
         <ModelsModal
@@ -1130,12 +1166,13 @@ function Workbench() {
 
       <ApiDrawer open={apiOpen} onClose={() => setApiOpen(false)} />
       <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={(id) => void loadConversation(id)} />
-            <AuthModal
+      <AuthModal
         open={authOpen}
         session={account}
         initialResetToken={resetToken}
+        initialNotice={verifyNotice}
         onResetTokenUsed={clearResetToken}
-        onClose={() => setAuthOpen(false)}
+        onClose={() => { setAuthOpen(false); setVerifyNotice(''); }}
         onAuthChange={() => { refreshSessionMeta(); void refetchDocs(); }}
       />
       <ModelsModal open={modelsOpen}

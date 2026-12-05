@@ -1563,3 +1563,77 @@ async def test_password_reset_flow(client: AsyncClient, db_session: AsyncSession
             text("DELETE FROM users WHERE email LIKE 'reset-%@example.com'")
         )
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_email_verification_flow(client: AsyncClient, db_session: AsyncSession, monkeypatch):
+    from app.config import settings
+    from app.services import email as email_service
+
+    monkeypatch.setattr(settings, "email_provider", "console")
+    email_service.OUTBOX.clear()
+
+    email = f"verify-{uuid.uuid4().hex[:10]}@example.com"
+    password = "verify-pass-123"
+    try:
+        reg = await client.post(
+            "/api/v1/auth/register", json={"email": email, "password": password}
+        )
+        assert reg.status_code == 200
+        assert reg.json()["verification_sent"] is True
+        assert email_service.OUTBOX, "registration must email a verification link"
+
+        link = email_service.OUTBOX[-1]["text"]
+        token = link.split("?verify=", 1)[1].split()[0]
+
+        login = await client.post(
+            "/api/v1/auth/login", json={"email": email, "password": password}
+        )
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        assert (await client.get("/api/v1/usage", headers=headers)).json()["email_verified"] is False
+
+        verified = await client.post("/api/v1/auth/verify", json={"token": token})
+        assert verified.status_code == 200
+        assert verified.json()["email"] == email
+        assert (await client.get("/api/v1/usage", headers=headers)).json()["email_verified"] is True
+
+        # Single use, and asking again is a no-op rather than a second email.
+        assert (
+            await client.post("/api/v1/auth/verify", json={"token": token})
+        ).status_code == 400
+        again = await client.post("/api/v1/auth/verify/request", headers=headers)
+        assert again.status_code == 200
+        assert again.json()["already_verified"] is True
+    finally:
+        await db_session.execute(text("DELETE FROM users WHERE email LIKE 'verify-%@example.com'"))
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_password_reset_is_emailed_when_delivery_is_configured(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    from app.config import settings
+    from app.services import email as email_service
+
+    monkeypatch.setattr(settings, "email_provider", "console")
+    email_service.OUTBOX.clear()
+
+    email = f"mailreset-{uuid.uuid4().hex[:10]}@example.com"
+    try:
+        await client.post(
+            "/api/v1/auth/register", json={"email": email, "password": "mail-pass-123"}
+        )
+        res = await client.post("/api/v1/auth/password/forgot", json={"email": email})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["delivered"] is True
+        # With delivery configured the token never comes back in the response.
+        assert body["reset_token"] is None
+        assert any("?reset=" in message["text"] and message["to"] == email
+                   for message in email_service.OUTBOX)
+    finally:
+        await db_session.execute(
+            text("DELETE FROM users WHERE email LIKE 'mailreset-%@example.com'")
+        )
+        await db_session.commit()

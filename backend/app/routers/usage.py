@@ -35,6 +35,7 @@ async def usage(user_id: str = Depends(get_current_user), db: AsyncSession = Dep
         "daily_cap_usd": cap_for(is_guest),
         "is_guest": is_guest,
         "email": _account_email(user),
+        "email_verified": bool(user and user.email_verified_at is not None),
         "tokens_today": tokens_today,
         "by_kind": by_kind,
         "max_upload_mb": settings.guest_max_upload_mb if is_guest else settings.max_upload_mb,

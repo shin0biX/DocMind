@@ -54,6 +54,18 @@ class Settings(BaseSettings):
     chat_allow_general: bool = True
     summary_context_tokens: int = 60000
     password_reset_ttl_minutes: int = 30
+    email_verify_ttl_minutes: int = 1440
+    # none | console | smtp | resend. "console" logs the message and keeps it in an outbox for
+    # local development and tests, so verification and reset links work without a mail account.
+    email_provider: Literal["none", "console", "smtp", "resend"] = "none"
+    email_from: str = "DocMind <no-reply@docmind.local>"
+    app_base_url: str = "http://localhost:5173"
+    resend_api_key: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_starttls: bool = True
     summary_cache_ttl_seconds: int = 86400
     study_context_tokens: int = 16000
     llm_timeout_seconds: int = 90

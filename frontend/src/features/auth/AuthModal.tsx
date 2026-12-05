@@ -7,8 +7,9 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onAuthChange: () => void;
-  session?: { email: string | null; isGuest: boolean };
+  session?: { email: string | null; isGuest: boolean; verified?: boolean };
   initialResetToken?: string | null;
+  initialNotice?: string;
   onResetTokenUsed?: () => void;
 }
 
@@ -20,6 +21,7 @@ export default function AuthModal({
   onAuthChange,
   session,
   initialResetToken,
+  initialNotice,
   onResetTokenUsed,
 }: Props) {
   const [mode, setMode] = useState<Mode>(initialResetToken ? 'reset' : 'login');
@@ -28,9 +30,10 @@ export default function AuthModal({
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(initialNotice ?? '');
   const [busy, setBusy] = useState(false);
   const signedIn = Boolean(session && !session.isGuest && session.email);
+  const verified = Boolean(session?.verified);
 
   useEffect(() => {
     if (initialResetToken) {
@@ -39,6 +42,10 @@ export default function AuthModal({
       setError('');
     }
   }, [initialResetToken]);
+
+  useEffect(() => {
+    if (initialNotice) setNotice(initialNotice);
+  }, [initialNotice]);
 
   if (!open) return null;
 
@@ -129,6 +136,25 @@ export default function AuthModal({
     }
   };
 
+  const requestVerification = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const res = await api<{ already_verified?: boolean; sent?: boolean }>(
+        '/auth/verify/request',
+        { method: 'POST' }
+      );
+      if (res.already_verified) setNotice('THIS EMAIL IS ALREADY VERIFIED');
+      else if (res.sent) setNotice('CHECK YOUR INBOX FOR THE VERIFICATION LINK');
+      else setNotice('EMAIL DELIVERY IS NOT CONFIGURED ON THIS SERVER YET');
+    } catch (err: any) {
+      setError(err?.message ?? 'COULD NOT SEND THE VERIFICATION EMAIL');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const resetSession = async () => {
     setBusy(true);
     setError('');
@@ -195,9 +221,22 @@ export default function AuthModal({
               <p className="text-xs text-muted mt-2">
                 Uploads, conversations and extractions belong to this account and survive signing out.
               </p>
+              <p className={`font-mono text-[10px] uppercase tracking-wider mt-3 ${verified ? 'text-success-ink' : 'text-warn-ink'}`}>
+                {verified ? 'EMAIL VERIFIED' : 'EMAIL NOT VERIFIED'}
+              </p>
             </div>
             {noticeBlock}
             {errorBlock}
+            {!verified && (
+              <button
+                type="button"
+                onClick={() => void requestVerification()}
+                disabled={busy}
+                className="w-full rounded-lg border border-edge bg-subtle text-ink font-mono text-xs min-h-[42px] hover:bg-canvas disabled:opacity-60"
+              >
+                {busy ? 'WORKING…' : 'VERIFY EMAIL'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void resetSession()}

@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from app.config import settings
 from app.db import get_db
+from app.deps import get_current_user
 from app.models import Chunk, Collection, Conversation, Document, Extraction, QuestionBank, User
 from app.security import (
     create_access_token,
@@ -16,6 +17,12 @@ from app.security import (
     hash_password,
     verify_password,
 )
+from app.services.email import (
+    delivery_enabled,
+    send_email_verification,
+    send_password_reset,
+)
+from app.services.ratelimit import shared_redis
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select, update
@@ -48,6 +55,25 @@ class ForgotPasswordIn(BaseModel):
 class ResetPasswordIn(BaseModel):
     token: str = Field(min_length=8, max_length=256)
     password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=256)
+
+
+class VerifyEmailIn(BaseModel):
+    token: str = Field(min_length=8, max_length=256)
+
+
+async def _cooldown(bucket: str, key: str, seconds: int) -> bool:
+    """True when this key already acted within the window, so the caller should stay quiet."""
+    client = shared_redis()
+    if client is None:
+        return False
+    redis_key = f"auth:{bucket}:{key}"
+    try:
+        if await client.get(redis_key):
+            return True
+        await client.set(redis_key, "1", ex=seconds)
+    except Exception:
+        return False
+    return False
 
 
 def _reset_hash(token: str) -> str:
@@ -122,7 +148,18 @@ async def register(body: RegisterIn, request: Request, db: AsyncSession = Depend
             claimed = await _claim_guest_content(db, guest.id, user.id)
 
     await db.commit()
-    return {"id": user.id, "email": user.email, "claimed": claimed}
+
+    # No mail account is required to use DocMind: without a provider the account works and the
+    # user can ask for the link later from the account panel.
+    verification_sent = False
+    if delivery_enabled():
+        verification_sent = await _issue_email_verification(db, user)
+    return {
+        "id": user.id,
+        "email": user.email,
+        "claimed": claimed,
+        "verification_sent": verification_sent,
+    }
 
 
 @router.post("/login")
@@ -149,13 +186,68 @@ async def forgot_password(body: ForgotPasswordIn, db: AsyncSession = Depends(get
             minutes=settings.password_reset_ttl_minutes
         )
         await db.commit()
-        # Email delivery is not wired up yet. Until it is, development builds hand the link back
-        # so the flow can be completed; production never returns a token to the caller.
-        if settings.environment != "production":
+        delivered = False
+        if delivery_enabled() and not await _cooldown("pwreset", email, 60):
+            delivered = await send_password_reset(
+                user.email or email, token, settings.password_reset_ttl_minutes
+            )
+        payload["delivered"] = delivered
+        if not delivered and settings.environment != "production":
+            # No provider configured: hand the link back so development can finish the flow.
+            # Production never returns a token to the caller, and a failed send stays silent.
             payload["reset_token"] = token
-        else:
-            logger.warning("password_reset_requested_without_email_delivery")
+        elif not delivered:
+            logger.warning("password_reset_requested_without_delivery")
     return payload
+
+
+async def _issue_email_verification(db: AsyncSession, user: User) -> bool:
+    token = secrets.token_urlsafe(32)
+    user.email_verify_hash = _reset_hash(token)
+    user.email_verify_expires_at = datetime.now(UTC) + timedelta(
+        minutes=settings.email_verify_ttl_minutes
+    )
+    await db.commit()
+    if not user.email:
+        return False
+    return await send_email_verification(
+        user.email, token, settings.email_verify_ttl_minutes
+    )
+
+
+@router.post("/verify/request")
+async def request_email_verification(
+    user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+):
+    user = await db.get(User, user_id)
+    if user is None or not user.email:
+        raise HTTPException(status_code=400, detail="This session has no email to verify")
+    if user.email_verified_at is not None:
+        return {"ok": True, "already_verified": True, "sent": False}
+    if await _cooldown("verifyreq", user_id, 60):
+        return {"ok": True, "already_verified": False, "sent": True}
+    sent = await _issue_email_verification(db, user)
+    return {"ok": True, "already_verified": False, "sent": sent}
+
+
+@router.post("/verify")
+async def verify_email(body: VerifyEmailIn, db: AsyncSession = Depends(get_db)):
+    user = (
+        await db.execute(select(User).where(User.email_verify_hash == _reset_hash(body.token)))
+    ).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=400, detail="This verification link is invalid or used")
+    expires_at = _as_utc(user.email_verify_expires_at)
+    if expires_at is None or expires_at < datetime.now(UTC):
+        user.email_verify_hash = None
+        user.email_verify_expires_at = None
+        await db.commit()
+        raise HTTPException(status_code=400, detail="This verification link has expired")
+    user.email_verified_at = datetime.now(UTC)
+    user.email_verify_hash = None
+    user.email_verify_expires_at = None
+    await db.commit()
+    return {"ok": True, "email": user.email}
 
 
 @router.post("/password/reset")

@@ -7,11 +7,11 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **99 passed**
+- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **101 passed**
 - **Frontend lint (`cd frontend && npm run lint`):** Clean
 - **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
 - **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
-- **Frontend E2E (`cd frontend && npm run e2e`):** **15 passed** (`Playwright`)
+- **Frontend E2E (`cd frontend && npm run e2e`):** **17 passed** (`Playwright`)
 - **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
 - **Live API eval (`evals/run_evals.py --mode api`, 2026-12-05, after the harness fix):** **57.1% Hit@5**, **0.536 MRR**, **100.0% citation validity**, **77.3% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **3984 ms** median latency. The earlier 38.1% was not the model: the harness evaluated the seeded demo rows (globally readable, un-ownable) that were ingested days earlier by a chunker that wrote `page_start = 1` for every chunk, so every gold page above 1 was unreachable by construction. Offline stays the canonical committed baseline (`evals/report.md`).
 - **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
@@ -62,6 +62,14 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
 - **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
 
+
+## Work Log (2026-12-05, local) — email delivery and verification
+
+- `app/services/email.py`: one `send_email` behind three providers — `smtp` (stdlib `smtplib`), `resend` (HTTP, `httpx`), and `console` (development: logs the message and keeps it in an in-memory outbox). No new dependency; nothing raises into a request, a failed send just returns False.
+- Email verification: `users.email_verified_at` / `email_verify_hash` / `email_verify_expires_at` (migration `0009`), `POST /auth/verify/request` (60 s cooldown) and `POST /auth/verify` (single use, expires in 24 h), `verification_sent` on register, `email_verified` on `/usage`. Registration still works with no mail account — verification is soft, it only matters for reset delivery.
+- Password reset now emails the link whenever a provider is configured and never returns the token then; with no provider it keeps the development inline-token behaviour. `POST /auth/password/forgot` also has a 60 s per-address Redis cooldown so it cannot be used to spray mail.
+- UI: the account panel shows `EMAIL VERIFIED` / `EMAIL NOT VERIFIED` with a `VERIFY EMAIL` button, and `/?verify=<token>` confirms the address, strips the query string and opens the panel with a confirmation.
+- Verified live against a server started with `EMAIL_PROVIDER=console`: register → link in the log → verify (usage flips to `email_verified: true`, reuse 400) → forgot (`delivered: true`, `reset_token: null`) → reset from the emailed link → old password 401, new password 200.
 
 ## Work Log (2026-12-04, local) — password reset
 
