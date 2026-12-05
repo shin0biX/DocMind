@@ -7,11 +7,11 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **101 passed**
+- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **103 passed**
 - **Frontend lint (`cd frontend && npm run lint`):** Clean
 - **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
 - **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
-- **Frontend E2E (`cd frontend && npm run e2e`):** **17 passed** (`Playwright`)
+- **Frontend E2E (`cd frontend && npm run e2e`):** **19 passed** (`Playwright`)
 - **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
 - **Live API eval (`evals/run_evals.py --mode api`, 2026-12-05, after the harness fix):** **57.1% Hit@5**, **0.536 MRR**, **100.0% citation validity**, **77.3% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **3984 ms** median latency. The earlier 38.1% was not the model: the harness evaluated the seeded demo rows (globally readable, un-ownable) that were ingested days earlier by a chunker that wrote `page_start = 1` for every chunk, so every gold page above 1 was unreachable by construction. Offline stays the canonical committed baseline (`evals/report.md`).
 - **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
@@ -58,10 +58,19 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **Multi-file Summary + export E2E:** Covered for Summary scope toggling, Outline all-files aggregation and Compare export; Chat/Summary PDF *download bytes* are still only exercised through the backend export tests, not Playwright.
 
 ### Priority 3 — Production Deployment & Shared-Access Hardening
+- **Backups are manual.** `make backup` works and a restore has been verified, but nothing schedules it; add a cron/systemd timer or a `pg_dump` sidecar with the same retention on the deployment host.
 - **Production Compose deployment (`make up`):** Docker is not available in this environment, so Compose runtime could not be validated here. `docker-compose.yml` exists; next step is to validate `make up` end-to-end on a Docker host (Nginx static frontend, multi-worker uvicorn, arq, Postgres, Redis, MinIO S3).
 - **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
 - **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
 
+
+## Work Log (2026-12-05, local) — account lifecycle, tracing, backups
+
+- **Export**: `GET /auth/me/export` returns one JSON file (account, documents with metadata, conversations with messages, extractions, summaries, collections, usage totals). `EXPORT MY DATA` in the account panel downloads it.
+- **Delete**: `DELETE /auth/me` removes rows (messages, conversations, banks, extractions, collections, API keys, model settings, ledger, documents) then the stored files, clears the refresh cookie and returns the count. `DELETE ACCOUNT` asks twice in the panel ("cannot be undone") and lands on a fresh guest session.
+- **Revocation bug fixed**: `get_current_user` never checked that the token's user still exists, so a deleted account's access token kept working for its full 15 minutes. It now loads the user and returns 401 when missing — covered by the lifecycle test and verified live (`/usage` and `/documents` return 401 right after deletion).
+- **Tracing**: every response carries `X-Request-ID` (inbound id reused), structured logs bind it via `structlog.contextvars`, and a 500 response includes `error.request_id` so a user can quote one id. The unhandled-error log records request id, method, path and exception type only — never bodies or document text.
+- **Backups**: `scripts/backup.sh` (also `make backup`) writes `docmind.dump` (custom format, pgvector DDL excluded), `storage.tar.gz` and a `manifest.txt` with sizes and a sha256, then prunes to `BACKUP_KEEP` runs. `scripts/restore.sh` (also `make restore`) refuses to target the configured live database, verifies the pgvector extension before touching anything rather than leaving a half-built schema, and prints row counts afterwards. Verified end to end: backup → restore into a scratch database → identical counts (101 users, 31 documents, 303 chunks, 290 messages), storage archive extracts 41 files.
 
 ## Work Log (2026-12-05, local) — email delivery and verification
 

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 import structlog
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.routers import (
+    account,
     api_keys,
     auth,
     chat,
@@ -104,15 +106,38 @@ async def validation_exception_handler(_request: Request, exc: RequestValidation
     return JSONResponse(status_code=422, content=_error_payload("validation_error", msg))
 
 
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    """Tag every request with an id so a 500 in the logs can be traced to one call."""
+    request_id = request.headers.get("x-request-id") or uuid4().hex[:12]
+    request.state.request_id = request_id
+    structlog.contextvars.bind_contextvars(request_id=request_id)
+    try:
+        response = await call_next(request)
+    finally:
+        structlog.contextvars.clear_contextvars()
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    logger.exception("unhandled_error", path=request.url.path, exc_type=type(exc).__name__)
-    return JSONResponse(
-        status_code=500,
-        content=_error_payload("internal_error", "Internal server error"),
+    request_id = getattr(request.state, "request_id", None)
+    # Path/method/type only: never the body, the prompt or any document text.
+    logger.exception(
+        "unhandled_error",
+        request_id=request_id,
+        method=request.method,
+        path=request.url.path,
+        exc_type=type(exc).__name__,
     )
+    payload = _error_payload("internal_error", "Internal server error")
+    if request_id:
+        payload["error"]["request_id"] = request_id
+    return JSONResponse(status_code=500, content=payload)
 
 
+app.include_router(account.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")

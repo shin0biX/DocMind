@@ -1637,3 +1637,66 @@ async def test_password_reset_is_emailed_when_delivery_is_configured(
             text("DELETE FROM users WHERE email LIKE 'mailreset-%@example.com'")
         )
         await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_account_export_and_delete(client: AsyncClient, db_session: AsyncSession, tmp_path):
+    tag = uuid.uuid4().hex[:8]
+    emails = {who: f"lifecycle-{tag}-{who}@example.com" for who in ("a", "b")}
+    tokens: dict[str, str] = {}
+    try:
+        for who, email in emails.items():
+            await client.post(
+                "/api/v1/auth/register", json={"email": email, "password": "lifecycle-pass-1"}
+            )
+            login = await client.post(
+                "/api/v1/auth/login", json={"email": email, "password": "lifecycle-pass-1"}
+            )
+            tokens[who] = login.json()["access_token"]
+            upload = await client.post(
+                "/api/v1/documents",
+                headers={"Authorization": f"Bearer {tokens[who]}"},
+                files={"files": (f"{who}-notes.txt", b"alpha beta gamma\n", "text/plain")},
+            )
+            assert upload.status_code == 200
+
+        headers = {"Authorization": f"Bearer {tokens['a']}"}
+        exported = await client.get("/api/v1/auth/me/export", headers=headers)
+        assert exported.status_code == 200
+        assert exported.headers["content-disposition"].endswith('account-export.json"')
+        body = exported.json()
+        assert body["account"]["email"] == emails["a"]
+        assert [doc["name"] for doc in body["documents"]] == ["a-notes.txt"]
+        assert body["usage"]["tokens"] >= 0
+
+        deleted = await client.delete("/api/v1/auth/me", headers=headers)
+        assert deleted.status_code == 200
+        assert deleted.json()["documents_removed"] == 1
+
+        # The account is gone, so its token is worthless and nothing it owned remains.
+        assert (await client.get("/api/v1/usage", headers=headers)).status_code == 401
+        assert (
+            await db_session.execute(
+                text("SELECT count(*) FROM documents d JOIN users u ON u.id = d.user_id "
+                     "WHERE u.email = :e"),
+                {"e": emails["a"]},
+            )
+        ).scalar_one() == 0
+        # The other account is untouched.
+        other = await client.get(
+            "/api/v1/documents", headers={"Authorization": f"Bearer {tokens['b']}"}
+        )
+        names = [doc["name"] for doc in other.json()]
+        assert "b-notes.txt" in names
+        assert "a-notes.txt" not in names
+    finally:
+        await db_session.execute(text("DELETE FROM users WHERE email LIKE 'lifecycle-%@example.com'"))
+        await db_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_requests_carry_a_traceable_request_id(client: AsyncClient):
+    health = await client.get("/healthz")
+    assert health.headers.get("x-request-id")
+    echoed = await client.get("/healthz", headers={"X-Request-ID": "trace-me-123"})
+    assert echoed.headers["x-request-id"] == "trace-me-123"

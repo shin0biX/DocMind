@@ -32,6 +32,7 @@ export default function AuthModal({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(initialNotice ?? '');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const signedIn = Boolean(session && !session.isGuest && session.email);
   const verified = Boolean(session?.verified);
 
@@ -155,11 +156,62 @@ export default function AuthModal({
     }
   };
 
+  const exportData = async () => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const token = localStorage.getItem('dm_access');
+      const res = await fetch('/api/v1/auth/me/export', {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!res.ok) throw new Error('EXPORT FAILED');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'docmind-account-export.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice('EXPORT DOWNLOADED · DOCUMENT FILES ARE NOT INCLUDED, ONLY THEIR DETAILS');
+    } catch (err: any) {
+      setError(err?.message ?? 'COULD NOT EXPORT YOUR DATA');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await api('/auth/me', { method: 'DELETE' });
+      setConfirmDelete(false);
+      await startFreshGuest();
+    } catch (err: any) {
+      setError(err?.message ?? 'COULD NOT DELETE THE ACCOUNT');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const resetSession = async () => {
     setBusy(true);
     setError('');
     try {
       await api('/auth/logout', { method: 'POST' });
+      await startFreshGuest();
+    } catch (err: any) {
+      setError(err?.message ?? 'COULD NOT START A NEW SESSION');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startFreshGuest = async () => {
+    try {
       localStorage.removeItem('dm_access');
       const res = await api<{ access_token: string }>('/auth/guest', { method: 'POST' });
       localStorage.setItem('dm_access', res.access_token);
@@ -171,8 +223,6 @@ export default function AuthModal({
       onClose();
     } catch (err: any) {
       setError(err?.message ?? 'COULD NOT START A NEW SESSION');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -235,6 +285,46 @@ export default function AuthModal({
                 className="w-full rounded-lg border border-edge bg-subtle text-ink font-mono text-xs min-h-[42px] hover:bg-canvas disabled:opacity-60"
               >
                 {busy ? 'WORKING…' : 'VERIFY EMAIL'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void exportData()}
+              disabled={busy}
+              className="w-full rounded-lg border border-edge bg-subtle text-ink font-mono text-xs min-h-[42px] hover:bg-canvas disabled:opacity-60"
+            >
+              EXPORT MY DATA
+            </button>
+            {confirmDelete ? (
+              <div className="space-y-2 rounded-lg border border-danger-edge bg-danger-bg p-3">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-danger-ink">
+                  DELETES EVERY DOCUMENT, CHAT, EXTRACTION AND THE ACCOUNT. CANNOT BE UNDONE.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void deleteAccount()}
+                  disabled={busy}
+                  className="w-full rounded-lg bg-danger-ink text-white font-mono text-xs font-semibold min-h-[42px] disabled:opacity-60"
+                >
+                  {busy ? 'DELETING…' : 'DELETE EVERYTHING'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  disabled={busy}
+                  className="w-full rounded-lg border border-edge bg-surface text-muted font-mono text-xs min-h-[42px]"
+                >
+                  KEEP MY ACCOUNT
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                disabled={busy}
+                className="w-full rounded-lg border border-danger-edge text-danger-ink font-mono text-xs min-h-[42px] hover:bg-danger-bg disabled:opacity-60"
+              >
+                DELETE ACCOUNT
               </button>
             )}
             <button

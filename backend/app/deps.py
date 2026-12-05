@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from app.db import get_db
-from app.models import ApiKey
+from app.models import ApiKey, User
 from app.security import decode_token, hash_api_key
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy import select
@@ -41,7 +41,12 @@ async def get_current_user(
         raise HTTPException(status_code=401, detail="Invalid token")
     if payload.get("type", "access") != "access":
         raise HTTPException(status_code=401, detail="Invalid token")
-    return payload["sub"]
+    user_id = payload["sub"]
+    # A signed access token outlives the account it names: without this lookup a deleted
+    # account keeps working until the token expires.
+    if await db.get(User, user_id) is None:
+        raise HTTPException(status_code=401, detail="Session no longer valid")
+    return user_id
 
 
 __all__ = ["get_current_user", "get_db"]
