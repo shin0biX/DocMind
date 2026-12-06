@@ -1,121 +1,64 @@
 # Recto — Project Status (What's Done & What's Left)
 
-_Snapshot as of 2026-12-04 · latest commit on `main`_
+_Snapshot as of 2026-12-07 · synced through M7 (`docs/m7-evaluation-hardening.md`) on `main`_
 
 ---
 
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend .venv/bin/pytest -q`):** **103 passed**
-- **Frontend lint (`cd frontend && npm run lint`):** Clean
-- **Frontend unit tests (`cd frontend && npm test`):** **12 passed** (`Vitest`)
-- **Frontend build (`cd frontend && npm run build`):** Clean (`tsc --noEmit && vite build`)
-- **Frontend E2E (`cd frontend && npm run e2e`):** **19 passed** (`Playwright`)
-- **Offline eval baseline (`evals/report.md`):** 30 questions (21 answerable, 9 unanswerable) — **90.5% Hit@5**, **0.802 MRR**, **100.0% citation validity**, **100.0% supported-claim rate**, **66.7% abstention accuracy**, **0.0% false abstain**, **3.9 ms** median latency
-- **Live API eval (`evals/run_evals.py --mode api`, 2026-12-05, after the harness fix):** **57.1% Hit@5**, **0.536 MRR**, **100.0% citation validity**, **77.3% supported-claim rate**, **88.9% abstention accuracy**, **38.1% false abstain**, **3984 ms** median latency. The earlier 38.1% was not the model: the harness evaluated the seeded demo rows (globally readable, un-ownable) that were ingested days earlier by a chunker that wrote `page_start = 1` for every chunk, so every gold page above 1 was unreachable by construction. Offline stays the canonical committed baseline (`evals/report.md`).
-- **Local / Wi-Fi dev stack:** Live on `http://10.191.24.154:5173/` (Vite `0.0.0.0:5173`, proxying `/api`, `/healthz`, `/readyz` to FastAPI `0.0.0.0:8000` + `arq` worker + local Postgres & Redis); new Wi-Fi guests default to the configured server `opencode-go` key and `iceman-contributor-free` (with configured fallback models)
+- **Backend tests (`PYTHONPATH=backend:. .venv/bin/pytest -q -rs`):** **201 passed, 1 skipped** (`test_claim_evals.py:59` skipped unless `RECTO_LIVE_VERIFY_EVAL=1`; zero Postgres/Redis skips)
+- **CI eval regression gate (`evals/run_evals.py --mode offline --gate --baseline-json evals/baseline-m7-offline.json`):** Passed (`0` regressions across 125 questions)
+- **Frontend checks (`cd frontend && npm exec tsc -- --noEmit && npm run lint && npm test -- --run && npm run build`):** Clean (`tsc`, `eslint`, **17 passed** Vitest, `vite build`)
+- **Playwright E2E (`frontend/e2e`):** 19 specs verified earlier on 2026-12-05 (pre-remediation; not yet re-run after M6/M7 UI updates)
+- **Offline eval baseline (`evals/reports/m7-offline-report.md`, `local + fake + lexical`, 125 Q across 12 synthetic docs / 8 formats):** **98.1% Hit@5**, **100.0% Hit@10**, **0.890 MRR**, **99.2% component retrieval recall**, **85.7% abstention accuracy**, **0.0% false abstain**, **88.8% citation precision**, **20.9 ms** median latency
+- **Offline CrossEncoder (`evals/reports/m7-offline-crossencoder.md`, `local + fake + cross-encoder/ms-marco-MiniLM-L-6-v2` rev `233902d`, 125 Q):** **95.2% abstention accuracy** (100% boilerplate-trap detection), **96.2% citation precision**, **74.0% Hit@5 / 26.0% false abstain** (negative logits `-9.67..-0.15` on short key-value/XLSX tables at `RERANK_MIN_SCORE=0.0`), **115.1 ms** median latency
+- **Stratified live eval (`evals/reports/m7-live-report.md`, `local + opencode-go` `iceman-contributor-free`, 60 Q):** **100.0% Hit@5**, **0.914 MRR**, **99.0% component retrieval recall**, **93.3% answer coverage**, **100.0% partial-answer accuracy**, **76.7% fully grounded accuracy** (**0** false fully grounded), **91.8% supported claims**, **100.0% citation validity**, **15.3 s** median latency, **`$0.000000`** observed cost (`known_free_tier`; projected `$0.000391`/query on `gpt-4o-mini`)
+- **Independent claim verifier (`evals/claims.jsonl`, 76 cases):** `hybrid` (`opencode-go`) **93.4% accuracy**, **0.0% false support**, **1.3% false reject** vs `lexical` **51.3% accuracy**, **32.9% false support**, **4.0% false reject**
+- **Local / Wi-Fi dev stack:** Configured to bind `0.0.0.0:5173` / `0.0.0.0:8000` cleanly with `X-Forwarded-For` unwrapping so Wi-Fi clients share the configured host `OPENCODE_API_KEY` (`iceman-contributor-free`) while preserving per-client rate limits
 
 ---
 
-## What's Done
+## What's Done (Core App + Remediation M1–M7)
 
-### 1. Core Architecture, Auth & Multi-Tenancy
-- **FastAPI + Postgres + pgvector + Redis + `arq`:** Async SQLAlchemy 2, Alembic migrations (`0005` deferrable `ON DELETE CASCADE`, `0006` encrypted user model settings, `0007` folder collections), `pgvector` HNSW cosine + Postgres `tsvector` GIN full-text search, pooled Redis rate limiting, and `/healthz` + `/readyz` dependency probes (`postgres`, `redis`, `storage`).
-- **Auth & API keys:** Email/password registration/login (`argon2`), in-memory JWT + `httpOnly` `refresh_token` rotation (`POST /api/v1/auth/refresh`), 24-hour guest sessions + purge job, and hashed `X-API-Key` / Bearer `dm_...` API keys. Strict owner-or-demo scoping (`404` across tenants).
-- **Providers & Config:** Pluggable `LLMProvider`, `EmbeddingProvider`, and `Reranker` supporting `opencode-go` / OpenAI-compatible (with `json_object` fallback), Anthropic, Gemini (`google-genai`), Ollama, `local` embeddings/reranker, and `fake` offline providers. Config-driven `LLM_FALLBACK_MODELS` failover (`FallbackLLMProvider`) handles upstream 429 limits, and per-user `user_model_settings` stores Fernet-encrypted API keys cleanly.
+### 1. Core Architecture, Auth & Multi-Tenancy (`M5` done)
+- **FastAPI + Postgres + pgvector + Redis + `arq`:** Async SQLAlchemy 2, 10 Alembic migrations (`0001`–`0010` incl. deferrable `ON DELETE CASCADE`, encrypted user model settings, collections, password reset, email verification, and `storage_gc`), `pgvector` HNSW cosine + Postgres `tsvector` GIN search, pooled Redis rate limiting, and `/healthz` + `/readyz` (`postgres`, `redis`, `storage`).
+- **Auth, Email & Lifecycle:** Argon2 passwords, in-memory JWT + `httpOnly` refresh rotation (`session_version`), 24h guest sessions with registration claiming & purge job, password reset (`POST /auth/password/forgot` + `/reset`), soft email verification (`smtp`/`resend`/`console`), hashed `X-API-Key` / `dm_` bearer keys, `GET /auth/me/export`, and `DELETE /auth/me` (immediate token rejection on deleted accounts).
+- **Authorization Matrix (`M5`, `docs/authorization-matrix.md`):** Centralized tenant visibility (`owner OR is_demo`) in `backend/app/services/visibility.py`, enforced demo read-only `403` on delete/reprocess vs foreign `404`, hardened API-key guest expiry and upload bounds, and pinned all 58 OpenAPI routes in CI via `backend/tests/test_authorization_matrix.py`.
+- **Providers & Cost Accounting:** Pluggable `LLMProvider`, `EmbeddingProvider`, and `Reranker` interfaces (`opencode-go` / OpenAI-compatible with `json_object` fallback, Anthropic, Gemini `google-genai`, Ollama, `local` embeddings/CrossEncoder, `fake`). `LLM_FALLBACK_MODELS` handles 429 failover; unknown models return `None` in `compute_cost()` (`cost_usd=NULL`, rendered as `—`) instead of `$0.00`.
 
-### 2. Document Ingestion, Parsing & OCR
-- **Multi-format parsing (`backend/app/services/parsers.py`, `ingest.py`):** Supports PDF (PyMuPDF + `pdfplumber` bordered grids + `fitz.find_tables` booktabs tables interleaved in visual order while rejecting TOC leader dots), DOCX, PPT/PPTX (nested group shapes, tables, speaker notes, `ExportHiddenSlides: true` LibreOffice visual preview PDF + Slide View), XLSX, CSV/TSV, JSON/JSONL, HTML/XML/YAML, RTF, Markdown, plain text, and images (PNG/JPEG/WebP).
-- **OCR & legacy text cleanup (`backend/app/services/font_cleanup.py`):** Vision OCR with `OCR_CONCURRENCY`, per-page DPI retry + `ocr_failed` tracking, and local Tesseract TSV confidence filtering fallback; converts legacy Kruti Dev / DevLys / Wingdings text to clean Unicode across PPTX, PDF, and Slide View.
-- **Structure-aware chunking (`backend/app/services/chunking.py`):** Token-bounded chunking with overlap tracking per `(sentence, page_no)`, markdown table preservation, word-box union normalized `bboxes`, page-absolute char offsets, and SSE ingest progress events (`/documents/{id}/events`).
+### 2. Bounded Ingestion & Storage Consistency (`M3` + `M4` done)
+- **Multi-format parsing & OCR (`parsers.py`, `ingest.py`, `font_cleanup.py`):** PDF (`PyMuPDF` + `pdfplumber` + `fitz.find_tables` interleaved while skipping TOC leader dots), DOCX, PPT/PPTX (nested group shapes, speaker notes, `ExportHiddenSlides: true` LibreOffice previews), XLSX, CSV/TSV, JSON/JSONL, HTML/XML/YAML, RTF, Markdown, TXT, and images; vision OCR + Tesseract TSV confidence filtering + Kruti Dev/DevLys/Wingdings Unicode normalization.
+- **Ingestion resource bounds (`M3`, `docs/m3-ingestion-security.md`):** `services/sandbox.py` enforces streamed decompressed member byte/entry caps on OOXML ZIPs; `services/parse_runner.py` isolates parsing inside a killed child process (`PARSE_TIMEOUT_SECONDS`); XLSX grid/text limits, `soffice` process-group killing (`BoundedSemaphore`), per-user advisory-locked guest quotas, permanent `DocumentRejected` non-retry states (`HTTP 413`).
+- **Crash-consistent storage (`M4`, `docs/m4-storage-consistency.md`, `0010_storage_gc`):** Upload and delete operations write `storage_gc` pending intents cleanly alongside DB transactions with an `arq` drainer and dry-run reconciler so failed uploads or deletes cannot orphan rows or stored objects.
 
-### 3. Hybrid Retrieval, Grounded Chat & Multi-File Workspaces
-- **Multi-file & fair per-document retrieval (`backend/app/services/retrieval.py`):** `LocalEmbeddingProvider` indexes surface tokens, morphological stems, and raw/stemmed bigrams. Multi-document queries use `ROW_NUMBER() OVER (PARTITION BY document_id ...)` windowing (`VECTOR_PER_DOC_SQL`, `LEXICAL_PER_DOC_SQL`, `LEXICAL_OR_PER_DOC_SQL`) and two-pass `_balance_multi_doc` so large decks cannot crowd out single-page PDFs, certificates, or images.
-- **Study & Overview modes:** Broad multi-file overview prompts (`OVERVIEW_RE`) sample every file in scope (`_sample_all_documents`); comprehensive prompts (`COMPREHENSIVE_RE`, e.g., `"Teach me this document..."`) load ordered chunks across the entire document up to `STUDY_CONTEXT_TOKENS` paired with `TEACH_SYSTEM_PROMPT`.
-- **Grounded SSE Chat & Citations (`backend/app/routers/chat.py`, `citations.py`, `EvidenceInspector.tsx`):** Query rewriting for multi-turn follow-ups, intent routing (general chat vs document QA), abstention when evidence is weak, SSE heartbeats (`15s`), validated markers mapped to chunks/pages/bboxes, claim-level grounding counts, and an Evidence Inspector tab with neighbor-chunk context.
-- **Projects / Folders & Visual Viewers (`Library.tsx`, `App.tsx`, `Viewer.tsx`, `PageMap.tsx`):** Folder-style Projects hide filed documents from root Library & unfiled sidebars, auto-file uploads inside an open project, and provide a `PageMap` rail, PDF canvas viewer with `pdf.js` shims, PPTX Slide/Preview viewer, text/image viewer, side-by-side Compare split view, Dark/Light theme, `⌘K` command palette, and Settings modal.
+### 3. Evidence Verification, Multi-Part Coverage & Calibration (`M1` + `M2` + `M6` done)
+- **Claim verification & per-chunk evidence windows (`M1` + `M2`, `verify.py`, `entailment.py`):** Numeric/currency/date/entity deterministic checks run before batched fast-model entailment (`<= 6` claims/batch) with per-citation sentence windows; verifier failures surface honestly as `UNVERIFIED`, invalid streaming `[N]` markers are stripped before display (`StreamingMarkerFilter`), and unsupported/partial claims remain visible verbatim with reasons (`docs/m2-ui-visual-verification.md`, `docs/citation-retrieval-investigation.md`).
+- **Multi-part decomposition & component coverage (`M6`, `decomposition.py`, `coverage.py`):** `DECOMPOSE_MODE=auto` breaks multi-part/comparison/conditional questions into traceable components (`c1..c5`) without paying LLM cost on simple queries (`0` tokens in 60-Q live eval), retrieves per-component under deduplicated pool caps (`MULTI_PART_MAX_CHUNKS=16`, `MULTI_PART_CONTEXT_TOKENS=6000`), preserves supported components when another part has no evidence, detects sentence-level typed scalar/polarity contradictions, and exposes 6 component states (`supported | partial | unsupported | not_answerable | verification_failed | failed`) + `fully_grounded` invariant in API & UI.
+- **Calibrated abstention (`M6`, `retrieval.py`, `rerank.py`):** `blended_relevance_scores` in `mmr()`, calibrated `RERANK_LEXICAL_MIN_SCORE=0.22` + `LOCAL_MIN_SIMILARITY=0.12` + `0.065` entity safeguard (`docs/m6-abstention-calibration.md`).
 
-### 4. Summary, Outline, Compare & Exports
-- **Single & multi-file Summaries (`backend/app/routers/summaries.py`, `Summary.tsx`):** Map-reduce summarization cached per document plus `POST /api/v1/summaries/multi` (balanced token budgets across all selected project files) and `ALL N FILES` / `ACTIVE FILE` UI toggle with jump-to-file/page key points.
-- **Outline & Compare (`Outline.tsx`, `Compare.tsx`):** Outline adapts to the currently viewed document and lets users switch across every file in the Project (`WORKSPACE FILES`); Compare defaults to and groups active Project files cleanly.
-- **PDF & Markdown Exports (`backend/app/services/pdf_export.py`):** Conversation and Summary exports render Markdown headings, nested lists, bold/italic/code, tables, citation pills, word-bounded titles/snippets, deduplicated headlines, and full Unicode/Devanagari scripts cleanly via `pymupdf.Story`.
-- **Additional backend APIs (already implemented):** `POST /documents/{id}/extract` + presets/custom schema quote verification + CSV/JSON exports (`backend/app/routers/extractions.py`), and question-bank extraction/solving (`backend/app/routers/question_bank.py`).
+### 4. Evaluation Hardening & Production Benchmarking (`M7` done)
+- **Expanded multi-format evals (`docs/m7-evaluation-hardening.md`):** Rebuilt `evals/corpus.py` (12 synthetic docs incl. scanned OCR PDF, DOCX, XLSX, PPTX, multi-table PDF), expanded `evals/dataset.jsonl` (`125` Q) and `evals/claims.jsonl` (`76` claims), separated offline lexical, real `CrossEncoder`, and `60`-Q stratified live benchmarks, produced `evals/reports/m7-cost-latency.md`, added `backend/tests/test_m7_adversarial_regressions.py`, and enforced `make eval-gate` (`evals/baseline-m7-offline.json`) in CI.
+
+### 5. Workspace, Exports & Mobile UI
+- Single/multi-file Projects & folders, `PageMap`, PDF canvas viewer (`pdf.js` shims), PPTX Slide/Preview viewer, `Ask`, `EvidenceInspector`, `Summary` (single + Redis-cached multi-file), `Outline` (`ALL N FILES`), `Extract` (presets + custom schema + CSV/JSON), `Compare` (side-by-side + MD/PDF export), question banks, `pymupdf.Story` Unicode PDF exports, Light/Dark theme, `⌘K` palette, API drawer, and mobile responsive sheet layout.
 
 ---
 
 ## What's Left
 
-### Priority 1 — Evaluation, Pricing & Retrieval Calibration
-- **Eval harness staleness (fixed 2026-12-05):** API mode now ingests its own `eval-<sha>-<name>.pdf` copies (never the seeded demo rows), ignores `is_demo` documents, reprocesses anything it reuses and fails loudly if ingestion does not finish. That alone moved API Hit@5 from 38.1% to 57.1%.
-- **Remaining API-vs-offline gap (57.1% vs 90.5%):** measured, not guessed. The local embedding provider is a hashed bag-of-words (no neural model in the repo), so cosines on relevant chunks sit at 0.00–0.15 while `LOCAL_MIN_SIMILARITY=0.12`, and the score does not separate answerable from unanswerable questions (`0.153` on an unanswerable vs `0.037` on an answerable). Postgres `websearch_to_tsquery` AND-semantics also yields zero strict lexical rows for most questions, so `_has_strong_lexical_match` (needs 2 of the question's content tokens in one row) rejects the relaxed hits. Next: either add a neural local embedder / real embeddings key, or replace the absolute cosine floor with a rank-margin abstain gate — both must be validated on the 9 unanswerable questions so precision does not regress.
-- **Live-provider evaluation (`evals/run_evals.py --mode api`):** API eval harness was exercised end-to-end on the running local stack (2026-12-05 smoke run). **Still left:** run a stable/controlled real-provider pass and refresh committed `evals/report.md` + `evals/report.png` as the canonical live baseline (smoke result was noisy/provider-sensitive).
-- **Tune abstention & semantic retrieval:** Unanswerable abstention in offline mode is `66.7%` (false-abstain `0.0%`). A stricter lexical-match gate was prototyped in `evals/run_evals.py` but regressed answerable retrieval on this small synthetic dataset; **not committed**. Next: tune against real/provider evals and/or neural embeddings + `RERANKER=local`.
-- **Populate `backend/prices.json`:** **Done (baseline).** Added per-1M-token USD entries (free/local/fake models at `0`, plus common hosted model placeholders/rates). Verify/adjust rates for the exact deployed production models before relying on spend caps/badges.
+### Priority 1 — M8 Operations (`blocked`: requires a Docker host)
+- **Compose end-to-end validation (`R-18`):** No Docker daemon is installed locally, so `docker-compose.yml` (`make up`, container healthchecks, Postgres/Alembic migration ordering on boot, Nginx TLS termination, `COOKIE_SECURE=true`, graceful worker shutdown, and SSE client-disconnect load testing) has not been exercised in containers yet.
+- **Scheduled backups & restore drill:** `make backup` and `make restore` work manually; scheduling via cron/systemd/compose sidecar with an automated restore drill and measured RPO/RTO remains.
+- **Observability & metrics:** Add `/metrics` (request latency histograms, ingest queue depth/failures, provider errors/retries, storage bytes), standardize structured JSON logs around `X-Request-ID`, and wire hosted error tracking if needed.
 
-### Priority 2 — Workspace Parity & UX Polish
-- **N-way multi-doc comparison:** Compare is still limited to pairs (with MD/PDF export). Extend to 3+ documents if the workflow needs it.
-- **Multi-file Summary + export E2E:** Covered for Summary scope toggling, Outline all-files aggregation and Compare export; Chat/Summary PDF *download bytes* are still only exercised through the backend export tests, not Playwright.
+### Priority 2 — M9 Configuration Hardening (`planned`)
+- **API-key write throttling (`R-09`):** Throttle `api_keys.last_used_at` updates instead of writing/committing on every authenticated request.
+- **Key prefix migration (`R-13`):** Transition API keys from `dm_` to `rc_` with a deprecation compatibility window; optionally add CSRF token protection on `POST /auth/refresh`.
+- **Fail-fast model config (`R-14`):** Require explicit chat/fast/embedding model names at startup whenever running outside `fake` providers.
 
-### Priority 3 — Production Deployment & Shared-Access Hardening
-- **Backups are manual.** `make backup` works and a restore has been verified, but nothing schedules it; add a cron/systemd timer or a `pg_dump` sidecar with the same retention on the deployment host.
-- **Production Compose deployment (`make up`):** Docker is not available in this environment, so Compose runtime could not be validated here. `docker-compose.yml` exists; next step is to validate `make up` end-to-end on a Docker host (Nginx static frontend, multi-worker uvicorn, arq, Postgres, Redis, MinIO S3).
-- **HTTPS / TLS & secure cookies:** Terminate TLS via Caddy/Nginx/Cloudflare Tunnel before exposing beyond trusted local Wi-Fi, and enable `COOKIE_SECURE=true` + restricted `CORS_ORIGINS`.
-- **Shared-instance quota guardrails:** When guests share the host's configured API key (`OPENCODE_API_KEY`), add an optional access passcode/invite check or tighter global guest spend/request caps to prevent quota exhaustion on public/shared networks.
-
-
-## Work Log (2026-12-05, local) — account lifecycle, tracing, backups
-
-- **Export**: `GET /auth/me/export` returns one JSON file (account, documents with metadata, conversations with messages, extractions, summaries, collections, usage totals). `EXPORT MY DATA` in the account panel downloads it.
-- **Delete**: `DELETE /auth/me` removes rows (messages, conversations, banks, extractions, collections, API keys, model settings, ledger, documents) then the stored files, clears the refresh cookie and returns the count. `DELETE ACCOUNT` asks twice in the panel ("cannot be undone") and lands on a fresh guest session.
-- **Revocation bug fixed**: `get_current_user` never checked that the token's user still exists, so a deleted account's access token kept working for its full 15 minutes. It now loads the user and returns 401 when missing — covered by the lifecycle test and verified live (`/usage` and `/documents` return 401 right after deletion).
-- **Tracing**: every response carries `X-Request-ID` (inbound id reused), structured logs bind it via `structlog.contextvars`, and a 500 response includes `error.request_id` so a user can quote one id. The unhandled-error log records request id, method, path and exception type only — never bodies or document text.
-- **Backups**: `scripts/backup.sh` (also `make backup`) writes `recto.dump` (custom format, pgvector DDL excluded), `storage.tar.gz` and a `manifest.txt` with sizes and a sha256, then prunes to `BACKUP_KEEP` runs. `scripts/restore.sh` (also `make restore`) refuses to target the configured live database, verifies the pgvector extension before touching anything rather than leaving a half-built schema, and prints row counts afterwards. Verified end to end: backup → restore into a scratch database → identical counts (101 users, 31 documents, 303 chunks, 290 messages), storage archive extracts 41 files.
-
-## Work Log (2026-12-05, local) — email delivery and verification
-
-- `app/services/email.py`: one `send_email` behind three providers — `smtp` (stdlib `smtplib`), `resend` (HTTP, `httpx`), and `console` (development: logs the message and keeps it in an in-memory outbox). No new dependency; nothing raises into a request, a failed send just returns False.
-- Email verification: `users.email_verified_at` / `email_verify_hash` / `email_verify_expires_at` (migration `0009`), `POST /auth/verify/request` (60 s cooldown) and `POST /auth/verify` (single use, expires in 24 h), `verification_sent` on register, `email_verified` on `/usage`. Registration still works with no mail account — verification is soft, it only matters for reset delivery.
-- Password reset now emails the link whenever a provider is configured and never returns the token then; with no provider it keeps the development inline-token behaviour. `POST /auth/password/forgot` also has a 60 s per-address Redis cooldown so it cannot be used to spray mail.
-- UI: the account panel shows `EMAIL VERIFIED` / `EMAIL NOT VERIFIED` with a `VERIFY EMAIL` button, and `/?verify=<token>` confirms the address, strips the query string and opens the panel with a confirmation.
-- Verified live against a server started with `EMAIL_PROVIDER=console`: register → link in the log → verify (usage flips to `email_verified: true`, reuse 400) → forgot (`delivered: true`, `reset_token: null`) → reset from the emailed link → old password 401, new password 200.
-
-## Work Log (2026-12-04, local) — password reset
-
-- `POST /auth/password/forgot` mints a single-use reset token (sha256 stored, 30 min TTL, same response for unknown emails) and `POST /auth/password/reset` sets the new password, signs the caller in and bumps `users.session_version` so refresh tokens from before the reset stop working. Migration `0008_password_reset`.
-- Account modal: `FORGOT PASSWORD?` on the sign-in tab → email → new password + confirmation, with a mismatch check and an 8 character minimum. A `?reset=<token>` link opens the new-password form directly and cleans the query string once used.
-- Development builds return the token because no email provider is configured yet; production returns nothing and logs a warning. Adding an email provider later only fills in that branch (email verification can use the same plumbing).
-- Verified live in Chromium: register → forgot → `RESET LINK READY` → new password → dialog closes signed in → old password 401, new password 200, reused/bogus token 400. Tests: `test_password_reset_flow` (claims enumeration safety, single use, stale refresh rejection) and two e2e specs.
-
-## Work Log (2026-12-04, local) — auth pass
-
-- Registration and login were verified working against the API and in a real browser, which exposed the actual defects: the Account modal looked identical before and after signing in (no email, no sign-out), and anything uploaded as a guest was left behind on the guest session when you created an account.
-- `POST /auth/register` now claims the caller's guest content (documents, chunks, conversations, extractions, question banks, collections) when the request carries a guest token, and returns the counts; signing in to an existing account never merges. `GET /usage` returns `email`, and the Account modal shows `SIGNED IN AS <email>` with `SIGN OUT` (which drops both tokens and starts a fresh guest) plus a success notice when files were moved.
-- Verified live end to end in Chromium: guest upload → register → the file is in the new account, modal shows `SIGNED IN AS … · 1 UPLOADED FILE MOVED TO IT`; sign out returns to a guest without that file; signing back in restores it; a wrong password shows `Invalid credentials`. Added `backend` test for claiming/tenancy/`usage.email` and `e2e/auth.spec.ts` for the signed-in state and sign-out.
-
-## Work Log (2026-12-04, local) — Android phone pass
-
-- Audited the app at **360×740** (Galaxy-class) and **412×915** (Pixel-class) in a live browser and fixed what the measurements showed: header collision at 360px (brand wordmark now hides under 640px, actions compact to 40px), Page Map legend clipping (wraps), page-nav row wrapping (label is `nowrap`, arrows compact), EXTRACT being scrolled out of the mobile tab strip (helpers now a 3×2 grid of 44px tabs), and the layout being cut by Android's URL bar (`dvh` heights with `vh` fallback + `interactive-widget=resizes-content` + safe-area padding on the sheet). Page tiles are 44px wide and the back/theme buttons 40px on phones.
-- Verified by measurement at both widths: `document.body.scrollWidth === viewport width` on all six tabs, no element escaping its container, header has no overlapping children, tab targets are 44px, and the workspace root equals the visual viewport height.
-
-## Work Log (2026-12-04, local) — workspace gaps
-
-- **Extract tab shipped:** `features/extract/Extract.tsx` wires the existing extraction API into the workspace: INVOICE / CONTRACT / CUSTOM chips, a custom schema builder (name, type, description rows), RUN, per-field value + confidence squares + verified page chip + quote, a hatched warning for unverified quotes, and CSV/JSON export. Reachable from the tab strip and `⌘K`.
-- **Project-wide Outline:** `ALL N FILES` in the Outline tab loads every ready project file's pages on demand, groups sections and detected figures by file, and jumps into the right document/page.
-- **E2E coverage:** new `e2e/extract_project.spec.ts` covers the extract flow (incl. request payload + CSV export request), Compare `EXPORT MD`, and Outline `ALL FILES` inside a project — 12 Playwright tests now, up from 9.
-- **Mobile audit at 390×844 (live preview):** fixed the PDF page being clipped horizontally (`Viewer.tsx` wrapper `max-w-full`), the EXTRACT tab being pushed out of the visible tab strip (all six tabs now fit with tighter mobile padding), and the Library header's `SETTINGS · model` chip overflowing the bar (truncated). Verified by screenshot at 390px: header, page map, bottom-sheet tabs, Extract panel and library all lay out without overflow.
-- **Live-provider eval pass (30 questions, `--mode api`):** completed against the local stack — 38.1% Hit@5, 0.381 MRR, **100% citation validity**, 94.7% supported-claim rate, 88.9% abstention accuracy, 38.1% false-abstain, 3820 ms median, $0.000. Reproduces the earlier smoke exactly, so it is a stable measurement, but it is far below the 90.5% offline Hit@5. Canonical `evals/report.md` / `report.png` were **not** overwritten (offline baseline restored); the live parity gap is the next retrieval investigation.
-
-## Work Log (2026-12-04, local)
-
-- **Multi-file Summary caching:** `POST /api/v1/summaries/multi` now serves repeat requests from Redis (`services/cache.py`) with `cached: true`, keyed by owner + sorted document fingerprints + model + `prompt_version` + title, TTL `SUMMARY_CACHE_TTL_SECONDS` (86400). `refresh: true` regenerates; `POST /documents/{id}/reprocess` and `DELETE` clear the owner's `msum:` keys. Cache failures degrade to a normal generation. Verified live: first call `cached=false`, repeat `cached=true`, reordered ids still a hit, refresh regenerates, 0 `msum:` keys remain after deleting the documents.
-- **Compare exports:** new `POST /api/v1/compare/export` (`format=md|pdf`) with `build_compare_markdown` / `build_compare_pdf` in `services/pdf_export.py`, plus `EXPORT MD` / `EXPORT PDF` buttons in `Compare.tsx`. Verified live: Markdown report content and a 68 KB `%PDF` response.
-- Re-ran checks after the change: `ruff` clean, `pytest -q` **96 passed** (incl. new cache-hit/refresh and compare-export tests), frontend `lint` clean, Vitest **12 passed**, `npm run build` clean.
-
-## Work Log (2026-12-05, local)
-
-- Re-ran full local verification: `ruff` clean, `pytest -q` **95 passed**, frontend lint clean, Vitest **12 passed**, frontend build clean.
-- Populated `backend/prices.json` with per-1M-token USD entries for configured/free models and common hosted model IDs (previously `{}`) so cost accounting has a real lookup table.
-- Exercised live API eval harness against the running local stack (`PYTHONPATH=backend .venv/bin/python evals/run_evals.py --mode api`). Run completed end-to-end but results were provider-sensitive/noisy vs offline baseline; did **not** overwrite committed canonical `evals/report.md` / `evals/report.png`.
-- Prototyped a stricter offline lexical-abstention guard in `evals/run_evals.py`; it improved some unanswerable cases but regressed answerable retrieval on the small synthetic dataset, so the experiment was reverted (not committed).
-- **Not completed in this pass (blocked/remaining):** canonical live-provider eval refresh, multi-file summary caching (partial local attempt reverted), Outline all-files aggregation + Compare export, extraction UI surface, new Playwright E2E cases + mobile audit, Docker Compose/TLS/shared-access hardening validation (no Docker in this environment).
+### Priority 3 — Post-M7 Eval & UX Follow-ups
+- **Commercial cloud embedding & paid-tier run:** Configure `OPENAI_API_KEY` / `GEMINI_API_KEY` to benchmark dense semantic embeddings (`MIN_SIMILARITY=0.30`) and live billed provider invocations (`prices.json` dollar estimates in M7 are token projections).
+- **Format-aware CrossEncoder gating:** Add lexical/tabular fallback or hybrid thresholding if enabling `RERANKER=local` (`ms-marco-MiniLM-L-6-v2`) in production so short key-value/XLSX tables with negative logits do not suffer the `26.0%` false-abstain rate seen at `RERANK_MIN_SCORE=0.0`.
+- **Dataset expansion (`125 -> >=200` Q) & parallel claim batching:** Top up remaining ~75 adversarial cases toward the original `R-17` target, and consider parallelizing `>6`-claim entailment batches (`~8.0 s` p50 latency).
+- **Browser E2E & workspace polish:** Re-run Playwright E2E against M6/M7 component status UI and M7 multi-format viewers; optionally add N-way (`3+` doc) compare and shared-instance guest access passcodes.

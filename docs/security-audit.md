@@ -33,9 +33,9 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 | Random storage keys, sanitised display names | present |
 | Inline unsafe types forced to attachment + `nosniff` + sandbox CSP | present |
 | No URL fetching (SSRF) | present |
-| Decompressed size / entry-count cap for OOXML | **missing** (R-06) |
-| Parser wall-clock timeout | **missing** for in-process parsers (R-07) |
-| Bounded conversion concurrency (PPTX preview) | **missing** (R-10) |
+| Decompressed size / entry-count cap for OOXML | done (`M3`: `services/sandbox.py`, see `docs/m3-ingestion-security.md`) |
+| Parser wall-clock timeout | done (`M3`: `services/parse_runner.py` child-process kill + `DocumentRejected`) |
+| Bounded conversion concurrency (PPTX preview) | done (`M3`/`M4`: ingest preview + 2-way semaphore + process-group `soffice` kill) |
 | Malware scanning | not implemented (documented, not required for v1) |
 
 ## 4. Authentication and session lifecycle
@@ -82,7 +82,7 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 
 ## 7. Prioritised security actions
 
-1. **M3** — decompression and parser timeouts (availability of the whole tenant pool).
+1. **M3** — decompression and parser timeouts (**done**, see [docs/m3-ingestion-security.md](m3-ingestion-security.md)).
 2. **M5** — authorization matrix + single visibility predicate (**done**, see [docs/authorization-matrix.md](authorization-matrix.md)).
-3. **M2** — never present unverified claims as grounded (integrity, not access).
+3. **M2 / M6** — hybrid claim verification & component-level coverage (`verify.py`, `entailment.py`, `coverage.py`) (**done**).
 4. **M9** — CSRF token for refresh, key prefix, metadata write throttling.

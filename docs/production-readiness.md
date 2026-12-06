@@ -57,16 +57,16 @@ Minimum viable set before launch: request latency histogram, ingest job success/
 | Worker health check | missing |
 | SSE disconnect → cancel generation | partial (heartbeats stop on disconnect; provider cancellation not load-tested) |
 | Idempotent ingest | done (verified in worker tests) |
-| Poison-file handling | missing (R-07: no parser timeout, blind retries) |
+| Poison-file handling | done (`M3`: `parse_runner` child timeout + `DocumentRejected` non-retry, see `docs/m3-ingestion-security.md`) |
 
 ## Data lifecycle
 
 | Item | Status |
 |---|---|
 | DB cascade on delete (documents → pages/chunks/messages…) | done |
-| Physical file delete on document delete | done but order-inverted (R-08) |
+| Physical file delete on document delete | done (`M4`: `storage_gc` intent queue + `arq` drainer, see `docs/m4-storage-consistency.md`) |
 | Account deletion (rows then files, per-file tolerance) | done |
-| Orphan detection/GC | missing (R-08) |
+| Orphan detection/GC | done (`M4`: `scripts/storage_reconcile.py` dry-run/repair reconciler + `0010_storage_gc`) |
 | Guest expiry purge | done (worker job) |
 
 ## Launch checklist
@@ -75,5 +75,6 @@ Minimum viable set before launch: request latency histogram, ingest job success/
 2. Restore the latest backup into a scratch database; diff row counts.
 3. Install the nightly backup timer and run one drill.
 4. Wire error tracking + the minimum metrics set.
-5. Ship M3 (resource bounds) before exposing uploads to untrusted users.
-6. Re-run the expanded evaluation (M7) and publish per-provider numbers.
+5. ~~Ship M3 (resource bounds)~~ — **done** (`docs/m3-ingestion-security.md`).
+6. ~~Re-run the expanded evaluation (M7)~~ — **done** (`docs/m7-evaluation-hardening.md`, 125-Q offline/CrossEncoder + 60-Q live `opencode-go`; paid `OPENAI_API_KEY`/`GEMINI_API_KEY` cloud embeddings still pending keys).
+7. Ship M9 configuration hardening (`R-09`, `R-13`, `R-14`).

@@ -30,8 +30,8 @@ Asking an LLM about a 40-page contract or a 200-page report gives you plausible 
 - The **Page Map** shows every page as a tile: `MATCHED` (used in the answer), `WARM` (retrieved but unused), `VIEWING` (open in the viewer), with a legend and keyboard navigation.
 - The **viewer** renders the original PDF through pdf.js with highlight overlays at the cited bounding boxes; clicking a citation chip scrolls the page and flashes the exact passage. Non-PDF files get a text viewer with the cited character range marked.
 - **Evidence Used** cards list the retrieved passages with page numbers; the **Evidence Inspector** shows the verified source, the before/after context, and per-sentence claim support.
-- A **grounding pill** (`GROUNDED 2/3 CLAIMS`) and dashed underlines with a `NO SOURCE` tag mark unsupported sentences.
-- **Abstention**: when the best evidence is too weak, it skips the model, shows `NOT FOUND IN THIS DOCUMENT`, charges nothing, and still lights the closest pages.
+- A **grounding pill** (`GROUNDED 2/3 CLAIMS` + 6 explicit component statuses: `supported | partial | unsupported | not_answerable | verification_failed | failed`), dashed underlines with `NO SOURCE` / `NOT SUPPORTED` / `UNVERIFIED` tags, and hybrid claim entailment mark unsupported or partly supported statements cleanly instead of hiding them.
+- **Multi-part decomposition & abstention**: complex questions decompose into traceable components (`c1..c5`) merged into a bounded shared candidate pool so supported parts survive even when missing components abstain (`NOT FOUND IN THIS DOCUMENT` when nothing clears calibration).
 - **General questions still work**: greetings, "who are you", or general knowledge go straight to the model with no citations and no document restriction (`CHAT_ALLOW_GENERAL=false` forces document-only answers). Routing is deterministic for obvious greetings and identity questions, then classified by the fast model using conversation history.
 
 ### Summarize and extract
@@ -91,7 +91,7 @@ Streaming uses SSE over POST with events for status, page heat, sources, tokens,
 
 **Chunking** is structure-aware: ~500 tokens with 50 overlap, split on paragraph then sentence boundaries (never mid-sentence), tables kept whole, headings promoted to section titles, and every chunk stores page range, character offsets and normalised bounding boxes. Embedding input carries a contextual header (`document name > section title`).
 
-**Data model:** users, api_keys, documents, doc_pages, chunks, conversations, conversation_documents, messages, extractions, summaries, collections, question_banks, question_bank_items, user_model_settings, usage_ledger — all UUID-keyed, all cascading on delete, one Alembic migration per milestone (nine so far).
+**Data model:** users, api_keys, documents, doc_pages, chunks, conversations, conversation_documents, messages, extractions, summaries, collections, question_banks, question_bank_items, user_model_settings, storage_gc, usage_ledger — all UUID-keyed, all cascading on delete, one Alembic migration per milestone (ten so far).
 
 ### Cost control
 Every LLM and embedding call is metered into `usage_ledger` and priced from `prices.json`; unknown models show a dash instead of a fake number. Daily caps (`USER_DAILY_COST_CAP_USD`, `GUEST_DAILY_COST_CAP_USD`) are checked before spending, and a breach returns `429 budget_exceeded`.
@@ -110,9 +110,11 @@ Every LLM and embedding call is metered into `usage_ledger` and priced from `pri
 
 ## 6. Evals
 
-`evals/dataset.jsonl` holds 30 questions over the three demo documents (including unanswerable ones). `make eval` runs them against the real providers and writes `evals/report.md` plus a chart; a fake-provider subset runs in CI to guard the pipeline. It measures retrieval Hit@5 and MRR on gold pages, citation validity, supported-claim rate, abstention accuracy, latency and cost.
+`evals/dataset.jsonl` holds **125** independently labelled questions across 12 synthetic corpus documents covering 20 question types and 8 formats (PDF, table PDF, Tesseract OCR PDF, DOCX, XLSX, PPTX, TXT, multi-format), alongside **76** labelled claims in `evals/claims.jsonl`. `make eval-gate` runs the deterministic CI regression gate, and `make eval-live` runs a 60-question stratified live benchmark.
 
-Latest offline baseline (local embeddings + fake LLM): **90.5% Hit@5**, **0.803 MRR**, **0.0% false abstention**, **55.6% abstention accuracy on unanswerable questions**, median latency **23 ms**.
+Latest M7 baselines:
+- **Offline Lexical (125 Q, `local` + `fake`)**: **98.1% Hit@5**, **100.0% Hit@10**, **0.890 MRR**, **0.0% false abstain**, **85.7% abstention accuracy**, **20.9 ms** median latency.
+- **Live (`local` + `opencode-go`, 60 Q)**: **100.0% Hit@5**, **0.914 MRR**, **93.3% answer coverage**, **100.0% partial-answer accuracy**, **76.7% fully grounded accuracy** (`0` false fully grounded), **91.8% supported claims**, **100.0% citation validity**, **15.3 s** median latency; **93.4%** hybrid claim verifier accuracy (`0.0%` false support).
 
 ---
 
