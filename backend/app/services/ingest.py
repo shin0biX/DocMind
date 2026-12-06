@@ -30,6 +30,14 @@ from app.services.parsers import (
     sniff_bytes,
     virtual_pages,
 )
+from app.services.sandbox import (
+    ZIP_MIMES,
+    DocumentRejected,
+    check_page_limit,
+    check_text_size,
+    validate_archive_bytes,
+    validate_archive_path,
+)
 from app.services.text_structure import structure_text
 
 OCR_PROMPT = (
@@ -108,6 +116,10 @@ def validate_upload(
         raise ValueError("Extension does not match content")
     if mime == "application/pdf":
         check_pdf_limits(data, max_pages=max_pages)
+    if mime in ZIP_MIMES:
+        # OOXML is a ZIP: reject entry-count and decompression bombs before the
+        # file is stored or handed to python-docx/pptx/openpyxl.
+        validate_archive_bytes(data)
     return mime
 
 
@@ -633,6 +645,96 @@ async def vision_ocr_image(path: str) -> list[PageText]:
     ]
 
 
+def _pages_from_payload(payload: dict) -> list[PageText]:
+    return [
+        PageText(
+            page_no=int(item["page_no"]),
+            text=str(item.get("text") or ""),
+            width=item.get("width"),
+            height=item.get("height"),
+            words=item.get("words"),
+            is_scanned=bool(item.get("is_scanned")),
+            ocr_applied=bool(item.get("ocr_applied")),
+            ocr_failed=bool(item.get("ocr_failed")),
+        )
+        for item in payload.get("pages", [])
+    ]
+
+
+async def parse_bounded(
+    path: str,
+    mime_type: str,
+    *,
+    timeout: float | None = None,
+    max_pages: int | None = None,
+) -> list[PageText]:
+    """Parse a document in a killable child process with resource bounds.
+
+    A normal parse costs one process spawn. The alternative — parsing in the
+    worker thread — cannot be interrupted, so a malformed file could hold a
+    worker slot until the job timeout and then be retried twice more.
+    """
+    import asyncio
+    import json
+    import os
+    import sys
+
+    if mime_type in ZIP_MIMES:
+        await asyncio.to_thread(validate_archive_path, path)
+
+    deadline = timeout or float(settings.parse_timeout_seconds)
+    backend_dir = str(Path(__file__).resolve().parents[2])
+    # Keep the parent's working directory so relative .env/settings resolve the
+    # same way in the child as they did in the worker.
+    working_dir = str(Path.cwd())
+    fd, out_path = tempfile.mkstemp(prefix="recto-parse-", suffix=".json")
+    os.close(fd)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = backend_dir + (
+        os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+    )
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "app.services.parse_runner",
+        path,
+        mime_type,
+        out_path,
+        cwd=working_dir,
+        env=env,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        try:
+            _stdout, stderr = await asyncio.wait_for(proc.communicate(), deadline)
+        except TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise DocumentRejected(
+                "parse_timeout",
+                f"Parsing did not finish within {deadline:.0f}s and was stopped",
+            ) from None
+        payload = json.loads(Path(out_path).read_text() or "{}") if Path(out_path).exists() else {}
+        if proc.returncode == 3 and "error" in payload:
+            detail = payload["error"]
+            raise DocumentRejected(
+                str(detail.get("code") or "parse_failed"),
+                str(detail.get("message") or "Document could not be parsed"),
+            )
+        if proc.returncode != 0 or "pages" not in payload:
+            tail = (stderr or b"").decode("utf-8", "ignore").strip()[-200:]
+            raise DocumentRejected(
+                "parse_failed", f"Document could not be parsed{(' : ' + tail) if tail else ''}"
+            )
+        pages = _pages_from_payload(payload)
+        check_page_limit(pages, limit=max_pages)
+        check_text_size(sum(len(page.text) for page in pages))
+        return pages
+    finally:
+        Path(out_path).unlink(missing_ok=True)
+
+
 def parse_document(path: str, mime_type: str) -> list[PageText]:
     """Dispatch non-PDF, non-image document parsing by verified MIME type."""
     if mime_type == MIME_BY_EXT[".docx"]:
@@ -668,6 +770,7 @@ __all__ = [
     "MIME_BY_EXT",
     "PRESENTATION_MIMES",
     "ocr_presentation",
+    "parse_bounded",
     "parse_delimited",
     "parse_doc",
     "parse_document",

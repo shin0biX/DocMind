@@ -8,7 +8,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 |---|---|---|---|---|---|
 | M1 | Claim verification foundation | R-01 | **done** | — | M |
 | M2 | Entailment, invalid-marker cleanup, partial answers | R-02, R-03, R-04 | **done** | M1 | L |
-| M3 | Ingestion resource bounds | R-06, R-07, R-10, R-12 | planned | — | L |
+| M3 | Ingestion resource bounds | R-06, R-07, R-10, R-12 | **done** | — | L |
 | M4 | Storage consistency and cleanup | R-08, R-11 | planned | migration | M |
 | M5 | Authorization test matrix | R-15, R-16 | planned | — | M |
 | M6 | Retrieval/abstention calibration | R-05 | planned | M2 (for scoring), eval set | M |
@@ -40,15 +40,18 @@ Replaces "sentence has a marker" with "sentence is supported by the text of the 
 
 **Residual (R-04b):** multi-part questions are not decomposed into sub-questions, so retrieval can still miss half of a two-part question. The answer is now explicit about which of its statements the evidence does not support, but an unsupported half that the model never mentions is not detectable. Tracked for M6/M7 (retrieval calibration and the rebuilt evaluation set).
 
-## M3 — Ingestion resource bounds
+## M3 — Ingestion resource bounds ✅ done
 
-- Reject archives whose declared uncompressed size or entry count exceeds `MAX_UNCOMPRESSED_MB` / `MAX_ZIP_ENTRIES` (R-06).
-- Move parsing into a process pool with `wait_for(parse_timeout)`; timeout → `failed` with a readable error, no blind retry (R-07).
-- Generate PPTX previews during ingest or behind a bounded semaphore (R-10).
-- Make the guest file cap transactional (R-12).
-- Sheet/cell and page caps for XLSX/PDF where missing.
+Full detail in `docs/m3-ingestion-security.md`.
 
-**Acceptance:** crafted zip bomb, 200 k-entry archive, 20-minute parse, and 12 concurrent preview requests each produce a bounded, readable failure while the worker keeps serving other jobs.
+- **Archives** (R-06): `services/sandbox.py` validates ZIP-based OOXML at upload and again before parsing. Entry count, declared total, per-entry size and encryption are rejected first; every member is then streamed and counted against the real budget, so a forged central directory cannot pass. Configurable: `MAX_ARCHIVE_ENTRIES=2000`, `MAX_ARCHIVE_UNCOMPRESSED_MB=200`, `MAX_ARCHIVE_ENTRY_MB=50`.
+- **Parser isolation** (R-07): parsing runs in a child process (`services/parse_runner.py`) with `asyncio.wait_for`; a timeout kills the process and becomes `parse_timeout`. `DocumentRejected` is handled before the generic branch, so the job returns successfully and arq does not retry a permanent resource failure.
+- **Previews** (R-10): generated during ingest, best-effort, and the on-demand path is behind a 2-way semaphore plus `PREVIEW_TIMEOUT_SECONDS`.
+- **Guest quota** (R-12): count + insert inside a transaction holding `pg_advisory_xact_lock(hashtext('guest-upload:<user>'))`.
+- **Grid and page bounds:** `MAX_XLSX_SHEETS=50`, `MAX_XLSX_ROWS_PER_SHEET=20000`, `MAX_XLSX_CELLS=200000`; `MAX_PAGES` enforced after any parse (including virtual pages); extracted text capped against the archive budget.
+- **Stable codes:** `archive_entries`, `archive_uncompressed_size`, `archive_entry_size`, `archive_corrupt`, `archive_encrypted`, `xlsx_sheets|rows|cells`, `page_limit`, `extracted_text_size`, `parse_timeout`, `parse_failed`. Upload rejections return `{"error": {"code", "message"}}` with HTTP 413.
+
+**Verified (2026-12-06):** 18 focused tests covering each bound, forged sizes, malformed archives, nested archives, timeout kill, normal DOCX/XLSX parses, and a worker run that leaves a rejected document `failed` with no pages or chunks; full suite 162 passed. Not verified: concurrent guest uploads under load, and true cancellation of an in-flight LibreOffice thread.
 
 ## M4 — Storage consistency
 

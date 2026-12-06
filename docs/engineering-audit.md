@@ -71,6 +71,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-06 — Compressed upload size is capped; decompressed size is not
 
+- **Status:** fixed in M3 (2026-12-06) — `services/sandbox.py` streams every archive member against configurable entry/size ceilings; declared sizes are only a pre-check. See `docs/m3-ingestion-security.md`.
 - **Severity:** High
 - **Category:** Ingestion security
 - **Location:** `backend/app/services/parsers.py::parse_docx`, `::parse_pptx`, `::parse_xlsx`; `ingest.read_upload_bounded`
@@ -83,6 +84,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-07 — In-process parsers have no timeout and cannot be cancelled
 
+- **Status:** fixed in M3 (2026-12-06) — parsing runs in a child process (`services/parse_runner.py`) that is killed at `PARSE_TIMEOUT_SECONDS`; rejections are permanent and never retried.
 - **Severity:** High
 - **Category:** Reliability / DoS
 - **Location:** `backend/app/worker.py` (`asyncio.to_thread(ingest.parse_pdf …)`), `parsers.py`
@@ -119,6 +121,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-10 — PPTX preview endpoint performs unbounded server-side conversion
 
+- **Status:** fixed in M3 (2026-12-06) — previews are generated during ingest and the request path is bounded by a 2-way semaphore plus `PREVIEW_TIMEOUT_SECONDS`.
 - **Severity:** Medium
 - **Category:** DoS / resource control
 - **Location:** `backend/app/routers/documents.py::get_pdf_preview`, `services/slides.convert_office_to_pdf`
@@ -142,6 +145,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-12 — Guest upload quota is racy
 
+- **Status:** fixed in M3 (2026-12-06) — the count and insert run inside a transaction holding a per-user advisory lock. A concurrent-upload race test was not written (see the M3 residual risks).
 - **Severity:** Low
 - **Category:** Abuse control
 - **Location:** `backend/app/routers/documents.py::upload_documents`

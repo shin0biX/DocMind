@@ -335,17 +335,34 @@ def parse_pptx(path: str) -> list[PageText]:
 
 
 def parse_xlsx(path: str) -> list[PageText]:
+    from app.services.sandbox import DocumentRejected
     from openpyxl import load_workbook
 
     wb = load_workbook(path, read_only=True, data_only=True)
     blocks: list[str] = []
     try:
+        if len(wb.worksheets) > settings.max_xlsx_sheets:
+            raise DocumentRejected(
+                "xlsx_sheets",
+                f"Workbook has {len(wb.worksheets)} sheets; the limit is {settings.max_xlsx_sheets}",
+            )
+        total_cells = 0
         for sheet in wb.worksheets:
             blocks.append(f"## Sheet: {sheet.title}")
-            rows = [
-                ["" if cell is None else str(cell) for cell in row]
-                for row in sheet.iter_rows(values_only=True)
-            ]
+            rows: list[list[str]] = []
+            for row_no, row in enumerate(sheet.iter_rows(values_only=True), start=1):
+                if row_no > settings.max_xlsx_rows_per_sheet:
+                    raise DocumentRejected(
+                        "xlsx_rows",
+                        f"Sheet '{sheet.title}' exceeds {settings.max_xlsx_rows_per_sheet} rows",
+                    )
+                total_cells += len(row)
+                if total_cells > settings.max_xlsx_cells:
+                    raise DocumentRejected(
+                        "xlsx_cells",
+                        f"Workbook exceeds {settings.max_xlsx_cells} cells",
+                    )
+                rows.append(["" if cell is None else str(cell) for cell in row])
             # Split very tall spreadsheets into 50-row table chunks so chunks stay bounded.
             non_empty = [r for r in rows if any(c.strip() for c in r)]
             if not non_empty:

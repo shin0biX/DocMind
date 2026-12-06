@@ -81,6 +81,20 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 100
     max_pages: int = 300
+    # Archive and parser bounds. OOXML files are ZIP archives, so a small upload
+    # can expand to gigabytes or contain hundreds of thousands of entries. Every
+    # member is streamed against these limits; declared sizes are only a first pass.
+    max_archive_entries: int = 2000
+    max_archive_uncompressed_mb: int = 200
+    max_archive_entry_mb: int = 50
+    # Spreadsheets are grids: rows and cells are bounded so a 5 MB workbook with
+    # a million formatted rows cannot occupy the worker.
+    max_xlsx_sheets: int = 50
+    max_xlsx_rows_per_sheet: int = 20000
+    max_xlsx_cells: int = 200000
+    # Parsing runs in a child process that is killed at this deadline.
+    parse_timeout_seconds: int = 120
+    preview_timeout_seconds: int = 90
     guest_max_files: int = 10
     guest_max_upload_mb: int = 50
     guest_max_pages: int = 100

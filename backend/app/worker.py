@@ -24,7 +24,7 @@ from app.models import (
     User,
 )
 from app.providers.embeddings import get_embedding_provider
-from app.services import ingest
+from app.services import ingest, sandbox
 from app.services.budget import compute_cost
 from app.services.chunking import attach_provenance, chunk_pages, count_tokens
 from app.services.model_config import apply_llm_config, load_user_llm_config, user_llm_context
@@ -96,11 +96,15 @@ async def process_document(ctx, document_id: str):
             with suppress(Exception):
                 await storage.delete(f"{doc.storage_key}.preview.pdf")
             data = await storage.get(doc.storage_key)
+            if doc.mime_type in sandbox.ZIP_MIMES:
+                # Defence in depth: the upload path already validated the archive,
+                # but a reprocess parses whatever is in storage now.
+                await asyncio.to_thread(sandbox.validate_archive_bytes, data)
             with tempfile.NamedTemporaryFile(delete=False, suffix=Path(doc.name).suffix) as tmp:
                 tmp.write(data)
                 path = tmp.name
             if doc.mime_type == "application/pdf":
-                pages = await asyncio.to_thread(ingest.parse_pdf, path)
+                pages = await ingest.parse_bounded(path, "application/pdf")
                 scanned = [p for p in pages if p.is_scanned]
                 if scanned:
                     if settings.vision_ocr:
@@ -144,7 +148,7 @@ async def process_document(ctx, document_id: str):
                 doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
                 doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
             else:
-                pages = await asyncio.to_thread(ingest.parse_document, path, doc.mime_type)
+                pages = await ingest.parse_bounded(path, doc.mime_type)
                 if (
                     doc.mime_type in ingest.PRESENTATION_MIMES
                     and any(p.is_scanned for p in pages)
@@ -202,6 +206,16 @@ async def process_document(ctx, document_id: str):
                 ))
             await db.commit()
             await _set_status(db, doc, "ready")
+            if doc.mime_type in ingest.PRESENTATION_MIMES:
+                # LibreOffice conversion is expensive; do it once during ingest
+                # instead of on the first viewer request for every reader.
+                await _cache_presentation_preview(storage, doc, data)
+        except sandbox.DocumentRejected as exc:
+            # Permanent: retrying a resource-exhaustion rejection only repeats it.
+            await db.rollback()
+            current = await db.get(Document, document_id)
+            if current:
+                await _set_status(db, current, "failed", str(exc))
         except Exception as exc:
             await db.rollback()
             current = await db.get(Document, document_id)
@@ -213,6 +227,22 @@ async def process_document(ctx, document_id: str):
                     os.unlink(path)
                 except Exception:
                     pass
+
+
+async def _cache_presentation_preview(storage, doc: Document, data: bytes) -> None:
+    """Best-effort PDF preview cached at upload time, bounded by a deadline."""
+    from app.services.slides import convert_office_to_pdf
+
+    try:
+        pdf_bytes = await asyncio.wait_for(
+            asyncio.to_thread(convert_office_to_pdf, data, Path(doc.name).suffix or ".pptx"),
+            settings.preview_timeout_seconds,
+        )
+    except Exception:
+        return
+    if pdf_bytes:
+        with suppress(Exception):
+            await storage.put(f"{doc.storage_key}.preview.pdf", pdf_bytes)
 
 
 def _failure_message(exc: Exception) -> str:

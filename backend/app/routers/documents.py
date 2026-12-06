@@ -13,6 +13,7 @@ from app.deps import get_current_user
 from app.models import DocPage, Document, User
 from app.services.cache import delete_prefix as cache_delete_prefix
 from app.services.ingest import read_upload_bounded, sha256, validate_upload
+from app.services.sandbox import DocumentRejected
 from app.services.slides import PPT_MIME, PPTX_MIME, convert_office_to_pdf, extract_slide_deck
 from app.services.storage import get_storage
 from app.services.text_structure import display_text
@@ -21,11 +22,13 @@ from arq import create_pool
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from redis.asyncio import Redis
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 _PREVIEW_LOCKS: dict[str, asyncio.Lock] = {}
+# LibreOffice conversions are CPU-heavy; two at a time keeps the API responsive.
+_PREVIEW_SEMAPHORE = asyncio.Semaphore(2)
 
 _INLINE_SAFE_MIMES = {
     "application/pdf",
@@ -105,8 +108,13 @@ async def upload_documents(
                 max_mb=max_mb,
                 max_pages=max_pages,
             )
+        except DocumentRejected as exc:
+            raise HTTPException(
+                status_code=413,
+                detail={"error": {"code": exc.code, "message": exc.message}},
+            ) from None
         except ValueError as exc:
-            raise HTTPException(status_code=415, detail=str(exc))
+            raise HTTPException(status_code=415, detail=str(exc)) from None
         digest = sha256(data)
         existing = await db.execute(
             select(Document).where(Document.user_id == user_id, Document.file_hash == digest)
@@ -115,6 +123,19 @@ async def upload_documents(
         if doc:
             created.append({"id": doc.id, "name": doc.name, "status": doc.status})
             continue
+        if is_guest:
+            # Serialise concurrent uploads from the same guest. Counting and
+            # inserting in one locked transaction closes the race that let a
+            # burst of parallel requests exceed the file cap.
+            await db.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+                {"key": f"guest-upload:{user_id}"},
+            )
+            doc_count = (
+                await db.scalar(
+                    select(func.count()).select_from(Document).where(Document.user_id == user_id)
+                )
+            ) or 0
         if is_guest and doc_count >= settings.guest_max_files:
             raise HTTPException(
                 status_code=429,
@@ -236,9 +257,16 @@ async def get_pdf_preview(
             raw = await storage.get(doc.storage_key)
         except FileNotFoundError:
             raise HTTPException(status_code=404, detail="Document file not found")
-        pdf_bytes = await asyncio.to_thread(
-            convert_office_to_pdf, raw, Path(doc.name).suffix or ".pptx"
-        )
+        try:
+            async with _PREVIEW_SEMAPHORE:
+                pdf_bytes = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        convert_office_to_pdf, raw, Path(doc.name).suffix or ".pptx"
+                    ),
+                    settings.preview_timeout_seconds,
+                )
+        except TimeoutError:
+            pdf_bytes = None
         if not pdf_bytes:
             if cached:
                 return Response(content=cached, media_type="application/pdf")
