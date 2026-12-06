@@ -104,7 +104,7 @@ async def test_s3_storage_operations():
             calls.append(("delete_object", Bucket, Key))
 
     storage = S3Storage.__new__(S3Storage)
-    storage.bucket = "docmind-test"
+    storage.bucket = "recto-test"
     storage._client = _FakeS3()
 
     await storage.check()

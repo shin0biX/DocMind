@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Restore a backup made by scripts/backup.sh.
 #
-#   scripts/restore.sh backups/docmind-20261205-101500 --target postgresql://user:pass@host/db --yes
-#   scripts/restore.sh backups/docmind-20261205-101500 --target ... --yes --with-storage
+#   scripts/restore.sh backups/recto-20261205-101500 --target postgresql://user:pass@host/db --yes
+#   scripts/restore.sh backups/recto-20261205-101500 --target ... --yes --with-storage
 #
 # --target is required and must differ from the configured DATABASE_URL: restoring over the live
 # database by accident is exactly the mistake this guard exists to prevent. Point it at a scratch
@@ -33,7 +33,7 @@ if [ -z "$DIR" ] || [ -z "$TARGET" ] || [ -z "$CONFIRM" ]; then
   echo "usage: scripts/restore.sh <backup-dir> --target <postgres-url> --yes [--with-storage]" >&2
   exit 2
 fi
-[ -f "$DIR/docmind.dump" ] || { echo "no docmind.dump in $DIR" >&2; exit 1; }
+[ -f "$DIR/recto.dump" ] || { echo "no recto.dump in $DIR" >&2; exit 1; }
 
 LIVE="${DATABASE_URL:-$(env_val DATABASE_URL)}"
 LIVE="${LIVE/postgresql+asyncpg:/postgresql:}"
@@ -65,9 +65,9 @@ for ext in vector; do
   fi
 done
 
-echo "restoring $DIR/docmind.dump -> target"
+echo "restoring $DIR/recto.dump -> target"
 # --clean --if-exists makes this repeatable; --no-owner keeps roles from the source out of the way.
-"$RESTORE" --dbname="$TARGET" --clean --if-exists --no-owner --no-privileges "$DIR/docmind.dump"
+"$RESTORE" --dbname="$TARGET" --clean --if-exists --no-owner --no-privileges "$DIR/recto.dump"
 
 if [ "$WITH_STORAGE" = "yes" ]; then
   [ -f "$DIR/storage.tar.gz" ] || { echo "no storage.tar.gz in $DIR" >&2; exit 1; }

@@ -443,7 +443,7 @@ export default function ModelsModal({ open, onClose, onSaved, onOpenAuth, onOpen
                       onClick={() => { onClose(); onOpenApi(); }}
                       className="rounded-lg border border-edge bg-subtle px-3 py-2 font-mono text-[11px] text-ink hover:bg-canvas"
                     >
-                      DOCMIND API KEYS
+                      RECTO API KEYS
                     </button>
                   )}
                   {onOpenAuth && (

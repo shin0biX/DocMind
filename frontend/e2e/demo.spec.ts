@@ -13,7 +13,7 @@ test('guest sees demo answer with lit tiles and evidence highlight', async ({ pa
   );
 
   await page.goto('/');
-  await expect(page.getByText('DOCMIND')).toBeVisible();
+  await expect(page.getByText('RECTO')).toBeVisible();
   await expect(page.getByRole('heading', { name: /30 DAYS/ })).toBeVisible({ timeout: 10000 });
   await expect(page.getByText('GROUNDED 1/1 CLAIMS')).toBeVisible();
   await expect(page.locator('button[aria-label="Page 6"]')).toHaveClass(/bg-evidence/);

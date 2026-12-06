@@ -181,11 +181,11 @@ async def export_compare(body: CompareExportIn, _user_id: str = Depends(get_curr
         return Response(
             md,
             media_type="text/markdown",
-            headers={"Content-Disposition": 'attachment; filename="docmind-comparison.md"'},
+            headers={"Content-Disposition": 'attachment; filename="recto-comparison.md"'},
         )
     pdf_bytes = build_compare_pdf(**payload)
     return Response(
         pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="docmind-comparison.pdf"'},
+        headers={"Content-Disposition": 'attachment; filename="recto-comparison.pdf"'},
     )

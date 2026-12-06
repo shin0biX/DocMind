@@ -14,7 +14,7 @@ def test_openai_compatible_json_decoding():
 def test_groq_requires_api_key():
     with pytest.raises(ValidationError, match="GROQ_API_KEY"):
         Settings(
-            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            database_url="postgresql+asyncpg://recto:recto@localhost/recto",
             redis_url="redis://localhost:6379/0",
             jwt_secret="x" * 32,
             llm_provider="groq",
@@ -25,7 +25,7 @@ def test_groq_requires_api_key():
 
 def test_groq_settings_accept_key():
     settings = Settings(
-        database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+        database_url="postgresql+asyncpg://recto:recto@localhost/recto",
         redis_url="redis://localhost:6379/0",
         jwt_secret="x" * 32,
         llm_provider="groq",
@@ -38,7 +38,7 @@ def test_groq_settings_accept_key():
 
 def test_ollama_settings_need_no_api_key():
     settings = Settings(
-        database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+        database_url="postgresql+asyncpg://recto:recto@localhost/recto",
         redis_url="redis://localhost:6379/0",
         jwt_secret="x" * 32,
         llm_provider="ollama",
@@ -51,7 +51,7 @@ def test_ollama_settings_need_no_api_key():
 def test_opencode_go_requires_api_key():
     with pytest.raises(ValidationError, match="OPENCODE_API_KEY"):
         Settings(
-            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            database_url="postgresql+asyncpg://recto:recto@localhost/recto",
             redis_url="redis://localhost:6379/0",
             jwt_secret="x" * 32,
             llm_provider="opencode-go",
@@ -66,7 +66,7 @@ def test_opencode_go_session_header():
         base_url="https://opencode.ai/inference/go/openai/v1",
         model="hy4-flash-free",
         name="opencode-go",
-        headers={"User-Agent": "docmind/0.1", "x-opencode-session": "docmind-local"},
+        headers={"User-Agent": "recto/0.1", "x-opencode-session": "recto-local"},
     )
     assert provider._headers_for(None) is None
     assert provider._headers_for("ses_chat_1") == {"x-opencode-session": "ses_chat_1"}
@@ -75,7 +75,7 @@ def test_opencode_go_session_header():
 def test_gemini_requires_api_key():
     with pytest.raises(ValidationError, match="GEMINI_API_KEY"):
         Settings(
-            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            database_url="postgresql+asyncpg://recto:recto@localhost/recto",
             redis_url="redis://localhost:6379/0",
             jwt_secret="x" * 32,
             llm_provider="gemini",
@@ -84,7 +84,7 @@ def test_gemini_requires_api_key():
         )
     with pytest.raises(ValidationError, match="GEMINI_API_KEY"):
         Settings(
-            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            database_url="postgresql+asyncpg://recto:recto@localhost/recto",
             redis_url="redis://localhost:6379/0",
             jwt_secret="x" * 32,
             embedding_provider="gemini",

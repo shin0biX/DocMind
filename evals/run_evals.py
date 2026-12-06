@@ -1,4 +1,4 @@
-"""Run DocMind retrieval, citation, grounding, and abstention evals."""
+"""Run Recto retrieval, citation, grounding, and abstention evals."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +23,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 # Ensure Settings can initialize cleanly in offline CI/local evals even without .env.
-os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://docmind:docmind@localhost:5432/docmind")
+os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://recto:recto@localhost:5432/recto")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("JWT_SECRET", "eval-only-placeholder-secret-at-least-32-chars")
 
@@ -231,7 +231,7 @@ def render_chart(metrics: dict[str, Any], out_path: Path, mode_label: str) -> No
     # Header band
     draw.rectangle((card[0], card[1], card[2], card[1] + 68), fill=ink)
     draw.rectangle((card[0] + 18, card[1] + 18, card[0] + 46, card[1] + 46), fill=evidence)
-    draw.text((card[0] + 62, card[1] + 14), "DOCMIND EVALUATION REPORT", fill=bone, font=title_font)
+    draw.text((card[0] + 62, card[1] + 14), "RECTO EVALUATION REPORT", fill=bone, font=title_font)
     draw.text(
         (card[0] + 62, card[1] + 40),
         f"MODE: {mode_label.upper()}  |  QUESTIONS: {metrics['total_questions']}  |  "
@@ -276,7 +276,7 @@ def render_chart(metrics: dict[str, Any], out_path: Path, mode_label: str) -> No
 
 def format_report(metrics: dict[str, Any], mode_label: str, chart_name: str = "report.png") -> str:
     lines = [
-        "# DocMind Evaluation Report",
+        "# Recto Evaluation Report",
         "",
         f"- **Mode**: `{mode_label}`",
         f"- **Questions**: {metrics['total_questions']} ({metrics['answerable']} answerable, {metrics['unanswerable']} unanswerable)",
@@ -289,7 +289,7 @@ def format_report(metrics: dict[str, Any], mode_label: str, chart_name: str = "r
         f"- **Median latency**: {metrics['median_latency_ms']:.1f} ms",
         f"- **Mean cost per query**: ${metrics['mean_cost_usd']:.6f}",
         "",
-        f"![DocMind Evaluation Chart]({chart_name})",
+        f"![Recto Evaluation Chart]({chart_name})",
         "",
         "## Breakdown by Question Type",
         "",
@@ -558,10 +558,10 @@ async def run_api_eval(items: list[dict[str, Any]], base_url: str, token: str | 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run DocMind evaluation suite.")
+    parser = argparse.ArgumentParser(description="Run Recto evaluation suite.")
     parser.add_argument("--mode", choices=["offline", "api"], default="offline")
     parser.add_argument("--base-url", default="http://127.0.0.1:8000/api/v1")
-    parser.add_argument("--token", default=os.environ.get("DOCMIND_TOKEN"))
+    parser.add_argument("--token", default=os.environ.get("RECTO_TOKEN"))
     parser.add_argument("--limit", type=int, default=0, help="Optional cap on number of eval questions.")
     parser.add_argument("--with-llm", action="store_true", help="Use configured LLM_PROVIDER in offline mode.")
     parser.add_argument(

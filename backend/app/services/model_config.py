@@ -208,7 +208,7 @@ async def discover_models(provider: str, api_key: str | None = None) -> list[str
     url = f"{base_urls[provider].rstrip('/')}/models"
     headers = {"Authorization": f"Bearer {effective_key}"}
     if provider == "opencode-go":
-        headers["User-Agent"] = "docmind/0.1"
+        headers["User-Agent"] = "recto/0.1"
         headers["x-opencode-session"] = settings.opencode_go_session_id
 
     async with httpx.AsyncClient(timeout=15.0) as client:

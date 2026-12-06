@@ -66,7 +66,7 @@ test('the account panel exports data as a downloaded file', async ({ page }) => 
     exported = true;
     route.fulfill({
       json: { account: { email: 'reader@example.com' }, documents: [], conversations: [] },
-      headers: { 'Content-Disposition': 'attachment; filename="docmind-account-export.json"' },
+      headers: { 'Content-Disposition': 'attachment; filename="recto-account-export.json"' },
     });
   });
   await page.route('**/api/v1/usage', (route) => route.fulfill({ json: usage(true) }));

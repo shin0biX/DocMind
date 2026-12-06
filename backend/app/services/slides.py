@@ -342,7 +342,7 @@ def extract_slide_deck(data: bytes, mime_type: str, pages: list[Any]) -> dict[st
             return _slides_from_pages(pages, source="pptx")
 
     if mime_type == PPT_MIME:
-        fd, src_path = tempfile.mkstemp(prefix="docmind-ppt-", suffix=".ppt")
+        fd, src_path = tempfile.mkstemp(prefix="recto-ppt-", suffix=".ppt")
         os.close(fd)
         try:
             Path(src_path).write_bytes(data)
@@ -363,7 +363,7 @@ def extract_slide_deck(data: bytes, mime_type: str, pages: list[Any]) -> dict[st
 
 def convert_office_to_pdf(data: bytes, suffix: str) -> bytes | None:
     """Convert a presentation or office file to PDF when LibreOffice is installed."""
-    fd, src_path = tempfile.mkstemp(prefix="docmind-prev-", suffix=suffix or ".pptx")
+    fd, src_path = tempfile.mkstemp(prefix="recto-prev-", suffix=suffix or ".pptx")
     os.close(fd)
     try:
         Path(src_path).write_bytes(data)

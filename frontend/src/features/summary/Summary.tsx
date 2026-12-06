@@ -132,7 +132,7 @@ export default function Summary({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `docmind-project-summary.${format}`;
+        a.download = `recto-project-summary.${format}`;
         a.click();
         URL.revokeObjectURL(url);
         return;
@@ -145,7 +145,7 @@ export default function Summary({
         );
       const a = document.createElement('a');
       a.href = url;
-      a.download = `docmind-summary-${documentId.slice(0, 8)}.${format}`;
+      a.download = `recto-summary-${documentId.slice(0, 8)}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e: any) {

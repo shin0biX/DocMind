@@ -447,7 +447,7 @@ def tesseract_ocr_pdf_pages(path: str, pages: list[PageText]) -> list[PageText]:
             if not original.is_scanned or original.ocr_applied or index >= len(doc):
                 continue
             pix = doc[index].get_pixmap(dpi=settings.ocr_dpi)
-            fd, png_path = tempfile.mkstemp(prefix="docmind-tess-", suffix=".png")
+            fd, png_path = tempfile.mkstemp(prefix="recto-tess-", suffix=".png")
             os.close(fd)
             try:
                 pix.save(png_path)
@@ -522,7 +522,7 @@ def needs_ocr(path: str) -> bool:
 
 def ocr_pdf(path: str) -> str:
     """Run ocrmypdf over a scanned PDF and return the path to the OCR'd PDF."""
-    fd, output = tempfile.mkstemp(prefix="docmind-ocr-", suffix=".pdf")
+    fd, output = tempfile.mkstemp(prefix="recto-ocr-", suffix=".pdf")
     os.close(fd)
     Path(output).unlink(missing_ok=True)
     command = [

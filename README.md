@@ -1,8 +1,8 @@
-# DocMind
+# Recto
 
 **Ask your documents. Get answers with validated citations.**
 
-DocMind is a document workbench: upload PDF, DOC/DOCX, PPT/PPTX, XLSX, RTF, Markdown, CSV/TSV, JSON/JSONL, HTML, XML, YAML, TXT/LOG files, or scanned images (PNG/JPEG/WEBP), organize files into **Projects / Research Folders** (uploading straight into folders, adding/removing files, renaming, or opening a whole folder together), ask grounded questions across one or multiple documents (with page-level evidence, a dedicated **Evidence Inspector**, and **Cross-Document Side-by-Side Comparison**), inspect structured outlines & key metrics, generate summaries, export reports to PDF/Markdown, and switch AI providers/models + API keys straight from Settings. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
+Recto is a document workbench: upload PDF, DOC/DOCX, PPT/PPTX, XLSX, RTF, Markdown, CSV/TSV, JSON/JSONL, HTML, XML, YAML, TXT/LOG files, or scanned images (PNG/JPEG/WEBP), organize files into **Projects / Research Folders** (uploading straight into folders, adding/removing files, renaming, or opening a whole folder together), ask grounded questions across one or multiple documents (with page-level evidence, a dedicated **Evidence Inspector**, and **Cross-Document Side-by-Side Comparison**), inspect structured outlines & key metrics, generate summaries, export reports to PDF/Markdown, and switch AI providers/models + API keys straight from Settings. It is deliberately built as a *document tool*, not an AI chat app — the Page Map makes retrieval visible and every claim is checked against its source. Questions are routed by intent: "who are you", greetings, small talk and general knowledge are answered normally; questions about the document rewrite follow-ups into standalone search queries and use hybrid retrieval with validated citations. Conversations keep the last eight turns as context, so follow-up questions work without repeating the whole question.
 
 ## Why it's different
 
@@ -68,7 +68,7 @@ Pages where both produce no usable text are stamped in the viewer as `SCANNED PA
 
 ### Supported formats
 
-DocMind validates uploads by both extension and file content (magic bytes / ZIP / OLE2 headers) and creates real or virtual (~2,500 char) pages for:
+Recto validates uploads by both extension and file content (magic bytes / ZIP / OLE2 headers) and creates real or virtual (~2,500 char) pages for:
 
 - **PDF** (`.pdf`): PyMuPDF word/bbox reading-order extraction, pdfplumber Markdown tables, plus vision + Tesseract OCR fallback for scanned or image-heavy pages.
 - **Word & Rich Text** (`.docx`, `.doc`, `.rtf`): body-order paragraphs, headings, and Markdown tables (`.doc` prefers `soffice`/`textutil`/`antiword` with a pure-Python `olefile` fallback).
@@ -82,7 +82,7 @@ PDF text layers are usually a stream of visual lines, which used to merge a whol
 
 ### Test with Google Gemini
 
-DocMind includes native Google Gemini LLM (`google-genai` Interactions API) and embedding (`gemini-embedding-2`) providers:
+Recto includes native Google Gemini LLM (`google-genai` Interactions API) and embedding (`gemini-embedding-2`) providers:
 
 ```dotenv
 LLM_PROVIDER=gemini
@@ -98,7 +98,7 @@ Restart the API and worker (and run `scripts/reembed.py` if switching embeddings
 
 ### Test with OpenCode Go
 
-Use your Go API key with any Go text model, including free models. DocMind sends the required `x-opencode-session` header and a `docmind/0.1` user agent.
+Use your Go API key with any Go text model, including free models. Recto sends the required `x-opencode-session` header and a `recto/0.1` user agent.
 
 ```dotenv
 LLM_PROVIDER=opencode-go
@@ -220,7 +220,7 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 
 Latest offline baseline (`local` embeddings + `fake` LLM): **90.5% Hit@5**, **0.803 MRR**, **0.0% false-abstain rate**, **55.6% unanswerable abstention accuracy** (median latency **23.0 ms**).
 
-![DocMind Evaluation Chart](evals/report.png)
+![Recto Evaluation Chart](evals/report.png)
 
 ## Status
 

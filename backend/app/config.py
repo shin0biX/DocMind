@@ -10,7 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    app_name: str = "DocMind"
+    app_name: str = "Recto"
     environment: str = "development"
     debug: bool = False
 
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
     opencode_api_key: str | None = None
     opencode_base_url: str = "https://opencode.ai/inference/go/openai/v1"
-    opencode_go_session_id: str = "docmind-local"
+    opencode_go_session_id: str = "recto-local"
     anthropic_api_key: str | None = None
     anthropic_base_url: str = "https://api.anthropic.com/v1"
 
@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     # none | console | smtp | resend. "console" logs the message and keeps it in an outbox for
     # local development and tests, so verification and reset links work without a mail account.
     email_provider: Literal["none", "console", "smtp", "resend"] = "none"
-    email_from: str = "DocMind <no-reply@docmind.local>"
+    email_from: str = "Recto <no-reply@recto.local>"
     app_base_url: str = "http://localhost:5173"
     resend_api_key: str | None = None
     smtp_host: str | None = None

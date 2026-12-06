@@ -456,7 +456,7 @@ function Workbench() {
         );
       const a = document.createElement('a');
       a.href = url;
-      a.download = `docmind-chat-${conversationId.slice(0, 8)}.${format}`;
+      a.download = `recto-chat-${conversationId.slice(0, 8)}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err: any) {
@@ -644,7 +644,7 @@ function Workbench() {
           <div className="w-5 h-5 rounded-md bg-action text-white flex items-center justify-center font-mono text-[10px] font-bold shrink-0">
             D
           </div>
-          <span className="font-semibold text-sm tracking-tight whitespace-nowrap max-[640px]:hidden">DOCMIND</span>
+          <span className="font-semibold text-sm tracking-tight whitespace-nowrap max-[640px]:hidden">RECTO</span>
           <span className="text-edge max-[640px]:hidden">/</span>
           <span className="font-mono text-xs text-muted truncate max-[640px]:hidden">
             {viewerDoc?.name ?? primaryDoc?.name ?? 'NO DOCUMENT'} · {viewerDoc?.page_count ?? primaryDoc?.page_count ?? 0} pp

@@ -876,7 +876,7 @@ def test_production_settings_reject_weak_jwt_and_wildcard_cors():
     with pytest.raises(ValidationError, match="JWT_SECRET"):
         Settings(
             environment="production",
-            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            database_url="postgresql+asyncpg://recto:recto@localhost/recto",
             redis_url="redis://localhost:6379/0",
             jwt_secret="change-me-to-a-32-char-minimum-secret-value",
             cors_origins="https://app.example.com",
@@ -886,7 +886,7 @@ def test_production_settings_reject_weak_jwt_and_wildcard_cors():
     with pytest.raises(ValidationError, match="CORS_ORIGINS"):
         Settings(
             environment="production",
-            database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+            database_url="postgresql+asyncpg://recto:recto@localhost/recto",
             redis_url="redis://localhost:6379/0",
             jwt_secret="a-real-random-production-secret-32chars!",
             cors_origins="*",
@@ -966,7 +966,7 @@ async def test_upload_size_defaults_usage_limits_and_413_error(
     from app.config import Settings
 
     defaults = Settings(
-        database_url="postgresql+asyncpg://docmind:docmind@localhost/docmind",
+        database_url="postgresql+asyncpg://recto:recto@localhost/recto",
         redis_url="redis://localhost:6379/0",
         jwt_secret="a-real-random-unit-test-secret-32chars!",
         _env_file=None,

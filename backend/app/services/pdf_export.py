@@ -485,9 +485,9 @@ def _render_html_pdf(*, html_body: str, title: str) -> bytes:
     writer.close()
 
     pdf_doc = pymupdf.open(stream=buf.getvalue(), filetype="pdf")
-    clean_title = _truncate_words(title, 70) or "DocMind Export"
+    clean_title = _truncate_words(title, 70) or "Recto Export"
     footer_title = clean_title.encode("latin-1", "replace").decode("latin-1") if not clean_title.endswith("…") else (clean_title[:-1] + "...").encode("ascii", "ignore").decode("ascii")
-    pdf_doc.set_metadata({"title": clean_title, "creator": "DocMind"})
+    pdf_doc.set_metadata({"title": clean_title, "creator": "Recto"})
     total = len(pdf_doc)
     for page_idx, page in enumerate(pdf_doc, start=1):
         y_line = page.rect.height - 36
@@ -500,7 +500,7 @@ def _render_html_pdf(*, html_body: str, title: str) -> bytes:
         )
         page.insert_text(
             pymupdf.Point(44, y_text),
-            f"DocMind - {footer_title}" if footer_title else "DocMind Export",
+            f"Recto - {footer_title}" if footer_title else "Recto Export",
             fontsize=8,
             color=(0.33, 0.32, 0.29),
         )
@@ -523,7 +523,7 @@ def build_chat_pdf(
     document_names: list[str],
     messages: list[dict],
 ) -> bytes:
-    """Build a structured, Unicode-capable report PDF for a DocMind conversation."""
+    """Build a structured, Unicode-capable report PDF for a Recto conversation."""
     turns_q = [m for m in messages if str(m.get("role") or "").lower() == "user"]
     turns_a = [m for m in messages if str(m.get("role") or "").lower() != "user"]
     all_pages: list[int] = []
@@ -539,7 +539,7 @@ def build_chat_pdf(
     pages_summary = _format_page_ranges(all_pages)
 
     parts: list[str] = [
-        '<p class="kicker">DOCMIND · CONVERSATION BRIEF</p>',
+        '<p class="kicker">RECTO · CONVERSATION BRIEF</p>',
         f'<h1 class="doc-title">{html.escape(resolved_title)}</h1>',
         f'<p class="doc-meta">Documents: {html.escape(docs_label)}  |  Exported: {exported_at}</p>',
         '<div class="rule-strong"></div>',
@@ -744,7 +744,7 @@ def build_compare_pdf(
     name_b = _clean(str(doc_b.get("name") or "Document B"))
     focus = _clean(str(topic or "").strip() or "Key terms, obligations and figures")
     parts: list[str] = [
-        '<p class="kicker">DOCMIND · DOCUMENT COMPARISON</p>',
+        '<p class="kicker">RECTO · DOCUMENT COMPARISON</p>',
         f'<h1 class="doc-title">{html.escape(name_a)} vs {html.escape(name_b)}</h1>',
         f'<p class="doc-meta">Focus: {html.escape(focus)}  |  Exported: {exported_at}</p>',
         '<div class="rule-strong"></div>',
@@ -786,7 +786,7 @@ def build_summary_pdf(*, document_name: str, model: str, result: dict) -> bytes:
     """Build a printable, Unicode-capable PDF report from a structured Summary result."""
     exported_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     parts: list[str] = [
-        '<p class="kicker">DOCMIND · DOCUMENT SUMMARY</p>',
+        '<p class="kicker">RECTO · DOCUMENT SUMMARY</p>',
         f'<h1 class="doc-title">{html.escape(_clean(document_name) or "Document Summary")}</h1>',
         f'<p class="doc-meta">Model: {html.escape(_clean(model))}  |  Exported: {exported_at}</p>',
         '<div class="rule-strong"></div>',

@@ -1,4 +1,4 @@
-# DocMind — Project Status (What's Done & What's Left)
+# Recto — Project Status (What's Done & What's Left)
 
 _Snapshot as of 2026-12-04 · latest commit on `main`_
 
@@ -70,7 +70,7 @@ _Snapshot as of 2026-12-04 · latest commit on `main`_
 - **Delete**: `DELETE /auth/me` removes rows (messages, conversations, banks, extractions, collections, API keys, model settings, ledger, documents) then the stored files, clears the refresh cookie and returns the count. `DELETE ACCOUNT` asks twice in the panel ("cannot be undone") and lands on a fresh guest session.
 - **Revocation bug fixed**: `get_current_user` never checked that the token's user still exists, so a deleted account's access token kept working for its full 15 minutes. It now loads the user and returns 401 when missing — covered by the lifecycle test and verified live (`/usage` and `/documents` return 401 right after deletion).
 - **Tracing**: every response carries `X-Request-ID` (inbound id reused), structured logs bind it via `structlog.contextvars`, and a 500 response includes `error.request_id` so a user can quote one id. The unhandled-error log records request id, method, path and exception type only — never bodies or document text.
-- **Backups**: `scripts/backup.sh` (also `make backup`) writes `docmind.dump` (custom format, pgvector DDL excluded), `storage.tar.gz` and a `manifest.txt` with sizes and a sha256, then prunes to `BACKUP_KEEP` runs. `scripts/restore.sh` (also `make restore`) refuses to target the configured live database, verifies the pgvector extension before touching anything rather than leaving a half-built schema, and prints row counts afterwards. Verified end to end: backup → restore into a scratch database → identical counts (101 users, 31 documents, 303 chunks, 290 messages), storage archive extracts 41 files.
+- **Backups**: `scripts/backup.sh` (also `make backup`) writes `recto.dump` (custom format, pgvector DDL excluded), `storage.tar.gz` and a `manifest.txt` with sizes and a sha256, then prunes to `BACKUP_KEEP` runs. `scripts/restore.sh` (also `make restore`) refuses to target the configured live database, verifies the pgvector extension before touching anything rather than leaving a half-built schema, and prints row counts afterwards. Verified end to end: backup → restore into a scratch database → identical counts (101 users, 31 documents, 303 chunks, 290 messages), storage archive extracts 41 files.
 
 ## Work Log (2026-12-05, local) — email delivery and verification
 

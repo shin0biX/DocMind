@@ -135,7 +135,7 @@ export default function Compare({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `docmind-comparison.${format}`;
+      a.download = `recto-comparison.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err: any) {

@@ -2,13 +2,13 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_USER: docmind
-      POSTGRES_PASSWORD: docmind
-      POSTGRES_DB: docmind
+      POSTGRES_USER: recto
+      POSTGRES_PASSWORD: recto
+      POSTGRES_DB: recto
     ports: ["5432:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U docmind"]
+      test: ["CMD-SHELL", "pg_isready -U recto"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -40,7 +40,7 @@ services:
     build: { context: ., dockerfile: backend/Dockerfile }
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://docmind:docmind@postgres:5432/docmind
+      DATABASE_URL: postgresql+asyncpg://recto:recto@postgres:5432/recto
       REDIS_URL: redis://redis:6379/0
       STORAGE_LOCAL_PATH: /app/data/storage
     ports: ["8000:8000"]
@@ -60,7 +60,7 @@ services:
     command: arq app.worker.WorkerSettings
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://docmind:docmind@postgres:5432/docmind
+      DATABASE_URL: postgresql+asyncpg://recto:recto@postgres:5432/recto
       REDIS_URL: redis://redis:6379/0
       STORAGE_LOCAL_PATH: /app/data/storage
     volumes: [appdata:/app/data]

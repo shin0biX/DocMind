@@ -412,8 +412,8 @@ def _convert_with_soffice(path: str, target_ext: str) -> str | None:
     soffice = _find_soffice()
     if not soffice:
         return None
-    tmp_dir = tempfile.mkdtemp(prefix="docmind-conv-")
-    profile_dir = tempfile.mkdtemp(prefix="docmind-lo-prof-")
+    tmp_dir = tempfile.mkdtemp(prefix="recto-conv-")
+    profile_dir = tempfile.mkdtemp(prefix="recto-lo-prof-")
     try:
         specs = [target_ext]
         if target_ext == "pdf" and Path(path).suffix.lower() in {".ppt", ".pptx", ".odp"}:

@@ -1,4 +1,4 @@
-# DocMind Evaluation Report
+# Recto Evaluation Report
 
 - **Mode**: `offline (local + fake)`
 - **Questions**: 30 (21 answerable, 9 unanswerable)
@@ -11,7 +11,7 @@
 - **Median latency**: 3.9 ms
 - **Mean cost per query**: $0.000000
 
-![DocMind Evaluation Chart](report.png)
+![Recto Evaluation Chart](report.png)
 
 ## Breakdown by Question Type
 

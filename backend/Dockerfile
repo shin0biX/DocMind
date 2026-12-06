@@ -19,11 +19,11 @@ RUN pip install --no-cache-dir uv \
 
 COPY backend/ ./
 
-RUN useradd --create-home --uid 10001 docmind \
+RUN useradd --create-home --uid 10001 recto \
     && mkdir -p /app/data/storage \
-    && chown -R docmind:docmind /app
+    && chown -R recto:recto /app
 
-USER docmind
+USER recto
 EXPOSE 8000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \

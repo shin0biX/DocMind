@@ -7,12 +7,12 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: docmind
-          POSTGRES_PASSWORD: docmind
-          POSTGRES_DB: docmind
+          POSTGRES_USER: recto
+          POSTGRES_PASSWORD: recto
+          POSTGRES_DB: recto
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U docmind"
+          --health-cmd "pg_isready -U recto"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7-alpine
@@ -22,8 +22,8 @@ jobs:
       - uses: astral-sh/setup-uv@v4
       - run: uv sync --extra dev
       - run: uv run ruff check backend evals scripts
-      - run: DATABASE_URL=postgresql+asyncpg://docmind:docmind@localhost:5432/docmind REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long CORS_ORIGINS=http://localhost:5173 LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run pytest -q
-      - run: PYTHONPATH=backend DATABASE_URL=postgresql+asyncpg://docmind:docmind@localhost:5432/docmind REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run python evals/run_evals.py --mode offline
+      - run: DATABASE_URL=postgresql+asyncpg://recto:recto@localhost:5432/recto REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long CORS_ORIGINS=http://localhost:5173 LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run pytest -q
+      - run: PYTHONPATH=backend DATABASE_URL=postgresql+asyncpg://recto:recto@localhost:5432/recto REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run python evals/run_evals.py --mode offline
 
   frontend:
     runs-on: ubuntu-latest

@@ -177,7 +177,7 @@ def test_xlsx_parsing_creates_markdown_tables(tmp_path):
 
 def test_markdown_csv_json_html_rtf_yaml_parsing(tmp_path):
     md = tmp_path / "guide.md"
-    md.write_bytes(b"# Intro\nWelcome to DocMind.\n\n## Setup\nRun make up.")
+    md.write_bytes(b"# Intro\nWelcome to Recto.\n\n## Setup\nRun make up.")
     md_mime = validate_upload(md.read_bytes(), "guide.md")
     assert md_mime == "text/markdown"
     md_pages = parse_document(str(md), md_mime)
@@ -196,10 +196,10 @@ def test_markdown_csv_json_html_rtf_yaml_parsing(tmp_path):
     assert "| alpha | beta |" in parse_document(str(tsv_file), tsv_mime)[0].text
 
     js_file = tmp_path / "cfg.json"
-    js_file.write_bytes(b'{"project": "DocMind", "port": 8000}')
+    js_file.write_bytes(b'{"project": "Recto", "port": 8000}')
     js_mime = validate_upload(js_file.read_bytes(), "cfg.json")
     assert js_mime == "application/json"
-    assert '"project": "DocMind"' in parse_document(str(js_file), js_mime)[0].text
+    assert '"project": "Recto"' in parse_document(str(js_file), js_mime)[0].text
 
     jsonl_file = tmp_path / "items.jsonl"
     jsonl_file.write_bytes(b'{"q": "One"}\n{"q": "Two"}\n')

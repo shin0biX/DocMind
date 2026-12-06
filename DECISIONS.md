@@ -1,11 +1,12 @@
 # Decisions
 
+- Renamed the product from DocMind to Recto: brand strings, package names (`recto`, `recto-web`), Docker user, DB role/name in compose/CI/tests, temp-file prefixes, download filenames, backup dump names, user agent and the `RECTO_API`/`RECTO_TOKEN` script env vars all moved together. The local `.env` and its existing `docmind` database were left untouched so current data keeps working; rename with `ALTER DATABASE docmind RENAME TO recto` when convenient.
 - Local dev venv uses Python 3.12 through uv, matching the project requirement.
 - Docker is unavailable locally; the stack runs with local PostgreSQL 18, Redis, and Ollama services. Compose remains the deployment path.
 - `tiktoken` encoding files cannot be downloaded offline; `count_tokens` falls back to `len(text)//4`. Tests use small token targets.
 - Migration `0002` converts chunk embeddings to `vector(1536)` and adds a generated `tsvector` column with GIN/HNSW indexes so retrieval works against real Postgres.
 - Groq and Ollama use the OpenAI-compatible provider; Ollama is the default local live-test provider in `.env`, while fake providers remain available for offline tests.
-- OpenCode Go uses the OpenAI-compatible Chat Completions endpoint with a `docmind/0.1` user agent and `x-opencode-session` header; the session env var is `OPENCODE_GO_SESSION_ID` to avoid colliding with OpenCode's own `OPENCODE_SESSION_ID`.
+- OpenCode Go uses the OpenAI-compatible Chat Completions endpoint with a `recto/0.1` user agent and `x-opencode-session` header; the session env var is `OPENCODE_GO_SESSION_ID` to avoid colliding with OpenCode's own `OPENCODE_SESSION_ID`.
 - Chat/summary/extract LLM calls are bounded by `LLM_TIMEOUT_SECONDS`; chat emits an SSE error event so the UI can stop instead of spinning forever.
 - Ask routes by intent before retrieval: greetings, identity questions and general knowledge go straight to the model; document questions use retrieval and validated citations. Ambiguous questions are classified by the model using conversation history.
 - Chat persists messages and sends the last eight turns as context so follow-up questions behave like a normal LLM conversation.

@@ -1,4 +1,4 @@
-# DocMind progress
+# Recto progress
 
 - [x] M0 Scaffold. Repo, compose stack, CI, config, health route, design tokens and fonts, AGENTS.md. (Compose not runnable locally — no Docker; health route verified directly.)
 - [x] M1 Ingest. Auth (register/login/guest), upload, local storage, worker state machine, parsing (PDF/DOCX/TXT), chunking, embeddings (fake), progress SSE pub/sub, library UI with drag/drop and status stamps. (DB integration tests not run locally — no Postgres; CI covers them.)
@@ -55,7 +55,7 @@
 - A heading-only chunk is folded into the previous chunk instead of dropped, because the structurer reads a line like "Answer: 25%" as a heading and dropping it lost the answer.
 - Headline markers are stripped in question-bank answers; provider model errors read "The configured model is not available for this API key..." instead of a raw exception.
 - Handwriting verified end to end on a cursive "test paper" PDF: image-only page transcribed (grayscale/autocontrast/upscale preprocessing), 4 questions extracted from the scan, all 4 answered with page-1 citations.
-- General chat verified live with a document attached: "hi" -> "Hi! How can I help you today?", "who are you?" -> DocMind introduction, "what is the capital of Japan?" -> Tokyo; none of them carried citations. Same works with no document selected.
+- General chat verified live with a document attached: "hi" -> "Hi! How can I help you today?", "who are you?" -> Recto introduction, "what is the capital of Japan?" -> Tokyo; none of them carried citations. Same works with no document selected.
 - Scanned pages are transcribed `OCR_CONCURRENCY` at a time (default 3), so multi-page handwritten uploads do not wait one page at a time.
 - Multi-format ingest verified (60 pytest + 4 Vitest + 7 Playwright): added parsers and MIME sniffing for `.doc`, `.ppt`, `.pptx`, `.xlsx`, `.rtf`, `.md`, `.csv`/`.tsv`, `.json`/`.jsonl`, `.html`, `.xml`, `.yaml`, `.txt`/`.log`, and image vision OCR (`.png`/`.jpg`/`.webp`), plus UI Retry button, OCR status stage, and image preview.
 - Production hardening pass verified (68 pytest + 5 Vitest + 7 Playwright): fixed thinking/reasoning model stream timeouts, added Alembic `0005` deferrable `ON DELETE CASCADE` FKs + conversation ownership checks, enforced bounded upload reads and guest quotas, added `get_file` sandbox headers, closed Redis/arq pool leaks + added SSE heartbeats across `/documents/{id}/events` and `/question-banks/{id}/events`, checked storage in `/readyz`, added Nginx reverse proxy + security headers + Docker healthchecks/shared storage volumes, and polished Library/ApiDrawer/Document-switch state resets.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Back up the database and the local file storage into one timestamped folder.
 #
-#   scripts/backup.sh                 # writes ./backups/docmind-<stamp>/
+#   scripts/backup.sh                 # writes ./backups/recto-<stamp>/
 #   BACKUP_DIR=/mnt/disk scripts/backup.sh
 #   BACKUP_KEEP=14 scripts/backup.sh  # keep the last 14 runs (default 7)
 #
@@ -30,7 +30,7 @@ STORAGE_PATH="${STORAGE_PATH:-./data/storage}"
 OUT_ROOT="${BACKUP_DIR:-./backups}"
 KEEP="${BACKUP_KEEP:-7}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
-OUT="$OUT_ROOT/docmind-$STAMP"
+OUT="$OUT_ROOT/recto-$STAMP"
 
 # pg_dump must be at least the server's major version. On Homebrew the newest installed one
 # wins, which is usually right: an older pg_dump refuses to dump a newer server. PG_BIN overrides.
@@ -44,11 +44,11 @@ DUMP="${PG_BIN:+$PG_BIN/}pg_dump"
 command -v "$DUMP" >/dev/null || { echo "pg_dump not found (set PG_BIN)" >&2; exit 1; }
 mkdir -p "$OUT"
 
-echo "database -> $OUT/docmind.dump ($("$DUMP" --version))"
+echo "database -> $OUT/recto.dump ($("$DUMP" --version))"
 # The pgvector extension is provisioned by the database image, not by the app. Excluding its DDL
 # keeps the dump restorable by an app role that does not own the extension (pg_restore would
 # otherwise try to DROP/COMMENT it and exit non-zero on a restore that actually succeeded).
-"$DUMP" "$PG_URL" --format=custom --exclude-extension=vector --file="$OUT/docmind.dump"
+"$DUMP" "$PG_URL" --format=custom --exclude-extension=vector --file="$OUT/recto.dump"
 
 FILES=0
 if [ "$STORAGE_BACKEND" = "local" ]; then
@@ -68,7 +68,7 @@ fi
   echo "created_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "storage_backend=$STORAGE_BACKEND"
   echo "storage_files=$FILES"
-  echo "database_bytes=$(wc -c < "$OUT/docmind.dump" | tr -d ' ')"
+  echo "database_bytes=$(wc -c < "$OUT/recto.dump" | tr -d ' ')"
   if [ -f "$OUT/storage.tar.gz" ]; then
     echo "storage_bytes=$(wc -c < "$OUT/storage.tar.gz" | tr -d ' ')"
     echo "storage_sha256=$(shasum -a 256 "$OUT/storage.tar.gz" | cut -d' ' -f1)"
@@ -79,7 +79,7 @@ cat "$OUT/manifest.txt"
 # Keep the newest $KEEP runs; names sort chronologically. BSD head has no negative count, so
 # work out how many old runs there are instead of using -n -K.
 if [ "$KEEP" -gt 0 ]; then
-  EXISTING="$(ls -1d "$OUT_ROOT"/docmind-* 2>/dev/null | sort || true)"
+  EXISTING="$(ls -1d "$OUT_ROOT"/recto-* 2>/dev/null | sort || true)"
   TOTAL="$(printf '%s\n' "$EXISTING" | grep -c . || true)"
   if [ "${TOTAL:-0}" -gt "$KEEP" ]; then
     printf '%s\n' "$EXISTING" | head -n "$((TOTAL - KEEP))" | while read -r old; do

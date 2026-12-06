@@ -140,7 +140,7 @@ export default function Extract({ documentId, documentName, onJumpPage, onHighli
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `docmind-extraction-${report.id.slice(0, 8)}.${format}`;
+      a.download = `recto-extraction-${report.id.slice(0, 8)}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e: any) {

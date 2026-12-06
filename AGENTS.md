@@ -1,8 +1,8 @@
-# DocMind: Build Prompt for an AI Coding Agent
+# Recto: Build Prompt for an AI Coding Agent
 Version 1.0 · Nov 28, 2026 · Give this whole document to your coding agent (Claude Code, Cursor, Codex) in an empty repository.
 
 ## 0. Role and operating rules
-You are a senior full-stack engineer building DocMind from scratch. Work autonomously and in order.
+You are a senior full-stack engineer building Recto from scratch. Work autonomously and in order.
 - Build the milestones in section 16, one at a time. Finish each completely (code, tests, docs) before starting the next. After each: run all tests, commit with a conventional message, tick PROGRESS.md, then continue.
 - First action: create AGENTS.md (max 60 lines: stack, commands, and the rules in sections 1, 9 and 10), PROGRESS.md (milestone checklist) and DECISIONS.md (one line per ambiguous choice you make, with the reason).
 - Do not ask questions unless you are truly blocked. Decide, record it in DECISIONS.md, continue.
@@ -12,7 +12,7 @@ You are a senior full-stack engineer building DocMind from scratch. Work autonom
 - Out of scope for v1: social login, billing, sharing documents between users, mobile apps, DOCX-to-PDF rendering, real-time collaboration, dark mode.
 
 ## 1. Product and principles
-DocMind lets a user upload PDF, DOCX or TXT files, then (a) ask questions and get answers with validated citations, (b) get a structured summary, and (c) extract structured fields (invoice or contract data) with a source and a confidence per field.
+Recto lets a user upload PDF, DOCX or TXT files, then (a) ask questions and get answers with validated citations, (b) get a structured summary, and (c) extract structured fields (invoice or contract data) with a source and a confidence per field.
 What makes it different, and must never be cut:
 1. Page Map. Retrieval is visible: every page of the document is shown as a tile, and the pages that hold the answer light up.
 2. Validated citations. Every claim carries a marker that the server checked against the retrieved sources. Clicking a citation scrolls to the page and highlights the exact passage.
@@ -35,7 +35,7 @@ Ops | Docker Compose (api, worker, web, postgres, redis, minio), Makefile, GitHu
 Tests | pytest, Vitest + Testing Library, Playwright (one happy-path e2e)
 
 ## 3. Repository layout
-docmind/
+recto/
   AGENTS.md PROGRESS.md DECISIONS.md README.md Makefile
   docker-compose.yml .env.example
   backend/
@@ -146,7 +146,7 @@ Accessibility: real button, a and input plus label elements; 44px minimum touch 
 ## 11. Screens and components
 Layout at 1440 wide, 960 tall (fluid):
 +-----------------------------------------------------------+
-| HEADER 56px, ink: DOCMIND | file name, pages | cost | ⌘K   |
+| HEADER 56px, ink: RECTO | file name, pages | cost | ⌘K   |
 +-----------------------------------------------------------+
 | PAGE MAP: a tile for every page (24 columns), legend      |
 +----------------------------------+------------------------+

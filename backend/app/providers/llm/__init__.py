@@ -60,7 +60,7 @@ def _provider_for(
             model=model,
             name=f"opencode-go{suffix}",
             headers={
-                "User-Agent": "docmind/0.1",
+                "User-Agent": "recto/0.1",
                 "x-opencode-session": settings.opencode_go_session_id,
             },
         )

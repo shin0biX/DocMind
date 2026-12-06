@@ -151,7 +151,7 @@ async def export_account(
     }
     return JSONResponse(
         content=payload,
-        headers={"Content-Disposition": 'attachment; filename="docmind-account-export.json"'},
+        headers={"Content-Disposition": 'attachment; filename="recto-account-export.json"'},
     )
 
 

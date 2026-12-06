@@ -149,7 +149,7 @@ async def register(body: RegisterIn, request: Request, db: AsyncSession = Depend
 
     await db.commit()
 
-    # No mail account is required to use DocMind: without a provider the account works and the
+    # No mail account is required to use Recto: without a provider the account works and the
     # user can ask for the link later from the account panel.
     verification_sent = False
     if delivery_enabled():

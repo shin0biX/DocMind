@@ -18,7 +18,7 @@ export const DEMO_EVENTS: DemoEvent[] = [
 ];
 
 export const DEMO_QUESTION = 'What is the termination notice period?';
-export const DEMO_FLAG = 'docmind:demo-seen';
+export const DEMO_FLAG = 'recto:demo-seen';
 
 export function replay(callbacks: Record<string, (d: any) => void>, signal?: AbortSignal) {
   let i = 0;

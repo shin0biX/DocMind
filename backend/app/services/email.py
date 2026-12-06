@@ -108,7 +108,7 @@ async def send_email(to: str, subject: str, text: str) -> bool:
 async def send_password_reset(to: str, token: str, ttl_minutes: int) -> bool:
     return await send_email(
         to,
-        "Reset your DocMind password",
+        "Reset your Recto password",
         (
             f"Someone asked to reset the password for {to}.\n\n"
             f"Open this link to choose a new password:\n{reset_link(token)}\n\n"
@@ -121,7 +121,7 @@ async def send_password_reset(to: str, token: str, ttl_minutes: int) -> bool:
 async def send_email_verification(to: str, token: str, ttl_minutes: int) -> bool:
     return await send_email(
         to,
-        "Verify your DocMind email",
+        "Verify your Recto email",
         (
             f"Confirm that {to} belongs to you by opening this link:\n{verify_link(token)}\n\n"
             f"The link expires in {ttl_minutes // 60} hours. "

@@ -291,7 +291,7 @@ export default function Library({
           <div className="w-6 h-6 rounded-md bg-action text-white flex items-center justify-center font-mono text-xs font-bold">
             D
           </div>
-          <span className="font-semibold tracking-tight">DOCMIND</span>
+          <span className="font-semibold tracking-tight">RECTO</span>
           <span className="text-edge">/</span>
           <span className="font-mono text-xs text-muted uppercase tracking-wider">LIBRARY</span>
         </div>
