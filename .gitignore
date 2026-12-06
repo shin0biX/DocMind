@@ -3,6 +3,7 @@
 __pycache__/
 *.pyc
 data/
+evals/corpus/
 dist/
 node_modules/
 .pytest_cache/

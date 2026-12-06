@@ -5,7 +5,13 @@ import { useAppStore } from './app/store';
 import { resolveTheme } from './lib/theme';
 import PageMap from './features/pagemap/PageMap';
 import Viewer, { type ViewerHighlight } from './features/viewer/Viewer';
-import Ask, { type Citation, type ClaimItem } from './features/ask/Ask';
+import Ask, {
+  type AnswerStatus,
+  type Citation,
+  type ClaimItem,
+  type ContradictionNote,
+  type QuestionComponentItem,
+} from './features/ask/Ask';
 import EvidenceInspector from './features/evidence/EvidenceInspector';
 import Compare, { type CompareItem, type CompareReport } from './features/compare/Compare';
 import Summary from './features/summary/Summary';
@@ -129,6 +135,10 @@ function Workbench() {
   const [headline, setHeadline] = useState('');
   const [citations, setCitations] = useState<Citation[]>([]);
   const [claims, setClaims] = useState<ClaimItem[]>([]);
+  const [components, setComponents] = useState<QuestionComponentItem[]>([]);
+  const [answerStatus, setAnswerStatus] = useState<AnswerStatus | null>(null);
+  const [fullyGrounded, setFullyGrounded] = useState<boolean | null>(null);
+  const [contradictions, setContradictions] = useState<ContradictionNote[]>([]);
   const [inspectedIdx, setInspectedIdx] = useState<number | null>(null);
   const [grounding, setGrounding] = useState<any>(null);
   const [usage, setUsage] = useState<any>(null);
@@ -331,6 +341,10 @@ function Workbench() {
       setHeadline('');
       setCitations([]);
       setClaims([]);
+      setComponents([]);
+      setAnswerStatus(null);
+      setFullyGrounded(null);
+      setContradictions([]);
       setInspectedIdx(null);
       setGrounding(null);
       setUsage(null);
@@ -373,6 +387,10 @@ function Workbench() {
       setCitations(list);
       setStatusLine('');
       setClaims((d.claims ?? []) as ClaimItem[]);
+      setComponents((d.components ?? []) as QuestionComponentItem[]);
+      setAnswerStatus((d.answer_status ?? null) as AnswerStatus | null);
+      setFullyGrounded(typeof d.fully_grounded === 'boolean' ? d.fully_grounded : null);
+      setContradictions((d.contradictions ?? []) as ContradictionNote[]);
       setInspectedIdx(list.length > 0 ? 0 : null);
       setGrounding(d.grounding);
       if (list[0]) {
@@ -405,7 +423,7 @@ function Workbench() {
     }
     if (askTimer.current) window.clearTimeout(askTimer.current);
     ctrl.current?.abort();
-    setAnswer(''); setHeadline(''); setCitations([]); setClaims([]); setInspectedIdx(null);
+    setAnswer(''); setHeadline(''); setCitations([]); setClaims([]); setComponents([]); setAnswerStatus(null); setFullyGrounded(null); setContradictions([]); setInspectedIdx(null);
     setGrounding(null); setUsage(null); setHeat({});
     setHighlight(null); setStatusLine(''); setAskError(''); setPinnedQuestion('');
     setStreaming(true);
@@ -449,6 +467,14 @@ function Workbench() {
       const loadedCites = lastAssistant.citations ?? [];
       setCitations(loadedCites);
       setClaims((lastAssistant.grounding?.claims ?? []) as ClaimItem[]);
+      setComponents((lastAssistant.grounding?.components ?? []) as QuestionComponentItem[]);
+      setAnswerStatus((lastAssistant.grounding?.answer_status ?? null) as AnswerStatus | null);
+      setFullyGrounded(
+        typeof lastAssistant.grounding?.fully_grounded === 'boolean'
+          ? lastAssistant.grounding.fully_grounded
+          : null,
+      );
+      setContradictions((lastAssistant.grounding?.contradictions ?? []) as ContradictionNote[]);
       setInspectedIdx(loadedCites.length > 0 ? 0 : null);
       setGrounding(lastAssistant.grounding ?? null);
     }
@@ -1082,6 +1108,10 @@ function Workbench() {
               headline={headline}
               citations={citations}
               claims={claims}
+              components={components}
+              answerStatus={answerStatus}
+              fullyGrounded={fullyGrounded}
+              contradictions={contradictions}
               grounding={grounding}
               usage={usage}
               statusLine={statusLine}
@@ -1107,6 +1137,9 @@ function Workbench() {
             <EvidenceInspector
               citations={citations}
               claims={claims}
+              components={components}
+              answerStatus={answerStatus}
+              fullyGrounded={fullyGrounded}
               grounding={grounding}
               selectedIndex={inspectedIdx}
               onSelectIndex={(idx) => {
@@ -1196,7 +1229,7 @@ function Workbench() {
         onClose={() => setPaletteOpen(false)}
         actions={[
           { label: 'Open library', run: () => useAppStore.getState().setActiveDocument(null) },
-          { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); setClaims([]); } },
+          { label: 'New conversation', run: () => { setTab('ask'); setConversationId(null); setHistory([]); setAnswer(''); setHeadline(''); setCitations([]); setClaims([]); setComponents([]); setAnswerStatus(null); setFullyGrounded(null); setContradictions([]); } },
           { label: 'Compare two documents', run: () => setTab('compare') },
           { label: 'Inspect evidence & claims', run: () => setTab('evidence') },
           { label: 'Toggle dark / light mode', run: () => setTheme(isDark ? 'light' : 'dark') },

@@ -19,13 +19,48 @@ export interface Citation {
   section?: string | null;
 }
 
+export type ComponentStatus =
+  | 'supported'
+  | 'partial'
+  | 'unsupported'
+  | 'not_answerable'
+  | 'verification_failed'
+  | 'failed';
+
+export type AnswerStatus = ComponentStatus;
+
+export interface QuestionComponentItem {
+  id: string;
+  question: string;
+  kind?: string;
+  evidence_required?: string;
+  status: ComponentStatus;
+  answered?: boolean;
+  reason?: string;
+  citations?: number[];
+  pages?: number[];
+  claims?: string[];
+  contradiction_detected?: boolean;
+}
+
+export interface ContradictionNote {
+  chunk_a_id?: string;
+  doc_a: string;
+  page_a: number;
+  chunk_b_id?: string;
+  doc_b: string;
+  page_b: number;
+  reason: string;
+}
+
 export interface ClaimItem {
   text: string;
   supported: boolean;
-  status?: 'supported' | 'partial' | 'unsupported' | 'error';
+  status?: 'supported' | 'partial' | 'unsupported' | 'error' | 'not_answerable';
   markers: number[];
   reason?: string;
-  verifier?: 'lexical' | 'entailment' | 'none';
+  verifier?: 'lexical' | 'entailment' | 'abstention' | 'none';
+  component_ids?: string[];
 }
 
 export interface GroundingCounts {
@@ -58,6 +93,10 @@ interface Props {
   headline: string;
   citations: Citation[];
   claims?: ClaimItem[];
+  components?: QuestionComponentItem[];
+  answerStatus?: AnswerStatus | null;
+  fullyGrounded?: boolean | null;
+  contradictions?: ContradictionNote[];
   grounding: GroundingCounts | null;
   usage: { tokens: number; cost_usd: number | null; latency_ms: number; source?: string; model?: string } | null;
   statusLine?: string;
@@ -80,6 +119,15 @@ const MULTI_STARTER_PROMPTS = [
   'List any discrepancies, risks, or action items across the files.',
 ];
 
+const COMPONENT_BADGE: Record<ComponentStatus, { label: string; className: string }> = {
+  supported: { label: 'SUPPORTED', className: 'bg-success-bg text-success-ink border-success-edge' },
+  partial: { label: 'PARTIAL', className: 'bg-subtle text-ink border-edge' },
+  unsupported: { label: 'UNSUPPORTED', className: 'bg-warn-bg text-warn-ink border-warn-edge' },
+  not_answerable: { label: 'UNANSWERED', className: 'bg-subtle text-muted border-edge border-dashed' },
+  verification_failed: { label: 'VERIFICATION FAILED', className: 'bg-warn-bg text-warn-ink border-warn-edge' },
+  failed: { label: 'FAILED', className: 'bg-warn-bg text-warn-ink border-warn-edge' },
+};
+
 export default function Ask({
   onSubmit,
   onStop,
@@ -97,6 +145,10 @@ export default function Ask({
   headline,
   citations,
   claims = [],
+  components = [],
+  answerStatus = null,
+  fullyGrounded = null,
+  contradictions = [],
   grounding,
   usage,
   statusLine,
@@ -108,10 +160,26 @@ export default function Ask({
   const [showDocs, setShowDocs] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(true);
   const isAbstain = answer.trim().toUpperCase() === 'NOT FOUND IN THIS DOCUMENT';
+  const isPipelineFailed =
+    answerStatus === 'failed' && components.length > 0 && components.every((c) => c.status === 'failed');
   const multiSelected = selectedDocIds.length > 1;
   const distinctCitedDocs = new Set(citations.map((c) => c.document_id).filter(Boolean)).size;
   const showDocOnChip = multiSelected || distinctCitedDocs > 1;
   const prompts = multiSelected ? MULTI_STARTER_PROMPTS : STARTER_PROMPTS;
+  const hasIncompleteComponent = components.some((c) => c.status !== 'supported');
+  const supportedComponents = components.filter((c) => c.status === 'supported').length;
+  const isFullyGrounded =
+    fullyGrounded ??
+    (Boolean(grounding && grounding.total > 0 && grounding.supported === grounding.total) &&
+      !hasIncompleteComponent);
+  const showComponentBreakdown =
+    components.length > 1 ||
+    components.some(
+      (c) =>
+        c.status === 'failed' ||
+        c.status === 'verification_failed' ||
+        (c.status === 'not_answerable' && !isAbstain),
+    );
   // Statements the evidence does not support stay visible: the reader is told what
   // was not verified rather than silently losing half an answer.
   const unverifiedClaims = claims.filter(
@@ -193,9 +261,37 @@ export default function Ask({
           </p>
         )}
 
-        {isAbstain ? (
-          <div className="rounded-xl border border-dashed border-edge bg-subtle p-5 font-mono text-xs font-medium text-muted text-center">
-            NOT FOUND IN THIS DOCUMENT
+        {isPipelineFailed ? (
+          <div className="rounded-xl border border-warn-edge bg-warn-bg p-4 space-y-1.5">
+            <p className="font-mono text-xs font-semibold text-warn-ink uppercase">
+              RETRIEVAL OR DECOMPOSITION FAILED
+            </p>
+            {components[0]?.reason && (
+              <p className="text-xs text-ink/90">{components[0].reason}</p>
+            )}
+          </div>
+        ) : isAbstain ? (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-dashed border-edge bg-subtle p-5 font-mono text-xs font-medium text-muted text-center">
+              NOT FOUND IN THIS DOCUMENT
+            </div>
+            {components.length > 1 && (
+              <div className="rounded-lg border border-edge bg-surface p-3 space-y-1.5">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  UNANSWERED PARTS ({components.length})
+                </p>
+                <ul className="space-y-1">
+                  {components.map((comp) => (
+                    <li key={comp.id} className="text-xs text-ink/90 flex items-start gap-2">
+                      <span className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${COMPONENT_BADGE[comp.status].className}`}>
+                        {COMPONENT_BADGE[comp.status].label}
+                      </span>
+                      <span>{comp.question}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         ) : (
           answer && (
@@ -212,6 +308,48 @@ export default function Ask({
                 currentPage={currentPage}
                 onCite={onCite}
               />
+
+              {contradictions.length > 0 && (
+                <div className="rounded-lg border border-warn-edge bg-warn-bg px-3 py-2 text-xs text-ink/90">
+                  <span className="mr-1.5 font-mono text-[10px] font-semibold uppercase text-warn-ink">
+                    CONFLICTING SOURCES
+                  </span>
+                  {contradictions[0].doc_a} P.{contradictions[0].page_a} vs {contradictions[0].doc_b} P.{contradictions[0].page_b} — {contradictions[0].reason}
+                </div>
+              )}
+
+              {showComponentBreakdown && (
+                <div className="rounded-lg border border-edge bg-subtle/60 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                      QUESTION PARTS ({supportedComponents}/{components.length} SUPPORTED)
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5">
+                    {components.map((comp) => {
+                      const badge = COMPONENT_BADGE[comp.status] ?? COMPONENT_BADGE.not_answerable;
+                      return (
+                        <li key={comp.id} className="rounded-md border border-edge bg-surface px-2.5 py-2 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${badge.className}`}>
+                              {badge.label}
+                            </span>
+                            {comp.citations && comp.citations.length > 0 && (
+                              <span className="font-mono text-[10px] text-muted">
+                                {comp.citations.map((n) => `[${n}]`).join(' ')}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-medium text-ink leading-snug">{comp.question}</p>
+                          {comp.reason && comp.status !== 'supported' && (
+                            <p className="font-mono text-[10px] text-muted">{comp.reason}</p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
 
               {unverifiedClaims.length > 0 && (
                 <div className="rounded-lg border border-warn-edge bg-warn-bg p-3 space-y-1.5">
@@ -286,20 +424,35 @@ export default function Ask({
                 </div>
               )}
 
-              {grounding && grounding.total > 0 && (
+              {((grounding && grounding.total > 0) || components.length > 1 || (answerStatus && answerStatus !== 'supported')) && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <p
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
-                      grounding.supported === grounding.total
-                        ? 'bg-success-bg border-success-edge text-success-ink'
-                        : 'bg-warn-bg border-warn-edge text-warn-ink'
-                    }`}
-                  >
-                    GROUNDED {grounding.supported}/{grounding.total} CLAIMS
-                  </p>
-                  {(grounding.error ?? 0) > 0 && (
+                  {components.length > 1 ? (
+                    <p
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                        isFullyGrounded
+                          ? 'bg-success-bg border-success-edge text-success-ink'
+                          : 'bg-warn-bg border-warn-edge text-warn-ink'
+                      }`}
+                    >
+                      {isFullyGrounded
+                        ? `FULLY ANSWERED · ${supportedComponents}/${components.length} PARTS`
+                        : `PARTIAL ANSWER · ${supportedComponents}/${components.length} PARTS`}
+                    </p>
+                  ) : null}
+                  {grounding && grounding.total > 0 && (
+                    <p
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                        isFullyGrounded
+                          ? 'bg-success-bg border-success-edge text-success-ink'
+                          : 'bg-warn-bg border-warn-edge text-warn-ink'
+                      }`}
+                    >
+                      GROUNDED {grounding.supported}/{grounding.total} CLAIMS
+                    </p>
+                  )}
+                  {(grounding?.error ?? 0) > 0 && (
                     <p className="inline-flex items-center gap-1.5 rounded-full bg-warn-bg border border-warn-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-warn-ink">
-                      {grounding.error} UNVERIFIED
+                      {grounding?.error} UNVERIFIED
                     </p>
                   )}
                 </div>

@@ -7,6 +7,14 @@ from dataclasses import dataclass
 MARKER_RE = re.compile(r"\[(\d+)\]")
 # A fragment that could still become a marker, e.g. "[", "[1", "[12".
 _PARTIAL_MARKER_RE = re.compile(r"\[\d{0,3}")
+_ABBR_DOT_RE = re.compile(
+    r"\b(?:vs|No|Inc|Ltd|Corp|Co|Sec|Art|Para|Cl|Fig|Dr|Mr|Ms|Mrs|e\.g|i\.e|etc)\.",
+    re.IGNORECASE,
+)
+_STRUCTURAL_HEADER_RE = re.compile(
+    r"^(?:#{1,6}\s+.+|(?:[-*]\s+)?(?:\*{1,2}(?:\[c\d+\]\s*)?[^*\n]{1,140}[:?]\*{1,2}|\[c\d+\]\s+[^.\n]{1,140}\?))$",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -20,13 +28,27 @@ def parse_markers(answer: str, k: int) -> list[int]:
     return sorted({int(m) for m in MARKER_RE.findall(answer) if 1 <= int(m) <= k})
 
 
+def _is_structural_header(line: str) -> bool:
+    """True when a line is solely a formatting label or restated component question without claims."""
+    if MARKER_RE.search(line):
+        return False
+    stripped = line.strip()
+    if _STRUCTURAL_HEADER_RE.match(stripped):
+        return len(stripped.split()) <= 18
+    return False
+
+
 def split_sentences(answer: str) -> list[str]:
     lines = [line for line in answer.split("\n") if not line.strip().upper().startswith("HEADLINE:")]
     text = "\n".join(lines)
+    # Protect periods in common abbreviations ("Amendment No. 1", "v1 vs. v2") from splitting clauses.
+    protected = _ABBR_DOT_RE.sub(lambda m: m.group(0)[:-1] + "<ABBR_DOT>", text)
     sentences: list[str] = []
-    for part in re.split(r"(?<=[.!?])\s+|\n+", text):
-        cleaned = part.strip()
+    for part in re.split(r"(?<=[.!?])\s+|\n+", protected):
+        cleaned = part.replace("<ABBR_DOT>", ".").strip()
         if not cleaned:
+            continue
+        if _is_structural_header(cleaned):
             continue
         if not re.search(r"[A-Za-z0-9]", MARKER_RE.sub("", cleaned)):
             # A marker split off from its sentence ("... 100. [1]") belongs to the

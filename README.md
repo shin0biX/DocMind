@@ -216,11 +216,13 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 
 ## Evals
 
-`evals/dataset.jsonl` contains 30 questions over the three demo documents (including 9 unanswerable). Run `make eval` for the offline retrieval/grounding baseline, or `PYTHONPATH=backend uv run python evals/run_evals.py --mode api` against a live server. Results are written to [evals/report.md](evals/report.md) and [evals/report.png](evals/report.png).
+`evals/dataset.jsonl` contains 80 questions (the frozen 30-question M1 baseline over `invoice.pdf`, `msa.pdf`, `report.pdf` plus 50 M6 multi-part, conditional, contradictory, cross-boundary, multi-document, and unanswerable scenarios across synthetic corpus docs in `evals/corpus.py`). Run `make eval` for the offline benchmark, `.venv/bin/python evals/run_evals.py --mode offline --calibrate` for the 25-point threshold sweep, `.venv/bin/python evals/run_evals.py --mode offline --with-llm --stratified 24 --out-stem report-live` for a stratified live-LLM run, or `--mode api` against a live server. Results are written to [evals/report.md](evals/report.md) and [evals/report.png](evals/report.png).
 
-Claim verification is measured separately against a hand-labelled set: `uv run python evals/run_claim_evals.py --mode both` scores the deterministic layer and the production path per claim and writes [evals/claims-report.md](evals/claims-report.md).
+Claim verification is measured separately against 61 labelled claims (`evals/claims.jsonl`): `uv run python evals/run_claim_evals.py --mode both` scores lexical overlap vs hybrid entailment and writes [evals/claims-report.md](evals/claims-report.md) (`93.4%` hybrid accuracy, `0.0%` false support, `0.0%` false reject vs `54.1%` / `32.8%` lexical).
 
-Latest offline baseline (`local` embeddings + `fake` LLM): **90.5% Hit@5**, **0.803 MRR**, **0.0% false-abstain rate**, **55.6% unanswerable abstention accuracy** (median latency **23.0 ms**).
+Latest M6 benchmarks:
+- **Full 80-Q offline (`local` + `fake`)**: **96.9% Hit@5**, **0.890 MRR**, **100.0% / 99.4% decomposition P/R**, **99.2% component retrieval recall**, **93.3% abstention accuracy**, **0.0% false-abstain rate** (frozen 30-Q subset abstention `66.7% -> 88.9%`), **35.5 ms** median latency.
+- **Stratified 24-Q live (`local` + `opencode-go` `iceman-contributor-free`)**: **100.0% Hit@5**, **0.895 MRR**, **100.0% / 100.0% decomposition P/R**, **91.7% answer coverage**, **100.0% partial-answer accuracy**, **0** false fully grounded responses, **88.5% supported claims**, **100.0% citation validity**, **15.5 s** median latency, **$0.000000** mean cost.
 
 ![Recto Evaluation Chart](evals/report.png)
 

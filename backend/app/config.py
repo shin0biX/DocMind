@@ -59,6 +59,14 @@ class Settings(BaseSettings):
     rerank_top_n: int = 6
     min_similarity: float = 0.30
     local_min_similarity: float = 0.12
+    rerank_min_score: float = 0.0
+    rerank_lexical_min_score: float = 0.22
+    decompose_enabled: bool = True
+    decompose_mode: Literal["auto", "model", "heuristic"] = "auto"
+    decompose_max_components: int = 5
+    decompose_timeout_seconds: float = 25.0
+    multi_part_context_tokens: int = 6000
+    multi_part_max_chunks: int = 16
     chat_allow_general: bool = True
     summary_context_tokens: int = 60000
     password_reset_ttl_minutes: int = 30

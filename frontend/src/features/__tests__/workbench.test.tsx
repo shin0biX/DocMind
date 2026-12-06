@@ -596,4 +596,99 @@ describe('Claim verification states', () => {
     expect(screen.getByText(/verification timed out after 20s/)).toBeInTheDocument();
     expect(screen.getByText('0/1 VERIFIED')).toBeInTheDocument();
   });
+
+  it('distinguishes partially answered components from fully grounded answers in Ask and EvidenceInspector', () => {
+    const comps = [
+      {
+        id: 'c1',
+        question: 'What is the termination notice period?',
+        status: 'supported' as const,
+        answered: true,
+        reason: 'Answered and verified against cited sources',
+        citations: [1],
+        pages: [6],
+      },
+      {
+        id: 'c2',
+        question: 'What is the aggregate liability cap?',
+        status: 'not_answerable' as const,
+        answered: false,
+        reason: 'No relevant evidence in sources',
+      },
+    ];
+
+    render(
+      <Ask
+        onSubmit={vi.fn()}
+        streaming={false}
+        headline="30 DAYS NOTICE"
+        answer={'Termination notice is 30 days [1]. Liability cap is not stated in sources.'}
+        citations={[{ n: 1, page_start: 6, snippet: 'Termination notice period: 30 days.' }]}
+        claims={[
+          { text: 'Termination notice is 30 days [1].', supported: true, status: 'supported', markers: [1] },
+          { text: 'Liability cap is not stated in sources.', supported: false, status: 'not_answerable', markers: [] },
+        ]}
+        components={comps}
+        answerStatus="partial"
+        fullyGrounded={false}
+        grounding={{ supported: 1, partial: 0, unsupported: 0, error: 0, total: 1 }}
+        usage={{ tokens: 35, cost_usd: 0.0001, latency_ms: 110 }}
+      />
+    );
+
+    expect(screen.getByText('PARTIAL ANSWER · 1/2 PARTS')).toBeInTheDocument();
+    expect(screen.getByText('QUESTION PARTS (1/2 SUPPORTED)')).toBeInTheDocument();
+    expect(screen.getByText('UNANSWERED')).toBeInTheDocument();
+    // Never falsely surfaces "NO SOURCE" on the honest missing-component notice.
+    expect(screen.queryByText('NO SOURCE')).toBeNull();
+    // Never styles the grounding pill as green full success when a component is missing.
+    expect(screen.getByText('GROUNDED 1/1 CLAIMS')).toHaveClass('bg-warn-bg');
+
+    render(
+      <EvidenceInspector
+        citations={[{ n: 1, page_start: 6, snippet: 'Termination notice period: 30 days.' }]}
+        claims={[
+          { text: 'Termination notice is 30 days [1].', supported: true, status: 'supported', markers: [1] },
+        ]}
+        components={comps}
+        answerStatus="partial"
+        fullyGrounded={false}
+        grounding={{ supported: 1, partial: 0, unsupported: 0, error: 0, total: 1 }}
+        selectedIndex={0}
+        onSelectIndex={vi.fn()}
+        onJumpToCitation={vi.fn()}
+      />
+    );
+    expect(screen.getByText('QUESTION COMPONENTS (1/2 SUPPORTED)')).toBeInTheDocument();
+    expect(screen.getByText('1/2 PARTS SUPPORTED')).toBeInTheDocument();
+    expect(screen.getByText('1/1 VERIFIED')).toHaveClass('bg-warn-bg');
+  });
+
+  it('surfaces decomposition or retrieval failures honestly instead of NOT FOUND', () => {
+    render(
+      <Ask
+        onSubmit={vi.fn()}
+        streaming={false}
+        headline=""
+        answer="RETRIEVAL FAILED: Could not search the selected documents."
+        citations={[]}
+        claims={[]}
+        components={[
+          {
+            id: 'c1',
+            question: 'What is the termination notice?',
+            status: 'failed',
+            answered: false,
+            reason: 'retrieval failed (RuntimeError)',
+          },
+        ]}
+        answerStatus="failed"
+        fullyGrounded={false}
+        grounding={{ supported: 0, total: 0 }}
+        usage={{ tokens: 0, cost_usd: 0, latency_ms: 15 }}
+      />
+    );
+    expect(screen.getByText('RETRIEVAL OR DECOMPOSITION FAILED')).toBeInTheDocument();
+    expect(screen.queryByText('NOT FOUND IN THIS DOCUMENT')).toBeNull();
+  });
 });

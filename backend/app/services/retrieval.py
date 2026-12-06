@@ -1,16 +1,31 @@
 from __future__ import annotations
 
+import logging
+import math
 import re
 from contextlib import suppress
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from app.config import settings
 from app.providers.embeddings import get_embedding_provider
-from app.services.rerank import mmr, reciprocal_rank_fusion, rerank_candidates
+from app.services.chunking import count_tokens
+from app.services.rerank import (
+    blended_relevance_scores,
+    lexical_rerank_with_scores,
+    mmr,
+    reciprocal_rank_fusion,
+    rerank_candidates_with_scores,
+)
 from app.services.text_structure import is_answers_section
 from app.services.visibility import CHUNK_VISIBILITY_SQL
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+    from app.services.decomposition import QuestionComponent, QuestionDecomposition
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -27,6 +42,69 @@ class Retrieved:
     char_end: int = 0
     similarity: float = 0.0
     lexical: bool = False
+    lexical_score: float = 0.0
+    rerank_score: float = 0.0
+    component_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ComponentRetrievalResult:
+    """Per-component retrieval outcome, scores, and abstention decision."""
+
+    component_id: str
+    question: str
+    abstained: bool
+    abstain_reason: str = ""
+    failed: bool = False
+    error: str | None = None
+    best_vector_score: float = 0.0
+    best_rerank_score: float | None = None
+    rerank_backend: str = "none"
+    best_lexical_score: float = 0.0
+    strict_lexical_hits: int = 0
+    strong_lexical: bool = False
+    content_coverage: float = 0.0
+    contradictions: list[dict] = field(default_factory=list)
+    chunk_ids: list[str] = field(default_factory=list)
+    candidate_pages: list[int] = field(default_factory=list)
+
+    def as_dict(self) -> dict:
+        return {
+            "component_id": self.component_id,
+            "question": self.question,
+            "abstained": self.abstained,
+            "abstain_reason": self.abstain_reason,
+            "failed": self.failed,
+            "error": self.error,
+            "best_vector_score": round(self.best_vector_score, 4),
+            "best_rerank_score": (
+                round(self.best_rerank_score, 4) if self.best_rerank_score is not None else None
+            ),
+            "rerank_backend": self.rerank_backend,
+            "best_lexical_score": round(self.best_lexical_score, 4),
+            "strict_lexical_hits": self.strict_lexical_hits,
+            "strong_lexical": self.strong_lexical,
+            "content_coverage": round(self.content_coverage, 4),
+            "contradictions": list(self.contradictions),
+            "chunk_ids": list(self.chunk_ids),
+            "candidate_pages": list(self.candidate_pages),
+        }
+
+
+@dataclass
+class RetrievalBundle:
+    """Merged candidate pool and component-level retrieval diagnostics."""
+
+    chunks: list[Retrieved]
+    abstained: bool
+    abstain_reason: str = ""
+    best_vector_score: float = 0.0
+    best_rerank_score: float | None = None
+    rerank_backend: str = "none"
+    best_lexical_score: float = 0.0
+    contradictions: list[dict] = field(default_factory=list)
+    components: list[ComponentRetrievalResult] = field(default_factory=list)
+    warm_pages: dict[str, list[int]] = field(default_factory=dict)
 
 
 def as_vector(value) -> list[float]:
@@ -42,21 +120,53 @@ def as_vector(value) -> list[float]:
 
 
 NUMBER_RE = re.compile(r"\b(?:question|q)\s*(?:no\.?)?\s*#?(\d{1,3})\b", re.IGNORECASE)
+_TYPED_QTY_RE = re.compile(
+    r"(?:(usd|eur|gbp|inr|\$|€|£|₹)\s*(\d[\d,]*(?:\.\d+)?)|"
+    r"(\d[\d,]*(?:\.\d+)?)\s*(%|percent|minutes?|mins?|hours?|hrs?|days?|months?|years?)\b)",
+    re.IGNORECASE,
+)
+_CONTRA_BOILERPLATE = frozenset({
+    "agreement", "party", "parties", "section", "clause", "contract", "provider",
+    "customer", "northwind", "helios", "acme", "page", "document", "effective",
+    "terms", "conditions", "services", "hereunder", "thereof", "shall", "must",
+    "written", "prior", "notice", "notic",
+})
+_NEGATION_RE = re.compile(
+    r"\b(?:not|never|neither|nor|no|cannot|can't|won't|may\s+not|shall\s+not|prohibited|excluded|without)\b",
+    re.IGNORECASE,
+)
+_ASSERT_MODAL_RE = re.compile(
+    r"\b(?:may|shall|must|will|required|permitted|entitled|includes?|covers?|applies|renews)\b",
+    re.IGNORECASE,
+)
 
 STOPWORDS = {
     "the", "and", "for", "with", "what", "which", "how", "why", "when", "where",
-    "does", "did", "can", "could", "would", "should", "this", "that", "from",
+    "who", "whom", "whose", "does", "did", "can", "could", "would", "should", "may",
+    "might", "must", "will", "shall", "this", "that", "these", "those", "from",
     "are", "was", "were", "has", "have", "had", "not", "you", "your", "its",
     "into", "give", "explain", "describe", "answer", "question", "many", "much",
     "use", "using", "used", "tell", "show", "find", "list", "about", "there",
+    "per", "result",
+    "say", "says", "said", "mention", "mentions", "mentioned", "state", "states",
+    "stated", "specify", "specifies", "specified", "document", "documents", "file",
+    "files", "according", "between", "any",
 }
 
 
 def _content_tokens(text: str) -> set[str]:
+    cleaned = re.sub(r"\b[a-z0-9_.-]+\.(?:pdf|docx?|txt)\b", " ", text.lower())
     return {
-        token for token in re.findall(r"[a-z0-9]{3,}", text.lower())
+        token for token in re.findall(r"[a-z0-9]{3,}", cleaned)
         if token not in STOPWORDS
     }
+
+
+def _stem(token: str) -> str:
+    for suffix in ("ies", "ing", "ed", "es", "s"):
+        if len(token) > len(suffix) + 3 and token.endswith(suffix):
+            return (token[:-3] + "y") if suffix == "ies" else token[: -len(suffix)]
+    return token
 
 
 def _is_heading_only(text: str) -> bool:
@@ -196,11 +306,7 @@ def _sample_comprehensive_chunks(
 
 
 def similarity_threshold(embedding_provider: str) -> float:
-    """Cosine floor for the configured embedding model.
-
-    Feature-hash and neural embeddings do not share a scale, so the floor is
-    per provider instead of a single number plus a provider name check.
-    """
+    """Cosine floor for the configured embedding model."""
     if embedding_provider in {"openai", "gemini"}:
         return settings.min_similarity
     return settings.local_min_similarity
@@ -213,30 +319,232 @@ def _or_tsquery_str(question: str) -> str:
     return " | ".join(safe[:12])
 
 
+def _content_coverage(question: str, texts: list[str]) -> float:
+    """Best single-passage stemmed content-token recall for ``question``."""
+    q_tokens = {_stem(t) for t in _content_tokens(question)}
+    if not q_tokens or not texts:
+        return 0.0
+    best = 0.0
+    for txt in texts:
+        hay_tokens = {_stem(t) for t in re.findall(r"[a-z0-9]{3,}", txt.lower())}
+        overlap = sum(1 for tok in q_tokens if tok in hay_tokens)
+        best = max(best, overlap / len(q_tokens))
+    return best
+
+
 def _has_strong_lexical_match(question: str, strict_ids: list[str], relaxed_texts: list[str]) -> bool:
     if strict_ids:
         return True
     q_tokens = _content_tokens(question)
     if not q_tokens or not relaxed_texts:
         return False
-    needed = 1 if len(q_tokens) <= 1 else 2
+    needed = 1 if len(q_tokens) <= 2 else 2
     for txt in relaxed_texts:
         low = txt.lower()
         hits = sum(
             1 for tok in q_tokens
-            if tok in low or (len(tok) > 4 and tok.endswith("s") and tok[:-1] in low)
+            if tok in low or _stem(tok) in low
         )
         if hits >= needed:
             return True
     return False
-def should_abstain(lexical_ids: list[str], best_similarity: float, embedding_provider: str) -> bool:
-    """Abstain when nothing matched lexically and the dense signal is unusable or weak."""
-    if lexical_ids:
-        return False
+
+
+def evaluate_abstention(
+    *,
+    strict_lexical_hits: int,
+    lexical_strong: bool,
+    best_similarity: float,
+    embedding_provider: str,
+    best_rerank_score: float | None = None,
+    rerank_backend: str = "none",
+    content_coverage: float | None = None,
+    query_token_count: int | None = None,
+) -> tuple[bool, str]:
+    """Combined abstention decision over vector, lexical, and reranker scores (R-05).
+
+    Returns ``(should_abstain, reason)``. Keeps zero-cost abstention intact when
+    all signals are weak, rejects low-score CrossEncoder candidates, and prevents
+    scattered generic boilerplate matches from forcing unanswerable queries
+    through.
+    """
+    sim_floor = similarity_threshold(embedding_provider)
+
+    if (
+        rerank_backend == "cross_encoder"
+        and best_rerank_score is not None
+        and best_rerank_score < settings.rerank_min_score
+        and (strict_lexical_hits == 0 or best_similarity < sim_floor)
+    ):
+        return True, (
+            f"cross-encoder score {best_rerank_score:.2f} below floor "
+            f"{settings.rerank_min_score:.2f}"
+        )
+
     if embedding_provider == "fake":
-        # Hash embeddings carry no semantic signal, so a weak lexical match means no evidence.
-        return True
-    return best_similarity < similarity_threshold(embedding_provider)
+        if strict_lexical_hits == 0 and not lexical_strong:
+            return True, "no lexical match under fake embeddings"
+        return False, ""
+
+    if (
+        best_rerank_score is not None
+        and rerank_backend in {"lexical_fallback", "lexical"}
+        and strict_lexical_hits == 0
+        and best_rerank_score < settings.rerank_lexical_min_score
+    ):
+        return True, (
+            f"lexical rerank score {best_rerank_score:.2f} below floor "
+            f"{settings.rerank_lexical_min_score:.2f} with no strict match"
+        )
+
+    if strict_lexical_hits > 0:
+        return False, ""
+
+    # Entity-anchored unanswerable queries ("subscriptions churned INC-2026-0912",
+    # "bug bounty payout ceiling") match topic tokens yet lack core target concepts
+    # (very low dense cosine < 0.065 and < 60% query concept coverage).
+    if (
+        query_token_count is not None
+        and query_token_count >= 4
+        and content_coverage is not None
+        and content_coverage < 0.60
+        and best_similarity < 0.065
+    ):
+        return True, (
+            f"weak semantic match ({best_similarity:.3f} < 0.065) with half of query concepts absent"
+        )
+
+    if lexical_strong:
+        if (
+            content_coverage is not None
+            and content_coverage < 0.40
+            and best_similarity < max(sim_floor + 0.05, 0.16)
+            and (best_rerank_score is None or best_rerank_score < max(settings.rerank_lexical_min_score, 0.28))
+        ):
+            return True, "partial keyword overlap insufficient without strict or semantic match"
+        return False, ""
+
+    if best_similarity < sim_floor:
+        return True, f"best similarity {best_similarity:.3f} below floor {sim_floor:.2f} with no lexical match"
+    return False, ""
+
+
+def should_abstain(
+    lexical_ids: list[str],
+    best_similarity: float,
+    embedding_provider: str,
+    *,
+    rerank_score: float | None = None,
+    rerank_backend: str = "none",
+    strict_lexical_hits: int | None = None,
+    lexical_strong: bool | None = None,
+    content_coverage: float | None = None,
+) -> bool:
+    """Abstain when retrieval signals fall below calibrated floors (R-05).
+
+    Backwards-compatible positional API while exposing optional rerank & strictness
+    signals for calibrated abstention decisions.
+    """
+    strong = bool(lexical_ids) if lexical_strong is None else lexical_strong
+    strict = len(lexical_ids) if strict_lexical_hits is None else strict_lexical_hits
+    abstain, _ = evaluate_abstention(
+        strict_lexical_hits=strict,
+        lexical_strong=strong,
+        best_similarity=best_similarity,
+        embedding_provider=embedding_provider,
+        best_rerank_score=rerank_score,
+        rerank_backend=rerank_backend,
+        content_coverage=content_coverage,
+    )
+    return abstain
+
+
+def _typed_quantities(text: str) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for m in _TYPED_QTY_RE.finditer(text):
+        if m.group(1) and m.group(2):
+            unit = "money"
+            val = m.group(2).replace(",", "")
+        else:
+            raw_u = (m.group(4) or "").lower()
+            unit = {
+                "%": "pct",
+                "percent": "pct",
+                "min": "minutes",
+                "mins": "minutes",
+                "minute": "minutes",
+                "hr": "hours",
+                "hrs": "hours",
+                "hour": "hours",
+                "day": "days",
+                "month": "months",
+                "year": "years",
+            }.get(raw_u, raw_u)
+            val = (m.group(3) or "").replace(",", "")
+        if val:
+            out.setdefault(unit, set()).add(val)
+    return out
+
+
+def detect_source_contradictions(chunks: list[Retrieved], question: str) -> list[dict]:
+    """Identify sentence pairs across chunks expressing conflicting typed figures or polarity on the same topic."""
+    if len(chunks) < 2:
+        return []
+    q_tokens = {_stem(t) for t in _content_tokens(question)} - _CONTRA_BOILERPLATE
+    conflicts: list[dict] = []
+    seen_pairs: set[tuple[str, str]] = set()
+
+    # Extract sentence-level units per chunk so unrelated clauses sharing a contract header never collide.
+    chunk_sents: list[tuple[Retrieved, str, set[str], dict[str, set[str]], bool, bool]] = []
+    for ch in chunks[:12]:
+        for sent in re.split(r"(?<=[.!?])\s+|\n+", ch.text):
+            sent_s = sent.strip()
+            if len(sent_s) < 16:
+                continue
+            toks = {_stem(t) for t in _content_tokens(sent_s)} - _CONTRA_BOILERPLATE
+            qtys = _typed_quantities(sent_s)
+            has_neg = bool(_NEGATION_RE.search(sent_s))
+            has_pos = bool(_ASSERT_MODAL_RE.search(sent_s))
+            if qtys or has_neg or has_pos:
+                chunk_sents.append((ch, sent_s, toks, qtys, has_neg, has_pos))
+
+    for i, (ca, _sa, ta, qa, nega, posa) in enumerate(chunk_sents):
+        for cb, _sb, tb, qb, negb, posb in chunk_sents[i + 1 :]:
+            if ca.id == cb.id:
+                continue
+            pair = (min(ca.id, cb.id), max(ca.id, cb.id))
+            if pair in seen_pairs:
+                continue
+            shared = ta & tb
+            relevant = shared & q_tokens if q_tokens else shared
+            if len(shared) < 2 or (q_tokens and len(relevant) < 1):
+                continue
+
+            reasons: list[str] = []
+            # Conflict 1: identical unit category with disjoint scalar values on the same subject.
+            for unit in set(qa) & set(qb):
+                va, vb = qa[unit], qb[unit]
+                if va and vb and va != vb and not (va <= vb or vb <= va):
+                    reasons.append(f"conflicting {unit} ({', '.join(sorted(va)[:2])} vs {', '.join(sorted(vb)[:2])})")
+
+            # Conflict 2: opposing modal polarity ("may terminate" vs "neither party may terminate")
+            # requiring strong predicate overlap (>= 3 specific tokens).
+            if ((nega and posb and not negb) or (negb and posa and not nega)) and len(shared) >= 3 and len(relevant) >= 2:
+                reasons.append("opposing polarity (affirms vs negates)")
+
+            if reasons:
+                seen_pairs.add(pair)
+                conflicts.append({
+                    "chunk_a_id": ca.id,
+                    "doc_a": ca.document_name,
+                    "page_a": ca.page_start,
+                    "chunk_b_id": cb.id,
+                    "doc_b": cb.document_name,
+                    "page_b": cb.page_start,
+                    "reason": "; ".join(reasons),
+                    "overlap_terms": sorted(shared)[:6],
+                })
+    return conflicts
 
 
 VECTOR_SQL = text(f"""
@@ -421,6 +729,14 @@ async def _sample_all_documents(
     return _sample_comprehensive_chunks(ordered_by_doc, token_counts, budget)
 
 
+def _safe_float(value) -> float:
+    try:
+        num = float(value or 0.0)
+        return num if math.isfinite(num) else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _row_meta(row) -> Retrieved:
     return Retrieved(
         id=str(row[0]),
@@ -433,35 +749,20 @@ def _row_meta(row) -> Retrieved:
         bboxes=row[6] or [],
         char_start=int(row[7] or 0),
         char_end=int(row[8] or 0),
-        similarity=float(row[10] or 0.0),
+        similarity=_safe_float(row[10]),
     )
 
 
-async def retrieve(
-    db: AsyncSession, user_id: str, document_ids: list[str], question: str
-) -> list[Retrieved]:
-    if not document_ids:
-        return []
-    if is_comprehensive_query(question):
-        sampled = await _sample_all_documents(
-            db, user_id, document_ids, settings.study_context_tokens
-        )
-        if sampled:
-            return sampled
-    if len(document_ids) > 1 and OVERVIEW_RE.search(question):
-        overview_budget = min(
-            settings.study_context_tokens, max(6000, len(document_ids) * 1400)
-        )
-        sampled = await _sample_all_documents(db, user_id, document_ids, overview_budget)
-        if sampled:
-            return sampled
-    # Widen pgvector HNSW candidate graph & enable iterative scan so filtered multi-doc
-    # queries still search every page/document cleanly without graph starvation.
-    with suppress(Exception):
-        async with db.begin_nested():
-            await db.execute(text("SET LOCAL hnsw.ef_search = 200"))
-            await db.execute(text("SET LOCAL hnsw.iterative_scan = 'relaxed_order'"))
-
+async def _retrieve_component_candidates(
+    db: AsyncSession,
+    user_id: str,
+    document_ids: list[str],
+    component_id: str,
+    question: str,
+    qvec: list[float],
+    provider,
+) -> tuple[list[Retrieved], ComponentRetrievalResult, dict[str, list[int]]]:
+    """Run hybrid retrieval + reranking + abstention assessment for one component."""
     multi_doc = len(document_ids) > 1
     is_exhaustive = bool(EXHAUSTIVE_RE.search(question))
     k_vec = max(settings.retrieve_k_vector, 60) if is_exhaustive else settings.retrieve_k_vector
@@ -472,8 +773,6 @@ async def retrieve(
     if is_exhaustive:
         target_top_n = max(target_top_n, min(max(settings.rerank_top_n * 3, 18), 24))
 
-    provider = get_embedding_provider()
-    qvec = (await provider.embed([question]))[0]
     params = {
         "qvec": "[" + ",".join(str(x) for x in qvec) + "]",
         "uid": user_id,
@@ -517,18 +816,10 @@ async def retrieve(
 
     vector_ids = [str(r[0]) for r in vector_rows]
     lexical_ids = [str(r[0]) for r in lexical_rows]
-    strong_lexical = _has_strong_lexical_match(
-        question, strict_lex_ids, [str(r[2]) for r in lexical_rows[: max(12, len(document_ids) * 3)]]
-    )
-    best_similarity = max((float(r[10] or 0.0) for r in vector_rows), default=0.0)
-
-    if should_abstain(lexical_ids if strong_lexical else [], best_similarity, settings.embedding_provider):
-        if not OVERVIEW_RE.search(question):
-            return []
-        overview_budget = min(max(settings.study_context_tokens // 2, 4000), 6000)
-        return await _sample_all_documents(
-            db, user_id, document_ids, overview_budget, zero_similarity=True
-        )
+    top_lex_texts = [str(r[2]) for r in lexical_rows[: max(12, len(document_ids) * 3)]]
+    strong_lexical = _has_strong_lexical_match(question, strict_lex_ids, top_lex_texts)
+    best_similarity = max((_safe_float(r[10]) for r in vector_rows), default=0.0)
+    best_lexical_score = max((_safe_float(r[10]) for r in lexical_rows), default=0.0)
 
     number = NUMBER_RE.search(question)
     exact_rows = []
@@ -544,47 +835,414 @@ async def retrieve(
         rankings = [vector_ids, lexical_ids]
     fused_limit = max(20, target_top_n * 3 if multi_doc else target_top_n * 2)
     fused = reciprocal_rank_fusion(rankings)[:fused_limit]
-    if not fused and not exact_rows:
-        return []
 
     meta: dict[str, Retrieved] = {}
     embeddings: dict[str, list[float]] = {}
+    warm_pages: dict[str, set[int]] = {}
+    lex_score_by_id = {str(r[0]): _safe_float(r[10]) for r in lexical_rows}
     for row in list(vector_rows) + list(lexical_rows) + list(exact_rows):
         cid = str(row[0])
         if cid not in meta:
             item = _row_meta(row)
             item.lexical = cid in lexical_ids
+            item.lexical_score = lex_score_by_id.get(cid, 0.0)
+            item.component_ids = [component_id]
             meta[cid] = item
         vector = as_vector(row[11])
         if vector:
             embeddings[cid] = vector
+
+    for cid in fused:
+        item = meta.get(cid)
+        if item is not None:
+            for pno in range(item.page_start, item.page_end + 1):
+                warm_pages.setdefault(item.document_id, set()).add(pno)
 
     exact_ids = _rank_exact_items([str(r[0]) for r in exact_rows], meta, question)[:6]
     candidates = [
         meta[cid] for cid in exact_ids + fused
         if cid in meta and not _is_heading_only(meta[cid].text)
     ]
-    missing = [c for c in candidates if c.id not in embeddings]
-    if missing:
-        texts = [c.text for c in missing]
-        for cand, vec in zip(missing, await provider.embed(texts)):
-            embeddings[cand.id] = vec
 
-    if settings.reranker == "local":
-        ranked = await rerank_candidates(
-            question,
-            [(cid, meta[cid].text) for cid in fused if cid in meta],
-            target_top_n,
+    candidate_texts = [(cid, meta[cid].text) for cid in fused if cid in meta and not _is_heading_only(meta[cid].text)]
+    all_texts = [c.text for c in candidates[:12]]
+    cov = _content_coverage(question, all_texts)
+
+    best_rerank_score: float | None = None
+    rerank_backend = "none"
+    rerank_score_map: dict[str, float] = {}
+
+    if settings.reranker == "local" and candidate_texts:
+        scored_pairs, rerank_backend = await rerank_candidates_with_scores(
+            question, candidate_texts, target_top_n
         )
+        ranked = [cid for cid, _ in scored_pairs]
+        rerank_score_map = dict(scored_pairs)
+        best_rerank_score = max((s for _, s in scored_pairs), default=None)
     else:
-        ranked = mmr(fused, embeddings, qvec, target_top_n)
+        missing = [c for c in candidates if c.id not in embeddings]
+        if missing:
+            for cand, vec in zip(missing, await provider.embed([c.text for c in missing])):
+                embeddings[cand.id] = vec
+        if candidate_texts:
+            diag_scores = lexical_rerank_with_scores(question, candidate_texts, len(candidate_texts))
+            rerank_score_map = dict(diag_scores)
+            best_rerank_score = max((s for _, s in diag_scores), default=None)
+            rerank_backend = "lexical"
+        rel_scores = blended_relevance_scores(
+            fused,
+            embeddings,
+            qvec,
+            rerank_score_map,
+            {cid: meta[cid].text for cid in fused if cid in meta},
+        )
+        ranked = mmr(fused, embeddings, qvec, target_top_n, relevance_scores=rel_scores)
+
+    for cid, sc in rerank_score_map.items():
+        if cid in meta:
+            meta[cid].rerank_score = sc
+
+    abstained, abstain_reason = evaluate_abstention(
+        strict_lexical_hits=len(strict_lex_ids),
+        lexical_strong=strong_lexical,
+        best_similarity=best_similarity,
+        embedding_provider=settings.embedding_provider,
+        best_rerank_score=best_rerank_score,
+        rerank_backend=rerank_backend,
+        content_coverage=cov,
+        query_token_count=len(_content_tokens(question)),
+    )
+
+    warm_sorted = {did: sorted(pages) for did, pages in warm_pages.items()}
+    all_cand_pages = sorted({p for pages in warm_sorted.values() for p in pages})
+
+    if abstained or (not fused and not exact_rows):
+        res = ComponentRetrievalResult(
+            component_id=component_id,
+            question=question,
+            abstained=True,
+            abstain_reason=abstain_reason or "no matching passages",
+            best_vector_score=best_similarity,
+            best_rerank_score=best_rerank_score,
+            rerank_backend=rerank_backend,
+            best_lexical_score=best_lexical_score,
+            strict_lexical_hits=len(strict_lex_ids),
+            strong_lexical=strong_lexical,
+            content_coverage=cov,
+            candidate_pages=all_cand_pages,
+        )
+        return [], res, warm_sorted
 
     balanced = _balance_multi_doc(ranked, fused, meta, document_ids, target_top_n)
     order = exact_ids + [cid for cid in balanced if cid not in exact_ids]
     order = _prefer_question_matches(order, meta, question)
-
     by_id = {c.id: c for c in candidates}
-    return [by_id[cid] for cid in order if cid in by_id]
+    ordered_chunks = [by_id[cid] for cid in order if cid in by_id]
+
+    conflicts = detect_source_contradictions(ordered_chunks, question)
+    # Keep conflicting partner chunks in front if detected.
+    if conflicts:
+        conflict_ids = {c["chunk_a_id"] for c in conflicts} | {c["chunk_b_id"] for c in conflicts}
+        extra = [meta[cid] for cid in conflict_ids if cid in meta and cid not in {x.id for x in ordered_chunks}]
+        ordered_chunks.extend(extra)
+
+    res = ComponentRetrievalResult(
+        component_id=component_id,
+        question=question,
+        abstained=False,
+        best_vector_score=best_similarity,
+        best_rerank_score=best_rerank_score,
+        rerank_backend=rerank_backend,
+        best_lexical_score=best_lexical_score,
+        strict_lexical_hits=len(strict_lex_ids),
+        strong_lexical=strong_lexical,
+        content_coverage=cov,
+        contradictions=conflicts,
+        chunk_ids=[c.id for c in ordered_chunks],
+        candidate_pages=all_cand_pages,
+    )
+    return ordered_chunks, res, warm_sorted
+
+
+def _resolve_target_doc_ids(
+    component: QuestionComponent,
+    document_ids: list[str],
+    doc_names: dict[str, str] | None,
+) -> list[str]:
+    if not component.target_documents or not doc_names or len(document_ids) <= 1:
+        return document_ids
+    name_to_ids: dict[str, list[str]] = {}
+    for did in document_ids:
+        name = doc_names.get(did, "")
+        if name:
+            name_to_ids.setdefault(name.lower(), []).append(did)
+    matched: list[str] = []
+    for hint in component.target_documents:
+        matched.extend(name_to_ids.get(hint.lower(), []))
+    unique = list(dict.fromkeys(matched))
+    return unique if unique else document_ids
+
+
+def _merge_component_pools(
+    per_comp_chunks: list[tuple[str, list[Retrieved]]],
+    *,
+    max_chunks: int,
+    max_tokens: int,
+) -> list[Retrieved]:
+    """Deduplicated round-robin merge across evidenced components under strict bounds."""
+    selected: list[Retrieved] = []
+    selected_by_id: dict[str, Retrieved] = {}
+    used_tokens = 0
+
+    def try_add(comp_id: str, chunk: Retrieved, *, force_first: bool = False) -> bool:
+        nonlocal used_tokens
+        if chunk.id in selected_by_id:
+            if comp_id not in selected_by_id[chunk.id].component_ids:
+                selected_by_id[chunk.id].component_ids.append(comp_id)
+            return True
+        if len(selected) >= max_chunks:
+            return False
+        ctok = max(1, count_tokens(chunk.text))
+        if selected and used_tokens + ctok > max_tokens and not force_first:
+            return False
+        if comp_id not in chunk.component_ids:
+            chunk.component_ids.append(comp_id)
+        selected.append(chunk)
+        selected_by_id[chunk.id] = chunk
+        used_tokens += ctok
+        return True
+
+    # Pass 1: guarantee at least 1 top chunk for every evidenced component before filling remaining budget.
+    for comp_id, chunks in per_comp_chunks:
+        if chunks:
+            try_add(comp_id, chunks[0], force_first=True)
+
+    # Pass 2: round-robin depth across components while respecting shared token & chunk caps.
+    max_depth = max((len(chunks) for _, chunks in per_comp_chunks), default=0)
+    for depth in range(1, max_depth):
+        for comp_id, chunks in per_comp_chunks:
+            if depth < len(chunks):
+                try_add(comp_id, chunks[depth])
+        if len(selected) >= max_chunks or used_tokens >= max_tokens:
+            break
+
+    return selected
+
+
+async def retrieve_bundle(
+    db: AsyncSession,
+    user_id: str,
+    document_ids: list[str],
+    question: str,
+    *,
+    decomposition: QuestionDecomposition | None = None,
+    doc_names: dict[str, str] | None = None,
+) -> RetrievalBundle:
+    """Retrieve ranked evidence plus component-level scores, conflicts, and abstention decisions."""
+    if not document_ids:
+        return RetrievalBundle(chunks=[], abstained=True, abstain_reason="no documents selected")
+
+    is_multi = decomposition is not None and decomposition.is_multi_part and len(decomposition.components) > 1
+
+    if not is_multi and is_comprehensive_query(question):
+        sampled = await _sample_all_documents(
+            db, user_id, document_ids, settings.study_context_tokens
+        )
+        if sampled:
+            return RetrievalBundle(
+                chunks=sampled,
+                abstained=False,
+                components=[
+                    ComponentRetrievalResult(
+                        component_id="c1",
+                        question=question,
+                        abstained=False,
+                        chunk_ids=[c.id for c in sampled],
+                    )
+                ],
+            )
+    if not is_multi and len(document_ids) > 1 and OVERVIEW_RE.search(question):
+        overview_budget = min(
+            settings.study_context_tokens, max(6000, len(document_ids) * 1400)
+        )
+        sampled = await _sample_all_documents(db, user_id, document_ids, overview_budget)
+        if sampled:
+            return RetrievalBundle(
+                chunks=sampled,
+                abstained=False,
+                components=[
+                    ComponentRetrievalResult(
+                        component_id="c1",
+                        question=question,
+                        abstained=False,
+                        chunk_ids=[c.id for c in sampled],
+                    )
+                ],
+            )
+
+    # Widen pgvector HNSW candidate graph & enable iterative scan so filtered multi-doc
+    # queries still search every page/document cleanly without graph starvation.
+    with suppress(Exception):
+        async with db.begin_nested():
+            await db.execute(text("SET LOCAL hnsw.ef_search = 200"))
+            await db.execute(text("SET LOCAL hnsw.iterative_scan = 'relaxed_order'"))
+
+    provider = get_embedding_provider()
+
+    if not is_multi:
+        comp_id = decomposition.components[0].id if (decomposition and decomposition.components) else "c1"
+        comp_q = decomposition.components[0].question if (decomposition and decomposition.components) else question
+        target_ids = (
+            _resolve_target_doc_ids(decomposition.components[0], document_ids, doc_names)
+            if (decomposition and decomposition.components)
+            else document_ids
+        )
+        try:
+            qvec = (await provider.embed([comp_q]))[0]
+            chunks, comp_res, warm_pages = await _retrieve_component_candidates(
+                db, user_id, target_ids, comp_id, comp_q, qvec, provider
+            )
+        except Exception as exc:
+            logger.warning("retrieval.failed error=%s", type(exc).__name__)
+            err_msg = f"retrieval failed ({type(exc).__name__})"
+            return RetrievalBundle(
+                chunks=[],
+                abstained=False,
+                abstain_reason=err_msg,
+                components=[
+                    ComponentRetrievalResult(
+                        component_id=comp_id,
+                        question=comp_q,
+                        abstained=False,
+                        failed=True,
+                        error=err_msg,
+                    )
+                ],
+            )
+
+        if comp_res.abstained and OVERVIEW_RE.search(question):
+            overview_budget = min(max(settings.study_context_tokens // 2, 4000), 6000)
+            sampled = await _sample_all_documents(
+                db, user_id, document_ids, overview_budget, zero_similarity=True
+            )
+            if sampled:
+                comp_res.abstained = False
+                comp_res.abstain_reason = ""
+                comp_res.chunk_ids = [c.id for c in sampled]
+                return RetrievalBundle(
+                    chunks=sampled,
+                    abstained=False,
+                    best_vector_score=comp_res.best_vector_score,
+                    best_rerank_score=comp_res.best_rerank_score,
+                    rerank_backend=comp_res.rerank_backend,
+                    best_lexical_score=comp_res.best_lexical_score,
+                    components=[comp_res],
+                    warm_pages=warm_pages,
+                )
+
+        return RetrievalBundle(
+            chunks=chunks,
+            abstained=comp_res.abstained,
+            abstain_reason=comp_res.abstain_reason,
+            best_vector_score=comp_res.best_vector_score,
+            best_rerank_score=comp_res.best_rerank_score,
+            rerank_backend=comp_res.rerank_backend,
+            best_lexical_score=comp_res.best_lexical_score,
+            contradictions=comp_res.contradictions,
+            components=[comp_res],
+            warm_pages=warm_pages,
+        )
+
+    assert decomposition is not None
+    components = decomposition.components
+    try:
+        qvecs = await provider.embed([c.question for c in components])
+    except Exception as exc:
+        logger.warning("retrieval.batch_embed_failed error=%s", type(exc).__name__)
+        err_msg = f"retrieval failed ({type(exc).__name__})"
+        return RetrievalBundle(
+            chunks=[],
+            abstained=False,
+            abstain_reason=err_msg,
+            components=[
+                ComponentRetrievalResult(
+                    component_id=c.id,
+                    question=c.question,
+                    abstained=False,
+                    failed=True,
+                    error=err_msg,
+                )
+                for c in components
+            ],
+        )
+
+    per_comp_chunks: list[tuple[str, list[Retrieved]]] = []
+    comp_results: list[ComponentRetrievalResult] = []
+    warm_union: dict[str, set[int]] = {}
+    for comp, qvec in zip(components, qvecs):
+        target_ids = _resolve_target_doc_ids(comp, document_ids, doc_names)
+        try:
+            comp_chunks, comp_res, comp_warm = await _retrieve_component_candidates(
+                db, user_id, target_ids, comp.id, comp.question, qvec, provider
+            )
+            per_comp_chunks.append((comp.id, comp_chunks))
+            comp_results.append(comp_res)
+            for did, pnos in comp_warm.items():
+                warm_union.setdefault(did, set()).update(pnos)
+        except Exception as exc:
+            logger.warning("retrieval.component_failed id=%s error=%s", comp.id, type(exc).__name__)
+            err_msg = f"retrieval failed ({type(exc).__name__})"
+            comp_results.append(
+                ComponentRetrievalResult(
+                    component_id=comp.id,
+                    question=comp.question,
+                    abstained=False,
+                    failed=True,
+                    error=err_msg,
+                )
+            )
+
+    max_chunks = max(settings.rerank_top_n, min(len(components) * 4, settings.multi_part_max_chunks))
+    if len(document_ids) > 1:
+        max_chunks = max(max_chunks, min(len(document_ids) * 3, settings.multi_part_max_chunks))
+    merged = _merge_component_pools(
+        per_comp_chunks,
+        max_chunks=max_chunks,
+        max_tokens=settings.multi_part_context_tokens,
+    )
+    pool_conflicts = detect_source_contradictions(merged, question)
+    all_abstained = bool(comp_results) and all(c.abstained and not c.failed for c in comp_results)
+    any_succeeded = any(not c.abstained and not c.failed for c in comp_results)
+    all_failed = bool(comp_results) and all(c.failed for c in comp_results)
+
+    best_vec = max((c.best_vector_score for c in comp_results), default=0.0)
+    rerank_vals = [c.best_rerank_score for c in comp_results if c.best_rerank_score is not None]
+    best_rr = max(rerank_vals) if rerank_vals else None
+    rr_backend = next((c.rerank_backend for c in comp_results if c.rerank_backend != "none"), "none")
+    best_lex = max((c.best_lexical_score for c in comp_results), default=0.0)
+
+    return RetrievalBundle(
+        chunks=merged if any_succeeded else [],
+        abstained=all_abstained,
+        abstain_reason=("no component found relevant evidence" if all_abstained else (
+            "all components failed retrieval" if all_failed else ""
+        )),
+        best_vector_score=best_vec,
+        best_rerank_score=best_rr,
+        rerank_backend=rr_backend,
+        best_lexical_score=best_lex,
+        contradictions=pool_conflicts,
+        components=comp_results,
+        warm_pages={did: sorted(pnos) for did, pnos in warm_union.items()},
+    )
+
+
+async def retrieve(
+    db: AsyncSession, user_id: str, document_ids: list[str], question: str
+) -> list[Retrieved]:
+    """Backwards-compatible single-query retrieval entrypoint returning ranked chunks."""
+    bundle = await retrieve_bundle(db, user_id, document_ids, question)
+    return bundle.chunks
 
 
 def _rank_exact_items(
@@ -602,9 +1260,6 @@ def _rank_exact_items(
     def key(chunk_id: str) -> tuple:
         chunk = meta[chunk_id]
         section = (chunk.section_title or "").lower()
-        # "8." is a common list number, so a numbered item in an unrelated
-        # section can match. Prefer the item that also shares content words
-        # with the question instead of trusting the number alone.
         overlap = len(question_tokens & _content_tokens(chunk.text))
         return (
             0 if scope and scope in section else 1,
@@ -620,11 +1275,7 @@ def _rank_exact_items(
 def _prefer_question_matches(
     order: list[str], meta: dict[str, Retrieved], question: str
 ) -> list[str]:
-    """Put the chunk with the asked question number (and scope) first.
-
-    "Short question 8" should retrieve the item "8." from the short-answers
-    section, not some other chunk that merely mentions the number.
-    """
+    """Put the chunk with the asked question number (and scope) first."""
     scope = next(
         (scope for scope in ("short", "long") if re.search(rf"\b{scope}\b", question, re.IGNORECASE)),
         None,

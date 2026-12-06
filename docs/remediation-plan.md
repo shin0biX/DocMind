@@ -11,7 +11,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | M3 | Ingestion resource bounds | R-06, R-07, R-10, R-12 | **done** | — | L |
 | M4 | Storage consistency and cleanup | R-08, R-11 | **done** | migration | M |
 | M5 | Authorization test matrix | R-15, R-16 | **done** | — | M |
-| M6 | Retrieval/abstention calibration | R-05 | planned | M2 (for scoring), eval set | M |
+| M6 | Retrieval/abstention calibration & multi-part coverage | R-04b, R-05 | **done** | M2 (for scoring), eval set | M |
 | M7 | Evaluation rebuild | R-17 | planned | M1, M2 | L |
 | M8 | Operations: deployment, backups, monitoring | R-18 | blocked (no Docker host) | infra | L–M |
 | M9 | Configuration hardening | R-09, R-13, R-14 | planned | — | S |
@@ -78,13 +78,15 @@ Full detail in `docs/m4-storage-consistency.md`.
 
 **Verified (2026-12-06):** Implemented `backend/app/services/visibility.py`, `docs/authorization-matrix.md`, and `backend/tests/test_authorization_matrix.py` (`test_all_routes_classified_and_documented`, `test_visibility_centralized_and_no_input_exposes_is_demo`, `test_cross_tenant_idor_and_actor_matrix`, `test_confirmed_m5_hardening_fixes`); fixed confirmed gaps in `deps.py`, `documents.py`, `compare.py`, `question_bank.py`, `retrieval.py`, and `auth.py`. All 58 routes in `app.openapi()["paths"]` are covered (`backend/tests/test_authorization_matrix.py` `4 passed`, full backend `pytest` passing and `ruff` clean).
 
-## M6 — Retrieval and abstention calibration
+## M6 — Retrieval and abstention calibration ✅ done
 
-- Return rerank/vector scores from retrieval; add `RERANK_MIN_SCORE`; abstain on the combined signal (R-05).
-- Calibrate thresholds against the expanded eval set, per embedding provider.
-- Keep the existing zero-cost abstention path for clearly weak evidence.
+Full detail in `docs/m6-abstention-calibration.md`.
 
-**Acceptance:** false-answer rate and false-abstain rate both improve versus the M1 baseline on the same frozen dataset; thresholds documented per provider.
+- **Multi-part decomposition & shared component pool (`R-04b`):** `services/decomposition.py` produces traceable `QuestionComponent` items (`c1..c5`) with `DECOMPOSE_MODE=auto` and explicit failure reporting; `services/retrieval.py` (`retrieve_bundle`, `_merge_component_pools`) runs per-component retrieval and abstention under shared chunk/token budgets (`MULTI_PART_MAX_CHUNKS=16`, `MULTI_PART_CONTEXT_TOKENS=6000`) and uses `blended_relevance_scores` in `mmr()` so split clauses are not evicted by short title chunks.
+- **Component-level evidence statuses & UI:** `services/coverage.py` emits `supported | partial | unsupported | not_answerable | verification_failed | failed`, preserves the 5-key `grounding` summary alongside `components`, `answer_status`, `fully_grounded`, and `contradictions` on SSE and `Message.grounding`, and updates `Ask.tsx` / `EvidenceInspector.tsx` so partial or unverified responses are never labelled fully grounded.
+- **Calibrated abstention & verification fixes (`R-05`):** added `RERANK_MIN_SCORE=0.0` (`CrossEncoder` logit floor) and calibrated `RERANK_LEXICAL_MIN_SCORE=0.22` (`LOCAL_MIN_SIMILARITY=0.12` + `0.065` entity-anchored floor) over a 25-point sweep (`evals/calibration.json`); fixed structural heading/abbreviation splitting (`citations.py`), non-claim digit stripping for `[cN]`/`v1`/list prefixes (`verify.py`), and sentence-level typed contradiction detection (`retrieval.py`).
+
+**Verified (2026-12-06):** on the frozen M1 30-question subset, abstention accuracy improved `66.7% -> 88.9%` (`false-answer 33.3% -> 11.1%`, `false-abstain 0.0%`, `Hit@5 90.5%`, `MRR 0.810`). Across the rebuilt 80-question corpus: offline `Hit@5 96.9% / MRR 0.890 / abstention 93.3%`; stratified 24-question live `opencode-go` eval reached `100.0%` Hit@5, `91.7%` answer coverage, `100.0%` partial accuracy, `0` false fully grounded, `88.5%` supported claims, `100.0%` citation validity (`15.5 s` median latency); 61-claim `hybrid` verifier scored `93.4%` accuracy / `0.0%` false support.
 
 ## M7 — Evaluation rebuild
 

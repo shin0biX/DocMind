@@ -591,6 +591,12 @@ def build_chat_pdf(
         grounding = msg.get("grounding") or {}
         usage = msg.get("usage") or {}
         meta_bits: list[str] = []
+        components = grounding.get("components") or []
+        if components and len(components) > 1:
+            sup_parts = sum(1 for comp in components if comp.get("status") == "supported")
+            meta_bits.append(f"Parts: {sup_parts}/{len(components)} supported")
+        elif grounding.get("answer_status") and grounding.get("answer_status") != "supported":
+            meta_bits.append(f"Status: {str(grounding['answer_status']).replace('_', ' ')}")
         if grounding.get("total"):
             meta_bits.append(f"Grounded: {grounding.get('supported', 0)}/{grounding['total']} claims")
         if usage.get("model"):

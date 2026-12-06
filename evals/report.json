@@ -1,0 +1,185 @@
+{
+  "mode": "offline (local + fake)",
+  "metrics": {
+    "total_questions": 80,
+    "answerable": 65,
+    "unanswerable": 15,
+    "partial_questions": 10,
+    "hit_at_5": 0.9692307692307692,
+    "mrr": 0.890042735042735,
+    "citation_validity": 1.0,
+    "supported_claim_rate": 0.0,
+    "abstention_accuracy": 0.9333333333333333,
+    "false_answer_rate": 0.06666666666666665,
+    "false_abstain_rate": 0.0,
+    "decomposition_precision": 1.0,
+    "decomposition_recall": 0.99375,
+    "component_retrieval_recall": 0.9923076923076923,
+    "answer_coverage": 0.22291666666666665,
+    "partial_answer_accuracy": 0.0,
+    "fully_grounded_accuracy": 0.3125,
+    "fully_grounded_recall": 0.0,
+    "false_fully_grounded_count": 0,
+    "median_latency_ms": 35.53047900641104,
+    "mean_cost_usd": 0.0,
+    "verification_cost_usd": 0.0,
+    "decomposition_cost_usd": 0.0,
+    "by_type": {
+      "conditional": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 0.75,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "contradictory": {
+        "count": 3,
+        "hit_at_5": 1.0,
+        "mrr": 0.8333333333333334,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "cross_boundary": {
+        "count": 4,
+        "hit_at_5": 1.0,
+        "mrr": 0.875,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "lookup": {
+        "count": 16,
+        "hit_at_5": 0.875,
+        "mrr": 0.8012152777777778,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "missing_component": {
+        "count": 10,
+        "hit_at_5": 1.0,
+        "mrr": 0.95,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.4333333333333333,
+        "false_abstain_rate": 0.0
+      },
+      "multi-page": {
+        "count": 3,
+        "hit_at_5": 1.0,
+        "mrr": 0.7333333333333334,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "multi_doc": {
+        "count": 6,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 0.9166666666666666,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "multi_part": {
+        "count": 5,
+        "hit_at_5": 1.0,
+        "mrr": 0.9,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "single_part": {
+        "count": 6,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "table": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "two_part": {
+        "count": 8,
+        "hit_at_5": 1.0,
+        "mrr": 0.9166666666666666,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.0,
+        "false_abstain_rate": 0.0
+      },
+      "unanswerable": {
+        "count": 15,
+        "abstention_accuracy": 0.9333333333333333,
+        "decomp_precision": 1.0,
+        "decomp_recall": 0.9666666666666667
+      }
+    },
+    "baseline_frozen_30": {
+      "count": 30,
+      "hit_at_5": 0.9047619047619048,
+      "mrr": 0.8104497354497355,
+      "abstention_accuracy": 0.8888888888888888,
+      "false_answer_rate": 0.11111111111111116,
+      "false_abstain_rate": 0.0
+    },
+    "claim_verification": {
+      "mode": "lexical",
+      "cases": 61,
+      "accuracy": 0.541,
+      "false_support_rate": 0.3279,
+      "false_reject_rate": 0.0328,
+      "errors": 0,
+      "calls": 0,
+      "latency_ms": 3,
+      "cost_usd": 0.0,
+      "by_category": {
+        "absent": {
+          "count": 6,
+          "accuracy": 1.0,
+          "false_support": 0
+        },
+        "contradiction": {
+          "count": 7,
+          "accuracy": 0.2857142857142857,
+          "false_support": 4
+        },
+        "date_mismatch": {
+          "count": 6,
+          "accuracy": 0.6666666666666666,
+          "false_support": 1
+        },
+        "entity_swap": {
+          "count": 8,
+          "accuracy": 0.125,
+          "false_support": 6
+        },
+        "negation": {
+          "count": 8,
+          "accuracy": 0.0,
+          "false_support": 6
+        },
+        "number_mismatch": {
+          "count": 8,
+          "accuracy": 1.0,
+          "false_support": 0
+        },
+        "partial": {
+          "count": 8,
+          "accuracy": 0.5,
+          "false_support": 3
+        },
+        "supported_paraphrase": {
+          "count": 10,
+          "accuracy": 0.8,
+          "false_support": 0
+        }
+      }
+    }
+  }
+}

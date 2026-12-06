@@ -202,8 +202,14 @@ def verify_claim(
     if not evidence_text:
         return ClaimCheck(text=claim, status="unsupported", markers=resolved, source="none")
 
-    # Marker digits are not claims: "[1]" must not read as the number 1.
-    claim_text = MARKER_RE.sub(" ", claim).strip()
+    # Marker digits, component tags ("[c1]"), list prefixes ("2) ..."), version tags ("v1",
+    # "v2.0"), and document filenames ("atlas_contract_v1.pdf") are non-claim references.
+    claim_text = re.sub(r"^\s*(?:[-*•]\s+)?\d{1,2}[.)]\s+", "", claim)
+    claim_text = re.sub(r"\[c\d+\]", " ", MARKER_RE.sub(" ", claim_text), flags=re.IGNORECASE)
+    claim_text = re.sub(r"\b[a-z0-9_.-]+\.(?:pdf|docx?|txt)\b", " ", claim_text, flags=re.IGNORECASE)
+    claim_text = re.sub(r"\bv\d+(?:\.\d+)?\b", " ", claim_text, flags=re.IGNORECASE)
+    claim_text = re.sub(r"\(\s*(?:pages?|pp?\.?)\s*\d+(?:\s*[-–]\s*\d+)?\s*\)", " ", claim_text, flags=re.IGNORECASE)
+    claim_text = re.sub(r"\s+", " ", claim_text).strip()
     evidence_numbers = _numbers(evidence_text)
     missing_atoms: list[str] = []
     for atom in sorted(_atoms(claim_text)):

@@ -1,5 +1,20 @@
 import { useEffect, useState } from 'react';
-import type { Citation, ClaimItem } from '../ask/Ask';
+import type {
+  AnswerStatus,
+  Citation,
+  ClaimItem,
+  ComponentStatus,
+  QuestionComponentItem,
+} from '../ask/Ask';
+
+const COMP_STATUS_BADGE: Record<ComponentStatus, { label: string; className: string }> = {
+  supported: { label: 'SUPPORTED', className: 'bg-success-bg text-success-ink border-success-edge' },
+  partial: { label: 'PARTIAL', className: 'bg-subtle text-ink border-edge' },
+  unsupported: { label: 'UNSUPPORTED', className: 'bg-warn-bg text-warn-ink border-warn-edge' },
+  not_answerable: { label: 'UNANSWERED', className: 'bg-subtle text-muted border-edge border-dashed' },
+  verification_failed: { label: 'VERIFICATION FAILED', className: 'bg-warn-bg text-warn-ink border-warn-edge' },
+  failed: { label: 'FAILED', className: 'bg-warn-bg text-warn-ink border-warn-edge' },
+};
 
 function claimBadge(claim: ClaimItem): { label: string; className: string } {
   const status = claim.status ?? (claim.supported ? 'supported' : 'unsupported');
@@ -8,6 +23,9 @@ function claimBadge(claim: ClaimItem): { label: string; className: string } {
   }
   if (status === 'partial') {
     return { label: 'PARTIAL', className: 'bg-subtle text-ink border-edge' };
+  }
+  if (status === 'not_answerable') {
+    return { label: 'UNANSWERED PART', className: 'bg-subtle text-muted border-edge border-dashed' };
   }
   if (status === 'error') {
     return { label: 'UNVERIFIED', className: 'bg-warn-bg text-warn-ink border-warn-edge' };
@@ -23,6 +41,9 @@ function claimBadge(claim: ClaimItem): { label: string; className: string } {
 interface Props {
   citations: Citation[];
   claims: ClaimItem[];
+  components?: QuestionComponentItem[];
+  answerStatus?: AnswerStatus | null;
+  fullyGrounded?: boolean | null;
   grounding: { supported: number; total: number; partial?: number; unsupported?: number; error?: number } | null;
   selectedIndex: number | null;
   onSelectIndex: (idx: number) => void;
@@ -32,6 +53,9 @@ interface Props {
 export default function EvidenceInspector({
   citations,
   claims,
+  components = [],
+  answerStatus = null,
+  fullyGrounded = null,
   grounding,
   selectedIndex,
   onSelectIndex,
@@ -48,6 +72,11 @@ export default function EvidenceInspector({
       ? selectedIndex
       : fallbackIdx;
   const active = citations[activeIdx] ?? null;
+  const supportedParts = components.filter((c) => c.status === 'supported').length;
+  const isFullyGrounded =
+    fullyGrounded ??
+    (Boolean(grounding && grounding.total > 0 && grounding.supported === grounding.total) &&
+      !components.some((c) => c.status !== 'supported'));
 
   return (
     <div className="p-5 overflow-auto h-full space-y-5">
@@ -60,19 +89,43 @@ export default function EvidenceInspector({
             Inspect verified source spans, surrounding document context, and claim support.
           </p>
         </div>
-        {grounding && grounding.total > 0 && (
+        {((grounding && grounding.total > 0) || components.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center rounded-full bg-success-bg border border-success-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-success-ink">
-              {grounding.supported}/{grounding.total} VERIFIED
-            </span>
-            {(grounding.error ?? 0) > 0 && (
-              <span className="inline-flex items-center rounded-full bg-warn-bg border border-warn-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-warn-ink">
-                {grounding.error} UNVERIFIED
+            {components.length > 1 && (
+              <span
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  isFullyGrounded
+                    ? 'bg-success-bg border-success-edge text-success-ink'
+                    : 'bg-warn-bg border-warn-edge text-warn-ink'
+                }`}
+              >
+                {supportedParts}/{components.length} PARTS SUPPORTED
               </span>
             )}
-            {(grounding.partial ?? 0) > 0 && (
+            {grounding && grounding.total > 0 && (
+              <span
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  isFullyGrounded
+                    ? 'bg-success-bg border-success-edge text-success-ink'
+                    : 'bg-warn-bg border-warn-edge text-warn-ink'
+                }`}
+              >
+                {grounding.supported}/{grounding.total} VERIFIED
+              </span>
+            )}
+            {(grounding?.error ?? 0) > 0 && (
+              <span className="inline-flex items-center rounded-full bg-warn-bg border border-warn-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-warn-ink">
+                {grounding?.error} UNVERIFIED
+              </span>
+            )}
+            {(grounding?.partial ?? 0) > 0 && (
               <span className="inline-flex items-center rounded-full bg-subtle border border-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-ink">
-                {grounding.partial} PARTIAL
+                {grounding?.partial} PARTIAL
+              </span>
+            )}
+            {answerStatus === 'failed' && (
+              <span className="inline-flex items-center rounded-full bg-warn-bg border border-warn-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-warn-ink">
+                FAILED
               </span>
             )}
           </div>
@@ -187,6 +240,42 @@ export default function EvidenceInspector({
             </div>
           )}
         </>
+      )}
+
+      {(components.length > 1 || components.some((c) => c.status !== 'supported')) && (
+        <section className="space-y-2.5">
+          <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted border-b border-edge pb-2">
+            QUESTION COMPONENTS ({supportedParts}/{components.length} SUPPORTED)
+          </h3>
+          <div className="space-y-2">
+            {components.map((comp) => {
+              const badge = COMP_STATUS_BADGE[comp.status] ?? COMP_STATUS_BADGE.not_answerable;
+              return (
+                <div key={comp.id} className="rounded-lg border border-edge bg-surface p-3 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${badge.className}`}>
+                      {badge.label}
+                    </span>
+                    {comp.pages && comp.pages.length > 0 && (
+                      <span className="font-mono text-[10px] text-muted">
+                        {comp.pages.map((p) => `P.${p}`).join(', ')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-medium text-ink leading-relaxed">{comp.question}</p>
+                  {comp.evidence_required && (
+                    <p className="text-[11px] text-muted leading-snug">
+                      Required: {comp.evidence_required}
+                    </p>
+                  )}
+                  {comp.reason && (
+                    <p className="font-mono text-[10px] text-muted">STATUS: {comp.reason}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {claims.length > 0 && (

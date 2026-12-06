@@ -1,0 +1,252 @@
+[
+  {
+    "local_min_similarity": 0.04,
+    "rerank_lexical_min_score": 0.0,
+    "abstention_accuracy": 0.6,
+    "false_answer_rate": 0.4,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.1729,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.04,
+    "rerank_lexical_min_score": 0.14,
+    "abstention_accuracy": 0.7333,
+    "false_answer_rate": 0.2667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.1917,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.04,
+    "rerank_lexical_min_score": 0.18,
+    "abstention_accuracy": 0.7333,
+    "false_answer_rate": 0.2667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.1917,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.04,
+    "rerank_lexical_min_score": 0.22,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.04,
+    "rerank_lexical_min_score": 0.28,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.08,
+    "rerank_lexical_min_score": 0.0,
+    "abstention_accuracy": 0.7333,
+    "false_answer_rate": 0.2667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.1979,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.08,
+    "rerank_lexical_min_score": 0.14,
+    "abstention_accuracy": 0.8,
+    "false_answer_rate": 0.2,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2042,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.08,
+    "rerank_lexical_min_score": 0.18,
+    "abstention_accuracy": 0.8,
+    "false_answer_rate": 0.2,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2042,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.08,
+    "rerank_lexical_min_score": 0.22,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.08,
+    "rerank_lexical_min_score": 0.28,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.12,
+    "rerank_lexical_min_score": 0.0,
+    "abstention_accuracy": 0.8,
+    "false_answer_rate": 0.2,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2042,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.12,
+    "rerank_lexical_min_score": 0.14,
+    "abstention_accuracy": 0.8667,
+    "false_answer_rate": 0.1333,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2104,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.12,
+    "rerank_lexical_min_score": 0.18,
+    "abstention_accuracy": 0.8667,
+    "false_answer_rate": 0.1333,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2104,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.12,
+    "rerank_lexical_min_score": 0.22,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.12,
+    "rerank_lexical_min_score": 0.28,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.15,
+    "rerank_lexical_min_score": 0.0,
+    "abstention_accuracy": 0.8667,
+    "false_answer_rate": 0.1333,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2167,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.15,
+    "rerank_lexical_min_score": 0.14,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.15,
+    "rerank_lexical_min_score": 0.18,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.15,
+    "rerank_lexical_min_score": 0.22,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.15,
+    "rerank_lexical_min_score": 0.28,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.18,
+    "rerank_lexical_min_score": 0.0,
+    "abstention_accuracy": 0.8667,
+    "false_answer_rate": 0.1333,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2167,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.18,
+    "rerank_lexical_min_score": 0.14,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.18,
+    "rerank_lexical_min_score": 0.18,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.18,
+    "rerank_lexical_min_score": 0.22,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  },
+  {
+    "local_min_similarity": 0.18,
+    "rerank_lexical_min_score": 0.28,
+    "abstention_accuracy": 0.9333,
+    "false_answer_rate": 0.0667,
+    "false_abstain_rate": 0.0,
+    "hit_at_5": 0.9692,
+    "answer_coverage": 0.2229,
+    "partial_answer_accuracy": 0.0
+  }
+]

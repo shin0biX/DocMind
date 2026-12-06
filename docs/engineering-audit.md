@@ -46,6 +46,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-04 — Abstention is binary and computed before generation
 
+- **Status:** fixed in M2 (2026-12-06, claim-level partial verification) and **R-04b fixed in M6** (2026-12-06, multi-part decomposition, component-level retrieval/abstention & 6-state UI/API reporting). See `docs/m6-abstention-calibration.md`.
 - **Severity:** High
 - **Category:** Answer reliability
 - **Location:** `backend/app/services/retrieval.py::should_abstain`, `retrieve`; `chat.py` "NOT FOUND IN THIS DOCUMENT" branch
@@ -59,6 +60,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-05 — Abstention threshold ignores reranker and lexical strength
 
+- **Status:** fixed in M6 (2026-12-06) — `retrieve_bundle()` / `evaluate_abstention()` combine vector cosine, strict lexical hits, `content_coverage`, and `best_rerank_score` (`RERANK_MIN_SCORE`, calibrated `RERANK_LEXICAL_MIN_SCORE=0.22`); validated on the 80-question eval sweep (`evals/calibration.json`) and 24-question live LLM run (`evals/report-live.md`). See `docs/m6-abstention-calibration.md`.
 - **Severity:** Medium
 - **Category:** Retrieval
 - **Location:** `backend/app/services/retrieval.py` (`best_similarity` from vector rows only; `settings.rerank_top_n` path)

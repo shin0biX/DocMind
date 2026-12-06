@@ -1,0 +1,185 @@
+{
+  "mode": "offline (local + opencode-go)",
+  "metrics": {
+    "total_questions": 24,
+    "answerable": 22,
+    "unanswerable": 2,
+    "partial_questions": 2,
+    "hit_at_5": 1.0,
+    "mrr": 0.8954545454545454,
+    "citation_validity": 1.0,
+    "supported_claim_rate": 0.8846153846153846,
+    "abstention_accuracy": 1.0,
+    "false_answer_rate": 0.0,
+    "false_abstain_rate": 0.0,
+    "decomposition_precision": 1.0,
+    "decomposition_recall": 1.0,
+    "component_retrieval_recall": 0.9772727272727273,
+    "answer_coverage": 0.9166666666666666,
+    "partial_answer_accuracy": 1.0,
+    "fully_grounded_accuracy": 0.75,
+    "fully_grounded_recall": 0.7,
+    "false_fully_grounded_count": 0,
+    "median_latency_ms": 15524.837375000061,
+    "mean_cost_usd": 0.0,
+    "verification_cost_usd": 0.0,
+    "decomposition_cost_usd": 0.0,
+    "by_type": {
+      "conditional": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 0.75,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "contradictory": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 0.75,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "cross_boundary": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.75,
+        "false_abstain_rate": 0.0
+      },
+      "lookup": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "missing_component": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "multi-page": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 0.6,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "multi_doc": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 0.75,
+        "answer_coverage": 0.75,
+        "false_abstain_rate": 0.0
+      },
+      "multi_part": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 0.75,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 0.5,
+        "false_abstain_rate": 0.0
+      },
+      "single_part": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "table": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "two_part": {
+        "count": 2,
+        "hit_at_5": 1.0,
+        "mrr": 1.0,
+        "comp_retrieval_recall": 1.0,
+        "answer_coverage": 1.0,
+        "false_abstain_rate": 0.0
+      },
+      "unanswerable": {
+        "count": 2,
+        "abstention_accuracy": 1.0,
+        "decomp_precision": 1.0,
+        "decomp_recall": 1.0
+      }
+    },
+    "baseline_frozen_30": {
+      "count": 8,
+      "hit_at_5": 1.0,
+      "mrr": 0.8666666666666667,
+      "abstention_accuracy": 1.0,
+      "false_answer_rate": 0.0,
+      "false_abstain_rate": 0.0
+    },
+    "claim_verification": {
+      "mode": "hybrid",
+      "cases": 61,
+      "accuracy": 0.9344,
+      "false_support_rate": 0.0,
+      "false_reject_rate": 0.0,
+      "errors": 0,
+      "calls": 4,
+      "latency_ms": 21218,
+      "cost_usd": 0.0,
+      "by_category": {
+        "absent": {
+          "count": 6,
+          "accuracy": 1.0,
+          "false_support": 0
+        },
+        "contradiction": {
+          "count": 7,
+          "accuracy": 0.8571428571428571,
+          "false_support": 0
+        },
+        "date_mismatch": {
+          "count": 6,
+          "accuracy": 1.0,
+          "false_support": 0
+        },
+        "entity_swap": {
+          "count": 8,
+          "accuracy": 0.75,
+          "false_support": 0
+        },
+        "negation": {
+          "count": 8,
+          "accuracy": 1.0,
+          "false_support": 0
+        },
+        "number_mismatch": {
+          "count": 8,
+          "accuracy": 1.0,
+          "false_support": 0
+        },
+        "partial": {
+          "count": 8,
+          "accuracy": 0.875,
+          "false_support": 0
+        },
+        "supported_paraphrase": {
+          "count": 10,
+          "accuracy": 1.0,
+          "false_support": 0
+        }
+      }
+    }
+  }
+}
