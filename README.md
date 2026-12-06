@@ -154,7 +154,7 @@ The Vite dev server proxies `/api` and `/healthz` to `127.0.0.1:8000`.
 
 Not every question is about a file. Each message is routed before retrieval:
 
-- **Document questions** ("what is the invoice total", "who is the vendor") use hybrid retrieval and return validated citations and grounding.
+- **Document questions** ("what is the invoice total", "who is the vendor") use hybrid retrieval and return claim-verified citations: each sentence is checked against the text of the chunks it cites (numbers, currency and dates first, then one batched entailment call), invented markers are stripped from the stream, and statements the evidence does not support stay visible under a "not verified against the cited sources" notice instead of being silently removed.
 - **General questions** ("what is the capital of Japan", "explain what an API is", greetings, "who are you") stream straight from the model with the last four turns as context. They carry no citations and are not limited to the upload.
 
 Routing is deterministic for obvious greetings and identity questions, then classified by the fast model with conversation history, so follow-ups stay on topic. Set `CHAT_ALLOW_GENERAL=false` to force every answer to come from documents.
@@ -217,6 +217,8 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 ## Evals
 
 `evals/dataset.jsonl` contains 30 questions over the three demo documents (including 9 unanswerable). Run `make eval` for the offline retrieval/grounding baseline, or `PYTHONPATH=backend uv run python evals/run_evals.py --mode api` against a live server. Results are written to [evals/report.md](evals/report.md) and [evals/report.png](evals/report.png).
+
+Claim verification is measured separately against a hand-labelled set: `uv run python evals/run_claim_evals.py --mode both` scores the deterministic layer and the production path per claim and writes [evals/claims-report.md](evals/claims-report.md).
 
 Latest offline baseline (`local` embeddings + `fake` LLM): **90.5% Hit@5**, **0.803 MRR**, **0.0% false-abstain rate**, **55.6% unanswerable abstention accuracy** (median latency **23.0 ms**).
 

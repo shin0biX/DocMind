@@ -7,7 +7,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | # | Milestone | Findings | Status | Depends on | Complexity |
 |---|---|---|---|---|---|
 | M1 | Claim verification foundation | R-01 | **done** | — | M |
-| M2 | Entailment, invalid-marker cleanup, partial answers | R-02, R-03, R-04 | next | M1 | L |
+| M2 | Entailment, invalid-marker cleanup, partial answers | R-02, R-03, R-04 | **done** | M1 | L |
 | M3 | Ingestion resource bounds | R-06, R-07, R-10, R-12 | planned | — | L |
 | M4 | Storage consistency and cleanup | R-08, R-11 | planned | migration | M |
 | M5 | Authorization test matrix | R-15, R-16 | planned | — | M |
@@ -28,15 +28,17 @@ Replaces "sentence has a marker" with "sentence is supported by the text of the 
 - **Acceptance:** `ruff`, `pytest` (112), `tsc`, `vitest` pass; a sentence citing source 1 with an invented number is `unsupported` and the grounding pill drops accordingly.
 - **Residual risk:** lexical verification cannot see negation or entity swaps → M2.
 
-## M2 — Entailment and honest partial answers
+## M2 — Entailment and honest partial answers ✅ done
 
-1. **Invalid markers removed from the visible answer** (R-03): strip out-of-range markers before persisting; report `invalid_markers` in `usage`.
-2. **Entailment step** (R-02): verify each sentence with the fast model at `temperature=0`, strict JSON `{status, reason}`, batched, timeout-bounded, falling back to the lexical verdict on error/timeout. Gated behind `VERIFY_MODE=lexical|llm|hybrid` so cost can be measured before defaulting on.
-3. **Partial answers** (R-04): detect multi-part questions, retrieve per subquestion, require the prompt to answer what is supported and emit an explicit `NOT FOUND: …` line for the rest, and verify each subclaim independently.
+1. **Invalid markers removed from the visible answer** (R-03): `StreamingMarkerFilter` in `services/citations.py` drops out-of-range markers token by token, including markers split across provider chunks, so the reader never sees a citation that does not exist. `usage.invalid_markers` reports how many were removed and the persisted answer is the filtered text.
+2. **Entailment step** (R-02): `services/entailment.py` asks the fast model at `temperature=0` for `supported|partial|unsupported` with a one-line reason, batching every claim of an answer into one request (`VERIFY_MAX_CLAIMS_PER_CALL=12`), deduplicating repeated sentences, and capping each evidence excerpt at `VERIFY_MAX_EVIDENCE_CHARS`. The prompt names the checks the model must make explicit: negation and polarity, entity/party swaps, numbers, dates, currency, contradictions between cited passages.
+3. **Explicit failure** (R-02): a timeout (`VERIFY_TIMEOUT_SECONDS`), provider error, malformed reply, unknown verdict or claim the verifier omitted yields `status="error"` with a reason. Errors are never counted as supported and are shown as `UNVERIFIED`.
+4. **Partial answers** (R-04): claims the evidence does not support are kept in the answer and listed verbatim — with the verifier's reason — under "N statements not verified against the cited sources" in the answer pane, and in the Evidence Inspector. Nothing is silently removed.
+5. **Cost control:** deterministic number/money contradictions short-circuit before the model call; marker-less sentences never reach it; greetings and general-answer routes skip verification entirely (`verification.mode="skipped"`). Verification spend is recorded in `usage_ledger` as kind `verify`, so it counts toward the daily cap, and `usage.verification` carries calls, tokens, cost, latency, failures and per-status outcomes.
 
-**Acceptance:** negation and entity-swap fixtures are `unsupported`; a two-part question with one supported half returns the answer plus an explicit not-found line; latency added by verification is measured and reported; `VERIFY_MODE=lexical` reproduces today's behaviour exactly.
+**Verified (2026-12-06):** `evals/claims.jsonl` (44 labelled claims, 8 categories) scores lexical at 54.5% accuracy / 31.8% false support versus hybrid at 93.2% / 0.0% false support, 3 batched calls and ~5.2 s per call on the configured fast model (`evals/claims-report.md`). Unit and integration coverage: negation, entity swap, contradictory passages, partial entailment, timeout, provider error, malformed reply, omitted claim, multi-claim batching, deduplication, marker filtering and a chat-level failure case.
 
-**Decision needed from the owner:** whether to enable the LLM verifier by default (adds one fast-model call per answer, roughly +15–40% query cost). Default proposal: `hybrid` with batching, off for guests.
+**Residual (R-04b):** multi-part questions are not decomposed into sub-questions, so retrieval can still miss half of a two-part question. The answer is now explicit about which of its statements the evidence does not support, but an unsupported half that the model never mentions is not detectable. Tracked for M6/M7 (retrieval calibration and the rebuilt evaluation set).
 
 ## M3 — Ingestion resource bounds
 
