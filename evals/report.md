@@ -8,7 +8,7 @@
 - **Supported-claim rate**: 100.0%
 - **Abstention accuracy**: 66.7%
 - **False-abstain rate**: 0.0%
-- **Median latency**: 3.9 ms
+- **Median latency**: 3.8 ms
 - **Mean cost per query**: $0.000000
 
 ![Recto Evaluation Chart](report.png)

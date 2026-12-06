@@ -294,3 +294,53 @@ async def test_greeting_skips_verification(
         assert (await db_session.get(User, user_id)) is not None
     finally:
         await _cleanup(db_session, user_id)
+
+
+@pytest.mark.asyncio
+async def test_retrieval_recalls_the_chunk_that_holds_the_clause(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    """The live failure case: the answering sentence sits at the end of a 2k-char chunk."""
+    from app.services.retrieval import retrieve
+
+    monkeypatch.setattr(settings, "embedding_provider", "fake")
+    monkeypatch.setattr(settings, "llm_provider", "fake")
+    filler = (
+        "This clause relates to services, payment and confidentiality. "
+        "Section 6.30: The parties agree to the terms set out herein. "
+    ) * 20
+    clause_chunk = filler[:2020] + " Termination notice period: 30 days written notice."
+    other_chunk = "Section 9.11: The parties agree to the terms set out herein. " * 40
+
+    guest = await client.post("/api/v1/auth/guest")
+    token = guest.json()["access_token"]
+    user_id = decode_token(token)["sub"]
+    doc_id = str(uuid.uuid4())
+    try:
+        db_session.add(Document(
+            id=doc_id, user_id=user_id, name="msa-like.txt", mime_type="text/plain",
+            size_bytes=len(clause_chunk) + len(other_chunk), file_hash=uuid.uuid4().hex,
+            storage_key=f"test/{doc_id}.txt", status="ready", page_count=1,
+            chunk_count=2, is_demo=False,
+        ))
+        for ordinal, text_body in enumerate((clause_chunk, other_chunk)):
+            db_session.add(Chunk(
+                id=str(uuid.uuid4()), document_id=doc_id, user_id=user_id, ordinal=ordinal,
+                text=text_body, token_count=500, section_title="6. Termination",
+                page_start=1, page_end=1, char_start=ordinal * 2200,
+                char_end=ordinal * 2200 + len(text_body),
+                bboxes=[{"page": 1, "x0": 0.1, "y0": 0.1, "x1": 0.8, "y1": 0.2}],
+                embedding=[0.0] * settings.embedding_dim,
+            ))
+        await db_session.commit()
+
+        results = await retrieve(
+            db_session, user_id, [doc_id], "What is the termination notice period?"
+        )
+        texts = [item.text for item in results]
+        assert any("30 days written notice" in text for text in texts)
+        assert all(item.document_id == doc_id for item in results)
+        # Precision: the unrelated chunk is not pulled in just to increase recall.
+        assert all("Section 9.11" not in text for text in texts)
+    finally:
+        await _cleanup(db_session, user_id)

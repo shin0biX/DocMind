@@ -25,6 +25,7 @@ from app.config import settings
 from app.providers.llm.base import LLMProvider
 from app.services.budget import compute_cost
 from app.services.chunking import count_tokens
+from app.services.citations import MARKER_RE
 from app.services.model_config import active_fast_model
 from app.services.verify import ClaimCheck
 
@@ -97,11 +98,86 @@ def candidates(checks: Sequence[ClaimCheck]) -> list[ClaimCheck]:
     return [c for c in checks if c.markers and c.evidence and not c.conclusive_mismatch]
 
 
-def _evidence_for_prompt(text: str) -> str:
-    limit = max(200, settings.verify_max_evidence_chars)
+def _claim_terms(text: str) -> set[str]:
+    cleaned = MARKER_RE.sub(" ", text).lower()
+    return {token for token in re.findall(r"[a-z0-9]{3,}", cleaned)}
+
+
+def _claim_numbers(text: str) -> set[str]:
+    return {value.replace(",", "").removesuffix(".0") for value in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
+
+
+def _best_window(claim: str, text: str, limit: int) -> str:
+    """Return the part of one cited chunk that is most likely to decide the claim.
+
+    Truncating from the start drops support that sits anywhere but the opening —
+    a termination clause at the end of a chunk looked "absent" to the verifier
+    even though the chunk contained it. Sentences are scored against the claim
+    and the best-scoring neighbourhood is kept, so the deciding sentence is
+    inside the window regardless of where it appears in the chunk.
+    """
     if len(text) <= limit:
         return text
-    return text[:limit].rsplit(" ", 1)[0] + " …"
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
+    if not sentences:
+        return text[:limit]
+    terms = _claim_terms(claim)
+    numbers = _claim_numbers(claim)
+    scores: list[float] = []
+    for sentence in sentences:
+        low = sentence.lower()
+        score = float(sum(1 for term in terms if term in low))
+        score += 2.0 * sum(1 for number in numbers if number in sentence)
+        scores.append(score)
+    best = max(range(len(sentences)), key=lambda idx: (scores[idx], -idx))
+    if scores[best] <= 0:
+        # Nothing overlaps: keep the opening rather than an arbitrary sentence.
+        return text[:limit].rsplit(" ", 1)[0] + " …"
+
+    chosen = {best}
+    used = len(sentences[best])
+    left, right = best - 1, best + 1
+    # Grow outward from the deciding sentence, alternating sides so both the
+    # preceding condition and the following exception stay visible.
+    while True:
+        added = False
+        for idx in (left, right):
+            if 0 <= idx < len(sentences):
+                cost = len(sentences[idx]) + 1
+                if used + cost <= limit:
+                    chosen.add(idx)
+                    used += cost
+                    added = True
+            if idx == left:
+                left -= 1
+            else:
+                right += 1
+        if not added or (left < 0 and right >= len(sentences)):
+            break
+
+    out: list[str] = []
+    previous = None
+    for idx in sorted(chosen):
+        if previous is not None and idx != previous + 1:
+            out.append("…")
+        out.append(sentences[idx])
+        previous = idx
+    return " ".join(out)
+
+
+def _evidence_for_prompt(check: ClaimCheck) -> str:
+    """Build the evidence text with a per-cited-chunk budget.
+
+    Each cited chunk gets its own window, so a long first source cannot consume
+    the whole budget and hide the second citation entirely.
+    """
+    budget = max(200, settings.verify_max_evidence_chars)
+    parts = check.evidence_parts or ([check.evidence] if check.evidence else [])
+    if not parts:
+        return ""
+    per_part = max(300, budget // len(parts))
+    windows = [_best_window(check.text, part, per_part) for part in parts]
+    return "\n…\n".join(windows)
 
 
 def _build_messages(batch: Sequence[tuple[int, ClaimCheck]]) -> list[dict]:
@@ -110,7 +186,7 @@ def _build_messages(batch: Sequence[tuple[int, ClaimCheck]]) -> list[dict]:
             "id": item_id,
             "claim": check.text,
             "cited": check.markers,
-            "evidence": _evidence_for_prompt(check.evidence),
+            "evidence": _evidence_for_prompt(check),
         }
         for item_id, check in batch
     ]

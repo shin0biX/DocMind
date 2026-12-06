@@ -72,7 +72,10 @@ class ClaimCheck:
     reason: str = ""
     source: Literal["lexical", "entailment", "none"] = "lexical"
     # The cited text is kept for the entailment pass but never sent to clients.
+    # Parts stay separate so the verifier can budget each cited chunk instead of
+    # truncating the concatenation (which used to drop support near a chunk end).
     evidence: str = field(default="", repr=False)
+    evidence_parts: list[str] = field(default_factory=list, repr=False)
 
     @property
     def supported(self) -> bool:
@@ -250,11 +253,13 @@ def verify_claims(
         if not markers:
             checks.append(ClaimCheck(text=sentence, status="unsupported", markers=[], source="none"))
             continue
-        evidence = "\n".join(chunk_texts[m] for m in markers if m in chunk_texts)
+        parts = [chunk_texts[m] for m in markers if m in chunk_texts]
+        evidence = "\n".join(parts)
         check = verify_claim(_strip_markers(sentence), evidence, markers)
         check.text = sentence
         check.markers = markers
         check.evidence = evidence
+        check.evidence_parts = parts
         checks.append(check)
     return checks
 

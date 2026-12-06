@@ -279,3 +279,89 @@ async def test_verification_payload_exposes_state_and_reason():
     assert payload["verifier"] == "entailment"
     assert payload["reason"] == "partly stated"
     assert payload["markers"] == [3]
+
+
+NOTICE = "Termination notice period: 30 days written notice."
+
+
+def _filler(section: str = "6.13", chars: int = 2100) -> str:
+    line = f"This clause relates to services, payment and confidentiality. Section {section}: The parties agree to the terms set out herein. "
+    return (line * (chars // len(line) + 1))[:chars].rstrip()
+
+
+LONG_CHUNKS = {
+    # Mirrors the live msa.pdf chunks: ~2.1k chars of filler between the chunk
+    # header and the one sentence that answers the question.
+    1: _filler("6.30", 2050) + "\n" + NOTICE,
+    2: _filler("6.31", 1900) + "\n" + NOTICE + "\n" + _filler("6.32", 120),
+    # Contains the number 30 in unrelated text, so the deterministic pre-pass does
+    # not short-circuit this case: only the entailment verdict can reject it.
+    3: "The review cycle is 30 days. " + _filler("9.11", 2200),
+}
+
+
+def _phrase_judge(phrase: str = NOTICE):
+    """Verifier stand-in that only supports a claim when its evidence truly holds the phrase."""
+
+    def judge(items: list[dict]) -> dict:
+        return {
+            "verdicts": [
+                {
+                    "id": item["id"],
+                    "status": "supported" if phrase.lower() in item["evidence"].lower() else "unsupported",
+                    "reason": "phrase present" if phrase.lower() in item["evidence"].lower() else "phrase absent",
+                }
+                for item in items
+            ]
+        }
+
+    return judge
+
+
+def _notice_answer(markers: str = "[1]") -> str:
+    return _answer(f"The termination notice period is 30 days written notice {markers}.")
+
+
+@pytest.mark.asyncio
+async def test_support_at_the_end_of_a_long_chunk_reaches_the_verifier():
+    checks = verify_claims(_notice_answer(), LONG_CHUNKS, {1})
+    assert checks[0].status == "partial" or checks[0].status == "supported"
+    assert checks[0].conclusive_mismatch is False
+    judge = StubJudge(_phrase_judge())
+    await apply_entailment(checks, provider=judge)
+    evidence = _items(judge.calls[0])[0]["evidence"]
+    assert "30 days written notice" in evidence
+    assert checks[0].status == "supported"
+
+
+@pytest.mark.asyncio
+async def test_each_cited_chunk_gets_its_own_evidence_window():
+    # The old behaviour truncated the concatenation at 1,800 chars, so a long
+    # first source hid the second citation completely.
+    checks = verify_claims(_notice_answer("[1][2]"), LONG_CHUNKS, {1, 2})
+    judge = StubJudge(_phrase_judge())
+    await apply_entailment(checks, provider=judge)
+    evidence = _items(judge.calls[0])[0]["evidence"]
+    assert evidence.count("30 days written notice") == 2
+    assert checks[0].status == "supported"
+
+
+@pytest.mark.asyncio
+async def test_neighbouring_chunk_is_never_added_to_the_cited_evidence():
+    # Chunk 1 holds the clause, chunk 3 does not. A claim citing only 3 must stay
+    # unsupported: citing the wrong chunk is not repaired by a neighbour.
+    checks = verify_claims(_notice_answer("[3]"), LONG_CHUNKS, {3})
+    assert checks[0].conclusive_mismatch is False
+    assert "30 days written notice" not in checks[0].evidence
+    judge = StubJudge(_phrase_judge())
+    await apply_entailment(checks, provider=judge)
+    evidence = _items(judge.calls[0])[0]["evidence"]
+    assert "30 days written notice" not in evidence
+    assert checks[0].status == "unsupported"
+
+
+def test_evidence_window_keeps_short_chunks_verbatim():
+    from app.services.entailment import _best_window
+
+    text = "Either party may terminate on 30 days written notice."
+    assert _best_window("termination notice", text, 1800) == text
