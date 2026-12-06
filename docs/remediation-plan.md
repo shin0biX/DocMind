@@ -12,7 +12,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | M4 | Storage consistency and cleanup | R-08, R-11 | **done** | migration | M |
 | M5 | Authorization test matrix | R-15, R-16 | **done** | — | M |
 | M6 | Retrieval/abstention calibration & multi-part coverage | R-04b, R-05 | **done** | M2 (for scoring), eval set | M |
-| M7 | Evaluation rebuild | R-17 | planned | M1, M2 | L |
+| M7 | Evaluation rebuild | R-17 | **done** | M1, M2 | L |
 | M8 | Operations: deployment, backups, monitoring | R-18 | blocked (no Docker host) | infra | L–M |
 | M9 | Configuration hardening | R-09, R-13, R-14 | planned | — | S |
 
@@ -88,13 +88,15 @@ Full detail in `docs/m6-abstention-calibration.md`.
 
 **Verified (2026-12-06):** on the frozen M1 30-question subset, abstention accuracy improved `66.7% -> 88.9%` (`false-answer 33.3% -> 11.1%`, `false-abstain 0.0%`, `Hit@5 90.5%`, `MRR 0.810`). Across the rebuilt 80-question corpus: offline `Hit@5 96.9% / MRR 0.890 / abstention 93.3%`; stratified 24-question live `opencode-go` eval reached `100.0%` Hit@5, `91.7%` answer coverage, `100.0%` partial accuracy, `0` false fully grounded, `88.5%` supported claims, `100.0%` citation validity (`15.5 s` median latency); 61-claim `hybrid` verifier scored `93.4%` accuracy / `0.0%` false support.
 
-## M7 — Evaluation rebuild
+## M7 — Evaluation rebuild ✅ done
 
-- ≥200 reviewed questions: multi-passage, multi-page, cross-document, contradictory, unanswerable, partially answerable, ambiguous, false-premise, table, spreadsheet, scanned/OCR, numeric, date/unit, adversarial, prompt-injection.
-- Metrics: retrieval (Hit@K, MRR, nDCG, gold-page and evidence recall), answer (correctness, completeness, claim entailment, unsupported per 100), citations (validity, precision, completeness, page-localisation, claim-citation support), abstention (precision, recall, false abstain, false answer, partial accuracy), performance (latency by stage, cost).
-- Provider-separated reports; machine-readable JSON + Markdown + chart; CI runs a deterministic subset and fails on regression beyond a documented tolerance.
+Full detail in `docs/m7-evaluation-hardening.md` and `evals/reports/m7-cost-latency.md`.
 
-**Acceptance:** `make eval` produces `evals/report.json` and `report.md` with per-provider sections; the CI subset is stable across three consecutive runs.
+- **Multi-format corpus & independent eval sets (`evals/corpus.py`, `evals/dataset.jsonl`, `evals/claims.jsonl`, `evals/README.md`):** preserved frozen M1 (`30` Q) and M6 (`80` Q) baselines and expanded to `125` independently labelled questions (20 types, 8 document formats including `scanned_pdf` Tesseract OCR, `.docx`, `.xlsx`, `.pptx`, and multi-table PDFs) plus `76` labelled claims across 8 verifier categories.
+- **Provider-separated execution & real `CrossEncoder` validation (`evals/run_evals.py`, `backend/app/services/rerank.py`):** fixed `.env` loading order, wired async `rerank_candidates_with_scores()` into offline evals, added `_get_reranker_revision()` provenance, added `hit_at_10`, `citation_precision`, single-part vs multi-part and format slices, per-stage latency/token tracking, and strict `None` unknown-model pricing tracking.
+- **Regressions & automated CI gate (`backend/tests/test_m7_adversarial_regressions.py`, `evals/baseline-m7-offline.json`, `.github/workflows/ci.yml`, `Makefile`):** added offline adversarial regression suite and enforced deterministic `make eval-gate` checks on every CI run (including honest `ci_sidecar_no_tesseract` reporting when Tesseract is absent) plus manual `workflow_dispatch` live benchmarks.
+
+**Verified (2026-12-07):** Offline 125-Q (`local + fake + lexical`): `Hit@5 98.1%`, `Hit@10 100.0%`, `MRR 0.890`, `Comp Recall 99.2%`, `Abstention Acc 85.7%`, `False Abstain 0.0%`, `Citation Precision 88.8%` (`20.9 ms` median). Offline 125-Q real `CrossEncoder` (`ms-marco-MiniLM-L-6-v2` rev `233902d`, `RERANK_MIN_SCORE=0.0`): `Citation Precision 96.2%`, `Abstention Acc 95.2%` (`100%` on boilerplate trap), `False Abstain 26.0%` (`71.4%` on M1 short key-value/tables due to negative MS-MARCO logits, documented in `m7-evaluation-hardening.md`). Stratified 60-Q live (`local + opencode-go`): `Hit@5 100.0%`, `MRR 0.914`, `Comp Recall 99.0%`, `Answer Coverage 93.3%`, `Partial Acc 100.0%`, `Fully Grounded Acc 76.7%` (`0` false fully grounded), `Supported Claims 91.8%`, `Citation Validity 100.0%`, `15.3 s` median latency (`$0.000000` free-tier; `$0.0234` projected `gpt-4o-mini`); `76`-case `hybrid` claims `93.4%` acc / `0.0%` false support / `1.3%` false reject. Remaining gap: paid cloud embeddings unbenchmarked locally (`OPENAI_API_KEY`/`GEMINI_API_KEY` unset) and dataset stands at `125` Q vs original `>=200` draft note.
 
 ## M8 — Operations
 

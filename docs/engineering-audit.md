@@ -208,6 +208,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 - **Why:** the baseline metrics describe a pipeline that cannot fail, so regressions in answer quality are invisible.
 - **Fix:** expand to ≥200 reviewed questions across the listed categories, score claim entailment with the verifier (and later NLI), report per-provider, and gate CI on a deterministic subset.
 - **Complexity:** L (data-heavy).
+- **Status (M7, 2026-12-07 — substantially mitigated; `>=200` delta & commercial-key gaps documented):** Rebuilt the synthetic corpus (`12` docs across PDF/tables, Tesseract OCR PDF, DOCX, XLSX, PPTX, TXT), expanded independent evals to `125` questions (`evals/dataset.jsonl`) + `76` labelled claims (`evals/claims.jsonl`), separated offline `fake`, offline `CrossEncoder` (`ms-marco-MiniLM-L-6-v2` `233902d`), and 60-question stratified live `opencode-go` reports, eliminated zero-coercion on unpriced models, added `test_m7_adversarial_regressions.py` and the `eval-gate` CI check (`evals/baseline-m7-offline.json`). Remaining deltas vs the draft audit target: `125` Q vs `>=200` draft count and commercial `OPENAI_API_KEY` / `GEMINI_API_KEY` cloud embeddings unbenchmarked locally (`docs/m7-evaluation-hardening.md`).
 
 ## R-18 — Production path unvalidated; backups manual
 

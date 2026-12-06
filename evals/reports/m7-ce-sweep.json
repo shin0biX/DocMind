@@ -1,0 +1,44 @@
+[
+  {
+    "rerank_min_score": -9.0,
+    "approx_false_abstains": 2,
+    "approx_false_abstain_rate": 0.0192,
+    "unans_risk_if_only_rr_gated": 11
+  },
+  {
+    "rerank_min_score": -7.0,
+    "approx_false_abstains": 4,
+    "approx_false_abstain_rate": 0.0385,
+    "unans_risk_if_only_rr_gated": 8
+  },
+  {
+    "rerank_min_score": -6.0,
+    "approx_false_abstains": 7,
+    "approx_false_abstain_rate": 0.0673,
+    "unans_risk_if_only_rr_gated": 8
+  },
+  {
+    "rerank_min_score": -5.0,
+    "approx_false_abstains": 8,
+    "approx_false_abstain_rate": 0.0769,
+    "unans_risk_if_only_rr_gated": 8
+  },
+  {
+    "rerank_min_score": -4.0,
+    "approx_false_abstains": 9,
+    "approx_false_abstain_rate": 0.0865,
+    "unans_risk_if_only_rr_gated": 5
+  },
+  {
+    "rerank_min_score": -2.0,
+    "approx_false_abstains": 14,
+    "approx_false_abstain_rate": 0.1346,
+    "unans_risk_if_only_rr_gated": 1
+  },
+  {
+    "rerank_min_score": 0.0,
+    "approx_false_abstains": 27,
+    "approx_false_abstain_rate": 0.2596,
+    "unans_risk_if_only_rr_gated": 1
+  }
+]

@@ -1,4 +1,4 @@
-.PHONY: up down test lint eval backup restore storage-reconcile
+.PHONY: up down test lint eval eval-gate eval-rerank eval-live backup restore storage-reconcile
 
 up:
 	docker compose up -d --build
@@ -13,7 +13,16 @@ lint:
 	uv run ruff check backend evals scripts && cd frontend && npm run lint
 
 eval:
-	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline
+	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline --out-dir evals/reports --out-stem m7-offline-report
+
+eval-gate:
+	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline --gate --baseline-json evals/baseline-m7-offline.json --out-dir /tmp --out-stem ci-eval
+
+eval-rerank:
+	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline --reranker local --out-dir evals/reports --out-stem m7-offline-crossencoder
+
+eval-live:
+	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline --stratified 60 --with-llm --out-dir evals/reports --out-stem m7-live-report
 
 # Storage reconciliation: dry run by default. Pass APPLY=1 to delete orphans.
 #   make storage-reconcile             (report only)

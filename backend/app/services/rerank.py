@@ -156,6 +156,20 @@ def _load_cross_encoder(model_name: str):
     return CrossEncoder(model_name)
 
 
+def _get_reranker_revision(model_name: str | None = None) -> str | None:
+    """Return local HuggingFace snapshot SHA if cached offline, without network calls."""
+    from pathlib import Path
+
+    name = (model_name or settings.rerank_model).strip()
+    if not name:
+        return None
+    cache_dir = Path.home() / ".cache" / "huggingface" / "hub" / f"models--{name.replace('/', '--')}"
+    ref = cache_dir / "refs" / "main"
+    if ref.exists():
+        return ref.read_text().strip()[:40] or None
+    return None
+
+
 class LocalReranker:
     """Local CrossEncoder reranker with lightweight lexical fallback when optional deps are absent."""
 

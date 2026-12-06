@@ -34,9 +34,10 @@ for entry in (str(BACKEND), str(ROOT)):
     if entry not in sys.path:
         sys.path.insert(0, entry)
 
-os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://recto:recto@localhost:5432/recto")
-os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
-os.environ.setdefault("JWT_SECRET", "eval-only-placeholder-secret-at-least-32-chars")
+if not (ROOT / ".env").exists():
+    os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://recto:recto@localhost:5432/recto")
+    os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+    os.environ.setdefault("JWT_SECRET", "eval-only-placeholder-secret-at-least-32-chars")
 
 from app.services.entailment import VerificationRun, apply_entailment
 from app.services.verify import ClaimCheck, verify_claim

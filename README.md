@@ -216,15 +216,20 @@ All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Aut
 
 ## Evals
 
-`evals/dataset.jsonl` contains 80 questions (the frozen 30-question M1 baseline over `invoice.pdf`, `msa.pdf`, `report.pdf` plus 50 M6 multi-part, conditional, contradictory, cross-boundary, multi-document, and unanswerable scenarios across synthetic corpus docs in `evals/corpus.py`). Run `make eval` for the offline benchmark, `.venv/bin/python evals/run_evals.py --mode offline --calibrate` for the 25-point threshold sweep, `.venv/bin/python evals/run_evals.py --mode offline --with-llm --stratified 24 --out-stem report-live` for a stratified live-LLM run, or `--mode api` against a live server. Results are written to [evals/report.md](evals/report.md) and [evals/report.png](evals/report.png).
+`evals/dataset.jsonl` contains **125** independently labelled questions across 12 synthetic corpus documents in [evals/corpus.py](evals/corpus.py) covering 20 question types and 8 format slices (`pdf`, `pdf_table`, `scanned_pdf` OCR, `docx`, `xlsx`, `pptx`, `txt`, `multi_format`), preserving the frozen M1 (`30` Q) and M6 (`80` Q) baselines untouched ([evals/README.md](evals/README.md)). Claim verification is measured separately against **76** labelled claims (`evals/claims.jsonl`) across 8 entailment categories.
 
-Claim verification is measured separately against 61 labelled claims (`evals/claims.jsonl`): `uv run python evals/run_claim_evals.py --mode both` scores lexical overlap vs hybrid entailment and writes [evals/claims-report.md](evals/claims-report.md) (`93.4%` hybrid accuracy, `0.0%` false support, `0.0%` false reject vs `54.1%` / `32.8%` lexical).
+Commands:
+- `make eval` / `make eval-gate`: deterministic offline benchmark and CI regression gate against [evals/baseline-m7-offline.json](evals/baseline-m7-offline.json).
+- `make eval-live`: stratified 60-question live LLM + `hybrid` claim benchmark.
+- `uv run python evals/run_evals.py --mode offline --reranker local --out-dir evals/reports --out-stem m7-offline-crossencoder`: local `CrossEncoder` (`ms-marco-MiniLM-L-6-v2`) comparison run.
 
-Latest M6 benchmarks:
-- **Full 80-Q offline (`local` + `fake`)**: **96.9% Hit@5**, **0.890 MRR**, **100.0% / 99.4% decomposition P/R**, **99.2% component retrieval recall**, **93.3% abstention accuracy**, **0.0% false-abstain rate** (frozen 30-Q subset abstention `66.7% -> 88.9%`), **35.5 ms** median latency.
-- **Stratified 24-Q live (`local` + `opencode-go` `iceman-contributor-free`)**: **100.0% Hit@5**, **0.895 MRR**, **100.0% / 100.0% decomposition P/R**, **91.7% answer coverage**, **100.0% partial-answer accuracy**, **0** false fully grounded responses, **88.5% supported claims**, **100.0% citation validity**, **15.5 s** median latency, **$0.000000** mean cost.
+Latest M7 benchmarks ([docs/m7-evaluation-hardening.md](docs/m7-evaluation-hardening.md), [evals/reports/m7-cost-latency.md](evals/reports/m7-cost-latency.md)):
+- **Offline Lexical 125-Q (`local` + `fake` + `lexical`)** ([m7-offline-report.md](evals/reports/m7-offline-report.md)): **98.1% Hit@5**, **100.0% Hit@10**, **0.890 MRR**, **99.2% component retrieval recall**, **85.7% abstention accuracy**, **0.0% false-abstain rate**, **88.8% citation precision**, **20.9 ms** median latency.
+- **Offline CrossEncoder 125-Q (`local` + `fake` + `ms-marco-MiniLM-L-6-v2` rev `233902d`)** ([m7-offline-crossencoder.md](evals/reports/m7-offline-crossencoder.md)): **96.2% citation precision**, **95.2% abstention accuracy** (100% boilerplate trap detection), **74.0% Hit@5 / 26.0% false-abstain** due to negative MS-MARCO logits on short key-value/tabular files (`115.1 ms` median).
+- **Live Stratified 60-Q (`local` + `opencode-go` `iceman-contributor-free`)** ([m7-live-report.md](evals/reports/m7-live-report.md)): **100.0% Hit@5**, **0.914 MRR**, **99.0% component retrieval recall**, **93.3% answer coverage**, **100.0% partial-answer accuracy**, **76.7% fully grounded accuracy** (**0** false fully grounded), **91.8% supported claims**, **100.0% citation validity**, **15.3 s** median latency, **$0.000000** observed free-tier cost (`$0.000391`/query projected on `gpt-4o-mini`).
+- **Independent Claim Verifier (76 cases, `hybrid`)**: **93.4% accuracy**, **0.0% false support**, **1.3% false reject** (vs `51.3%` accuracy / `32.9%` false support for `lexical`).
 
-![Recto Evaluation Chart](evals/report.png)
+![Recto M7 Live Evaluation Chart](evals/reports/m7-live-report.png)
 
 ## Status
 

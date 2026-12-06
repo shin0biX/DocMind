@@ -23,7 +23,17 @@ jobs:
       - run: uv sync --extra dev
       - run: uv run ruff check backend evals scripts
       - run: DATABASE_URL=postgresql+asyncpg://recto:recto@localhost:5432/recto REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long CORS_ORIGINS=http://localhost:5173 LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run pytest -q
-      - run: PYTHONPATH=backend DATABASE_URL=postgresql+asyncpg://recto:recto@localhost:5432/recto REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run python evals/run_evals.py --mode offline
+      - run: PYTHONPATH=backend DATABASE_URL=postgresql+asyncpg://recto:recto@localhost:5432/recto REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long LLM_PROVIDER=fake EMBEDDING_PROVIDER=fake uv run python evals/run_evals.py --mode offline --gate --baseline-json evals/baseline-m7-offline.json --out-dir /tmp --out-stem ci-eval
+
+  live-eval:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --extra dev
+      - run: RECTO_LIVE_VERIFY_EVAL=1 PYTHONPATH=backend DATABASE_URL=postgresql+asyncpg://recto:recto@localhost:5432/recto REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long uv run pytest -q backend/tests/test_claim_evals.py
+      - run: PYTHONPATH=backend DATABASE_URL=postgresql+asyncpg://recto:recto@localhost:5432/recto REDIS_URL=redis://localhost:6379/0 JWT_SECRET=ci-secret-at-least-32-chars-long uv run python evals/run_evals.py --mode offline --stratified 60 --with-llm --out-dir evals/reports --out-stem m7-live-report
 
   frontend:
     runs-on: ubuntu-latest
