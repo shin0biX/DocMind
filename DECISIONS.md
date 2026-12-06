@@ -1,5 +1,7 @@
 # Decisions
 
+- Grounding now means verified support, not citation presence (`services/verify.py`): a sentence counts as fully grounded only when every number, currency amount and date it states appears in the text of the chunk it cites and its content-word coverage clears 0.60. `partial` verdicts keep their citation and are labelled PARTIAL in the Evidence Inspector, so "NO SOURCE" still means no citation at all. Lexical verification cannot see negation, so an entailment pass remains planned (M2).
+
 - Renamed the product from DocMind to Recto: brand strings, package names (`recto`, `recto-web`), Docker user, DB role/name in compose/CI/tests, temp-file prefixes, download filenames, backup dump names, user agent and the `RECTO_API`/`RECTO_TOKEN` script env vars all moved together. The local `.env` and its existing `docmind` database were left untouched so current data keeps working; rename with `ALTER DATABASE docmind RENAME TO recto` when convenient.
 - Local dev venv uses Python 3.12 through uv, matching the project requirement.
 - Docker is unavailable locally; the stack runs with local PostgreSQL 18, Redis, and Ollama services. Compose remains the deployment path.
