@@ -22,8 +22,18 @@ export interface Citation {
 export interface ClaimItem {
   text: string;
   supported: boolean;
-  status?: 'supported' | 'partial' | 'unsupported';
+  status?: 'supported' | 'partial' | 'unsupported' | 'error';
   markers: number[];
+  reason?: string;
+  verifier?: 'lexical' | 'entailment' | 'none';
+}
+
+export interface GroundingCounts {
+  supported: number;
+  total: number;
+  partial?: number;
+  unsupported?: number;
+  error?: number;
 }
 
 interface ContextDoc {
@@ -47,7 +57,8 @@ interface Props {
   answer: string;
   headline: string;
   citations: Citation[];
-  grounding: { supported: number; total: number } | null;
+  claims?: ClaimItem[];
+  grounding: GroundingCounts | null;
   usage: { tokens: number; cost_usd: number | null; latency_ms: number; source?: string; model?: string } | null;
   statusLine?: string;
   pinnedQuestion?: string;
@@ -85,6 +96,7 @@ export default function Ask({
   answer,
   headline,
   citations,
+  claims = [],
   grounding,
   usage,
   statusLine,
@@ -100,6 +112,11 @@ export default function Ask({
   const distinctCitedDocs = new Set(citations.map((c) => c.document_id).filter(Boolean)).size;
   const showDocOnChip = multiSelected || distinctCitedDocs > 1;
   const prompts = multiSelected ? MULTI_STARTER_PROMPTS : STARTER_PROMPTS;
+  // Statements the evidence does not support stay visible: the reader is told what
+  // was not verified rather than silently losing half an answer.
+  const unverifiedClaims = claims.filter(
+    (c) => c.status === 'unsupported' || c.status === 'error',
+  );
 
   return (
     <div className="flex flex-col h-full">
@@ -188,6 +205,30 @@ export default function Ask({
                 onCite={onCite}
               />
 
+              {unverifiedClaims.length > 0 && (
+                <div className="rounded-lg border border-warn-edge bg-warn-bg p-3 space-y-1.5">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-warn-ink">
+                    {unverifiedClaims.length} statement{unverifiedClaims.length === 1 ? '' : 's'} not verified against the cited sources
+                  </p>
+                  <ul className="space-y-1.5">
+                    {unverifiedClaims.map((claim, idx) => (
+                      <li key={idx} className="text-xs leading-relaxed text-ink/90">
+                        <span className="mr-1.5 rounded bg-surface px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-warn-ink border border-warn-edge">
+                          {claim.status === 'error' ? 'UNVERIFIED' : 'NO SOURCE'}
+                        </span>
+                        {claim.text}
+                        {claim.reason && (
+                          <span className="block font-mono text-[10px] text-muted mt-0.5">{claim.reason}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-muted">
+                    Kept visible instead of silently removed — check the source before relying on it.
+                  </p>
+                </div>
+              )}
+
               {citations.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {citations.map((c) => {
@@ -217,9 +258,16 @@ export default function Ask({
               )}
 
               {grounding && grounding.total > 0 && (
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-success-bg border border-success-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-success-ink">
-                  GROUNDED {grounding.supported}/{grounding.total} CLAIMS
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="inline-flex items-center gap-1.5 rounded-full bg-success-bg border border-success-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-success-ink">
+                    GROUNDED {grounding.supported}/{grounding.total} CLAIMS
+                  </p>
+                  {(grounding.error ?? 0) > 0 && (
+                    <p className="inline-flex items-center gap-1.5 rounded-full bg-warn-bg border border-warn-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-warn-ink">
+                      {grounding.error} UNVERIFIED
+                    </p>
+                  )}
+                </div>
               )}
             </div>
           )

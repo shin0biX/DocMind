@@ -4,16 +4,21 @@ The chat pipeline used to call a sentence "supported" when it carried any valid
 marker. That is citation *presence*, not evidence: a sentence can cite the right
 chunk and still state a number, date or party the chunk never contains. This
 module checks each sentence against the text it actually cites and returns one
-of three verdicts:
+of four verdicts:
 
-    supported   every atom the sentence asserts appears in the cited text and
-                the content words overlap strongly enough
-    partial     some atoms/words are covered but not all of them
-    unsupported no citation, no usable overlap, or a missing/contradicted number
+    supported    every atom the sentence asserts appears in the cited text and
+                 the content words overlap strongly enough
+    partial      some atoms/words are covered but not all of them
+    unsupported  no citation, no usable overlap, or a missing number
+    error        the verifier could not decide (timeout, provider failure,
+                 malformed reply) — never treated as support
 
 Numbers are treated strictly: a missing numeric or monetary atom fails the
 claim outright, because invented figures are the most damaging failure mode for
-an evidence-first tool.
+an evidence-first tool. Those deterministic mismatches are conclusive, so the
+entailment pass is skipped for them; everything else is decided by the model in
+`app.services.entailment`, which can see negation, entity swaps and
+contradictory passages that word overlap cannot.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ from typing import Literal
 
 from app.services.citations import MARKER_RE, split_sentences
 
-Verdict = Literal["supported", "partial", "unsupported"]
+Verdict = Literal["supported", "partial", "unsupported", "error"]
 
 # Coverage thresholds. Tuned to be strict enough that a sentence reusing only the
 # topic words of a chunk is not called supported, but loose enough to allow
@@ -64,6 +69,10 @@ class ClaimCheck:
     markers: list[int] = field(default_factory=list)
     token_coverage: float = 0.0
     missing_atoms: list[str] = field(default_factory=list)
+    reason: str = ""
+    source: Literal["lexical", "entailment", "none"] = "lexical"
+    # The cited text is kept for the entailment pass but never sent to clients.
+    evidence: str = field(default="", repr=False)
 
     @property
     def supported(self) -> bool:
@@ -73,6 +82,15 @@ class ClaimCheck:
         "NO SOURCE" — only entirely unsupported sentences get that stamp.
         """
         return self.status in ("supported", "partial")
+
+    @property
+    def conclusive_mismatch(self) -> bool:
+        """A number or money amount the cited text does not contain.
+
+        Deterministic and disqualifying, so the model is not asked to overrule it
+        and no verification call is spent on it.
+        """
+        return any(atom.startswith(("num:", "money:")) for atom in self.missing_atoms)
 
 
 def _normalise(text: str) -> str:
@@ -175,11 +193,11 @@ def verify_claim(
     """
     resolved = markers if markers is not None else [int(m) for m in MARKER_RE.findall(claim)]
     if not resolved:
-        return ClaimCheck(text=claim, status="unsupported", markers=[])
+        return ClaimCheck(text=claim, status="unsupported", markers=[], source="none")
 
     evidence_text = _normalise(evidence)
     if not evidence_text:
-        return ClaimCheck(text=claim, status="unsupported", markers=resolved)
+        return ClaimCheck(text=claim, status="unsupported", markers=resolved, source="none")
 
     # Marker digits are not claims: "[1]" must not read as the number 1.
     claim_text = MARKER_RE.sub(" ", claim).strip()
@@ -230,12 +248,13 @@ def verify_claims(
     for sentence in split_sentences(answer):
         markers = [int(m) for m in dict.fromkeys(MARKER_RE.findall(sentence)) if int(m) in allowed]
         if not markers:
-            checks.append(ClaimCheck(text=sentence, status="unsupported", markers=[]))
+            checks.append(ClaimCheck(text=sentence, status="unsupported", markers=[], source="none"))
             continue
         evidence = "\n".join(chunk_texts[m] for m in markers if m in chunk_texts)
         check = verify_claim(_strip_markers(sentence), evidence, markers)
         check.text = sentence
         check.markers = markers
+        check.evidence = evidence
         checks.append(check)
     return checks
 
@@ -248,9 +267,12 @@ def summarize(checks: list[ClaimCheck]) -> dict[str, int]:
     """Aggregate counts for the grounding payload sent to the client."""
     supported = sum(1 for c in checks if c.status == "supported")
     partial = sum(1 for c in checks if c.status == "partial")
+    unsupported = sum(1 for c in checks if c.status == "unsupported")
+    failed = sum(1 for c in checks if c.status == "error")
     return {
         "supported": supported,
         "partial": partial,
-        "unsupported": len(checks) - supported - partial,
+        "unsupported": unsupported,
+        "error": failed,
         "total": len(checks),
     }

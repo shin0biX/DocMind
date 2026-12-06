@@ -532,3 +532,45 @@ describe('EvidenceInspector, Compare & Collections', () => {
     fetchMock.mockRestore();
   });
 });
+
+describe('Claim verification states', () => {
+  const claims = [
+    { text: 'The invoice total is $10,355.00 [1].', supported: true, status: 'supported' as const, markers: [1] },
+    { text: 'A loyalty rebate of $500 applies.', supported: false, status: 'unsupported' as const, markers: [], reason: 'no citation' },
+  ];
+
+  it('keeps unverified statements visible with a notice instead of hiding them', () => {
+    render(
+      <Ask
+        onSubmit={vi.fn()}
+        streaming={false}
+        headline="Total due"
+        answer={'The invoice total is $10,355.00 [1]. A loyalty rebate of $500 applies.'}
+        citations={[{ n: 1, page_start: 1, snippet: 'Total due: $10,355.00' }]}
+        claims={claims}
+        grounding={{ supported: 1, unsupported: 1, error: 0, total: 2 }}
+        usage={{ tokens: 20, cost_usd: 0.0001, latency_ms: 90 }}
+      />
+    );
+    expect(screen.getByText('1 statement not verified against the cited sources')).toBeInTheDocument();
+    expect(screen.getByText('NO SOURCE')).toBeInTheDocument();
+    expect(screen.getByText('A loyalty rebate of $500 applies.')).toBeInTheDocument();
+    expect(screen.getByText('GROUNDED 1/2 CLAIMS')).toBeInTheDocument();
+  });
+
+  it('shows verifier failures as UNVERIFIED with their reason', () => {
+    render(
+      <EvidenceInspector
+        citations={[{ n: 1, page_start: 1, snippet: 'Total due: $10,355.00' }]}
+        claims={[{ text: 'The total is $10,355.00 [1].', supported: false, status: 'error', markers: [1], reason: 'verification timed out after 20s', verifier: 'entailment' }]}
+        grounding={{ supported: 0, error: 1, total: 1 }}
+        selectedIndex={0}
+        onSelectIndex={vi.fn()}
+        onJumpToCitation={vi.fn()}
+      />
+    );
+    expect(screen.getAllByText('UNVERIFIED').length).toBeGreaterThan(0);
+    expect(screen.getByText(/verification timed out after 20s/)).toBeInTheDocument();
+    expect(screen.getByText('0/1 VERIFIED')).toBeInTheDocument();
+  });
+});

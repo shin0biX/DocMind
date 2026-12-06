@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 MARKER_RE = re.compile(r"\[(\d+)\]")
+# A fragment that could still become a marker, e.g. "[", "[1", "[12".
+_PARTIAL_MARKER_RE = re.compile(r"\[\d{0,3}")
 
 
 @dataclass
@@ -59,6 +62,80 @@ def claims_breakdown(answer: str, valid_markers: set[int]) -> list[dict]:
             }
         )
     return claims
+
+
+def strip_invalid_markers(text: str, valid: Iterable[int]) -> tuple[str, int]:
+    """Remove markers the model was never given, returning (clean_text, removed_count).
+
+    Invented markers are worse than no citation: they point at a source that does
+    not exist while looking exactly like a real one.
+    """
+    allowed = set(valid)
+    removed = 0
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal removed
+        if int(match.group(1)) in allowed:
+            return match.group(0)
+        removed += 1
+        return ""
+
+    cleaned = MARKER_RE.sub(replace, text)
+    if removed:
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+        cleaned = re.sub(r"[ \t]+([.,;:])", r"\1", cleaned)
+    return cleaned, removed
+
+
+class StreamingMarkerFilter:
+    """Drop invented citation markers from a token stream as it is emitted.
+
+    Providers split "[1]" across tokens, so a marker is held back until it is
+    complete. Valid markers pass through unchanged; markers outside the source
+    range are removed and counted. `flush` releases any held tail at the end.
+    """
+
+    def __init__(self, valid: Iterable[int]):
+        self._valid = set(valid)
+        self._buffer = ""
+        self.removed = 0
+
+    def feed(self, token: str) -> str:
+        if not token:
+            return ""
+        self._buffer += token
+        out: list[str] = []
+        while self._buffer:
+            start = self._buffer.find("[")
+            if start == -1:
+                out.append(self._buffer)
+                self._buffer = ""
+                break
+            if start:
+                out.append(self._buffer[:start])
+                self._buffer = self._buffer[start:]
+            match = re.match(r"\[(\d+)\]", self._buffer)
+            if match:
+                if int(match.group(1)) in self._valid:
+                    out.append(match.group(0))
+                else:
+                    self.removed += 1
+                self._buffer = self._buffer[match.end():]
+                continue
+            if _PARTIAL_MARKER_RE.fullmatch(self._buffer):
+                # Might still become a marker, so wait for more tokens.
+                break
+            # A literal bracket that cannot be a marker ("[see note]"): emit it.
+            out.append("[")
+            self._buffer = self._buffer[1:]
+        return "".join(out)
+
+    def flush(self) -> str:
+        rest, self._buffer = self._buffer, ""
+        if rest and _PARTIAL_MARKER_RE.fullmatch(rest):
+            self.removed += 1
+            return ""
+        return rest
 
 
 def parse_headline(answer: str) -> tuple[str, str]:

@@ -1072,6 +1072,7 @@ function Workbench() {
               answer={answer}
               headline={headline}
               citations={citations}
+              claims={claims}
               grounding={grounding}
               usage={usage}
               statusLine={statusLine}

@@ -1,10 +1,24 @@
 import { useEffect, useState } from 'react';
 import type { Citation, ClaimItem } from '../ask/Ask';
 
+function claimBadge(claim: ClaimItem): { label: string; className: string } {
+  const status = claim.status ?? (claim.supported ? 'supported' : 'unsupported');
+  if (status === 'supported') {
+    return { label: 'SUPPORTED', className: 'bg-success-bg text-success-ink border-success-edge' };
+  }
+  if (status === 'partial') {
+    return { label: 'PARTIAL', className: 'bg-subtle text-ink border-edge' };
+  }
+  if (status === 'error') {
+    return { label: 'UNVERIFIED', className: 'bg-warn-bg text-warn-ink border-warn-edge' };
+  }
+  return { label: 'NO SOURCE', className: 'bg-warn-bg text-warn-ink border-warn-edge' };
+}
+
 interface Props {
   citations: Citation[];
   claims: ClaimItem[];
-  grounding: { supported: number; total: number } | null;
+  grounding: { supported: number; total: number; partial?: number; unsupported?: number; error?: number } | null;
   selectedIndex: number | null;
   onSelectIndex: (idx: number) => void;
   onJumpToCitation: (c: Citation) => void;
@@ -42,9 +56,16 @@ export default function EvidenceInspector({
           </p>
         </div>
         {grounding && grounding.total > 0 && (
-          <span className="inline-flex items-center rounded-full bg-success-bg border border-success-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-success-ink">
-            {grounding.supported}/{grounding.total} VERIFIED
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center rounded-full bg-success-bg border border-success-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-success-ink">
+              {grounding.supported}/{grounding.total} VERIFIED
+            </span>
+            {(grounding.error ?? 0) > 0 && (
+              <span className="inline-flex items-center rounded-full bg-warn-bg border border-warn-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-warn-ink">
+                {grounding.error} UNVERIFIED
+              </span>
+            )}
+          </div>
         )}
       </div>
 
@@ -164,26 +185,18 @@ export default function EvidenceInspector({
             SENTENCE VERIFICATION ({claims.filter((c) => (c.status ? c.status === 'supported' : c.supported)).length}/{claims.length})
           </h3>
           <div className="space-y-2">
-            {claims.map((claim, idx) => (
+            {claims.map((claim, idx) => {
+              const badge = claimBadge(claim);
+              return (
               <div
                 key={idx}
                 className="rounded-lg border border-edge bg-surface p-3 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${
-                      claim.status === 'partial'
-                        ? 'bg-subtle text-ink border-edge'
-                        : (claim.status ? claim.status === 'supported' : claim.supported)
-                          ? 'bg-success-bg text-success-ink border-success-edge'
-                          : 'bg-warn-bg text-warn-ink border-warn-edge'
-                    }`}
+                    className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${badge.className}`}
                   >
-                    {claim.status === 'partial'
-                      ? 'PARTIAL'
-                      : (claim.status ? claim.status === 'supported' : claim.supported)
-                        ? 'SUPPORTED'
-                        : 'NO SOURCE'}
+                    {badge.label}
                   </span>
                   {claim.markers.length > 0 && (
                     <div className="flex gap-1">
@@ -211,8 +224,14 @@ export default function EvidenceInspector({
                   )}
                 </div>
                 <p className="text-xs leading-relaxed text-ink">{claim.text}</p>
+                {claim.reason && (
+                  <p className="font-mono text-[10px] text-muted">
+                    {claim.verifier === 'entailment' ? 'VERIFIER' : 'CHECK'}: {claim.reason}
+                  </p>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

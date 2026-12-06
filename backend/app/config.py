@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     summary_cache_ttl_seconds: int = 86400
     study_context_tokens: int = 16000
+    # Claim verification: "lexical" is the deterministic overlap check only,
+    # "hybrid" adds one batched entailment call to the fast model per answer.
+    verify_mode: Literal["lexical", "hybrid"] = "hybrid"
+    verify_timeout_seconds: float = 20.0
+    verify_max_claims_per_call: int = 12
+    verify_max_evidence_chars: int = 1800
+
     llm_timeout_seconds: int = 90
     llm_first_token_seconds: int = 30
     llm_idle_seconds: int = 45

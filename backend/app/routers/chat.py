@@ -24,7 +24,8 @@ from app.providers.llm import get_llm_provider
 from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
 from app.services.chunking import count_tokens
-from app.services.citations import parse_headline, parse_markers
+from app.services.citations import StreamingMarkerFilter, parse_headline, parse_markers
+from app.services.entailment import apply_entailment, verification_status
 from app.services.extract import verify_quote
 from app.services.general import general_messages
 from app.services.model_config import (
@@ -375,6 +376,8 @@ async def chat(
                 "cost_usd": cost,
                 "latency_ms": int((time.monotonic() - started) * 1000),
                 "source": "general",
+                "invalid_markers": 0,
+                "verification": {"mode": "skipped", "reason": "general", "calls": 0},
             }
             await record_usage("chat", prompt_tokens, completion_tokens, cost, model=used_model)
             yield sse("citations", {"citations": [], "grounding": {"supported": 0, "total": 0}})
@@ -449,6 +452,8 @@ async def chat(
                     "cost_usd": cost,
                     "latency_ms": int((time.monotonic() - started) * 1000),
                     "source": "general_fallback",
+                    "invalid_markers": 0,
+                    "verification": {"mode": "skipped", "reason": "general", "calls": 0},
                 }
                 await record_usage("chat", prompt_tokens, completion_tokens, cost, model=used_model)
                 yield sse("citations", {"citations": [], "grounding": {"supported": 0, "total": 0}})
@@ -461,7 +466,9 @@ async def chat(
             answer = "NOT FOUND IN THIS DOCUMENT"
             usage = {"model": chat_model, "prompt_tokens": 0, "completion_tokens": 0,
                      "tokens": 0, "cost_usd": 0.0,
-                     "latency_ms": int((time.monotonic() - started) * 1000)}
+                     "latency_ms": int((time.monotonic() - started) * 1000),
+                     "invalid_markers": 0,
+                     "verification": {"mode": "skipped", "reason": "abstained", "calls": 0}}
             yield sse("token", {"text": answer})
             yield sse("citations", {"citations": [], "grounding": {"supported": 0, "total": 0}})
             yield sse("usage", usage)
@@ -487,13 +494,19 @@ async def chat(
                 "and cite each file with its marker."
             )
         answer_parts: list[str] = []
+        # Invented markers point at sources that do not exist, so they are removed
+        # while streaming rather than shown to the user and corrected afterwards.
+        marker_filter = StreamingMarkerFilter(range(1, len(chunks) + 1))
         try:
             async for token in stream_with_retry(provider, [
                 {"role": "system", "content": active_sys_prompt},
                 {"role": "user", "content": prompt},
             ], conversation_id):
-                answer_parts.append(token)
-                yield sse("token", {"text": token})
+                visible = marker_filter.feed(token)
+                if not visible:
+                    continue
+                answer_parts.append(visible)
+                yield sse("token", {"text": visible})
         except TimeoutError:
             message = (
                 f"The model did not start answering within {settings.llm_first_token_seconds}s "
@@ -508,6 +521,10 @@ async def chat(
             yield sse("done", {"ok": False, "error": "generation_failed"})
             return
 
+        tail = marker_filter.flush()
+        if tail:
+            answer_parts.append(tail)
+            yield sse("token", {"text": tail})
         answer = "".join(answer_parts)
         valid = set(parse_markers(answer, len(chunks)))
         # A marker proves a citation was emitted, not that the sentence is true:
@@ -517,16 +534,22 @@ async def chat(
             {i + 1: c.text for i, c in enumerate(chunks)},
             valid,
         )
+        verification = None
+        if settings.verify_mode == "hybrid" and checks:
+            yield sse("status", {"stage": "verifying", "message": "Checking claims against sources"})
+            verification = await apply_entailment(checks)
+            if verification.calls:
+                # Recorded even when the model has no price entry: the tokens still count
+                # toward the user's daily cap accounting.
+                await record_usage(
+                    "verify",
+                    verification.prompt_tokens,
+                    verification.completion_tokens,
+                    verification.cost_usd,
+                    model=verification.model,
+                )
         grounding_counts = summarize(checks)
-        claims = [
-            {
-                "text": check.text,
-                "supported": check.supported,
-                "status": check.status,
-                "markers": check.markers,
-            }
-            for check in checks
-        ]
+        claims = verification_status(checks)
         citations = await _enrich_citations(db, chunks, valid)
         headline, _body_text = parse_headline(answer)
         prompt_tokens = count_tokens(prompt) + count_tokens(active_sys_prompt)
@@ -541,6 +564,12 @@ async def chat(
             "cost_usd": cost,
             "latency_ms": int((time.monotonic() - started) * 1000),
             "headline": headline,
+            "invalid_markers": marker_filter.removed,
+            "verification": verification.as_dict() if verification else {
+                "mode": settings.verify_mode,
+                "calls": 0,
+                "outcomes": grounding_counts,
+            },
         }
         await record_usage("chat", prompt_tokens, completion_tokens, cost, model=used_model)
         yield sse("citations", {
@@ -553,7 +582,7 @@ async def chat(
             answer,
             headline,
             citations,
-            {**grounding_counts, "claims": claims},
+            {**grounding_counts, "claims": claims, "verification": usage["verification"]},
             heat,
             usage,
         )
