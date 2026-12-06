@@ -10,7 +10,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | M2 | Entailment, invalid-marker cleanup, partial answers | R-02, R-03, R-04 | **done** | M1 | L |
 | M3 | Ingestion resource bounds | R-06, R-07, R-10, R-12 | **done** | — | L |
 | M4 | Storage consistency and cleanup | R-08, R-11 | **done** | migration | M |
-| M5 | Authorization test matrix | R-15, R-16 | planned | — | M |
+| M5 | Authorization test matrix | R-15, R-16 | **done** | — | M |
 | M6 | Retrieval/abstention calibration | R-05 | planned | M2 (for scoring), eval set | M |
 | M7 | Evaluation rebuild | R-17 | planned | M1, M2 | L |
 | M8 | Operations: deployment, backups, monitoring | R-18 | blocked (no Docker host) | infra | L–M |
@@ -75,6 +75,8 @@ Full detail in `docs/m4-storage-consistency.md`.
 - Assert no user-reachable route can set `is_demo`.
 
 **Acceptance:** the matrix runs in CI; adding a router without an entry fails the test.
+
+**Verified (2026-12-06):** Implemented `backend/app/services/visibility.py`, `docs/authorization-matrix.md`, and `backend/tests/test_authorization_matrix.py` (`test_all_routes_classified_and_documented`, `test_visibility_centralized_and_no_input_exposes_is_demo`, `test_cross_tenant_idor_and_actor_matrix`, `test_confirmed_m5_hardening_fixes`); fixed confirmed gaps in `deps.py`, `documents.py`, `compare.py`, `question_bank.py`, `retrieval.py`, and `auth.py`. All 58 routes in `app.openapi()["paths"]` are covered (`backend/tests/test_authorization_matrix.py` `4 passed`, full backend `pytest` passing and `ruff` clean).
 
 ## M6 — Retrieval and abstention calibration
 

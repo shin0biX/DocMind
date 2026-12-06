@@ -23,6 +23,7 @@ from app.services.summarize import (
     summarize_document_with_usage,
     summarize_multi_documents_with_usage,
 )
+from app.services.visibility import get_visible_document, get_visible_documents
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -86,10 +87,7 @@ async def summarize(
     user_id: str = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    doc = result.scalar_one_or_none()
-    if not doc or (doc.user_id != user_id and not doc.is_demo):
-        raise HTTPException(status_code=404, detail="Document not found")
+    doc = await get_visible_document(db, document_id, user_id, allow_demo=True)
 
     async with user_llm_context(db, user_id):
         provider = get_llm_provider()
@@ -190,10 +188,7 @@ async def export_summary(
 ):
     if format not in {"pdf", "md"}:
         raise HTTPException(status_code=400, detail="Unsupported export format; use format=pdf or format=md")
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    doc = result.scalar_one_or_none()
-    if not doc or (doc.user_id != user_id and not doc.is_demo):
-        raise HTTPException(status_code=404, detail="Document not found")
+    doc = await get_visible_document(db, document_id, user_id, allow_demo=True)
 
     async with user_llm_context(db, user_id):
         provider = get_llm_provider()
@@ -244,20 +239,8 @@ async def summarize_multiple(
     user_id: str = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    unique_ids = list(dict.fromkeys(body.document_ids))
-    doc_rows = (
-        await db.execute(
-            select(Document).where(
-                Document.id.in_(unique_ids),
-                (Document.user_id == user_id) | (Document.is_demo.is_(True)),
-            )
-        )
-    ).scalars().all()
-    by_id = {d.id: d for d in doc_rows}
-    if len(by_id) != len(unique_ids):
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    docs = [by_id[did] for did in unique_ids if by_id[did].status == "ready"]
+    ordered_docs = await get_visible_documents(db, body.document_ids, user_id, allow_demo=True)
+    docs = [d for d in ordered_docs if d.status == "ready"]
     if not docs:
         raise HTTPException(status_code=400, detail="No ready documents to summarize")
 

@@ -16,7 +16,6 @@ from app.models import (
     Conversation,
     ConversationDocument,
     DocPage,
-    Document,
     Message,
     UsageLedger,
 )
@@ -38,6 +37,7 @@ from app.services.retrieval import Retrieved, is_comprehensive_query, retrieve
 from app.services.rewrite import rewrite_question
 from app.services.routing import can_answer_without_documents, route_question
 from app.services.verify import summarize, verify_claims
+from app.services.visibility import get_visible_documents
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -284,11 +284,7 @@ async def chat(
     user_id: str = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    for did in body.document_ids:
-        result = await db.execute(select(Document).where(Document.id == did))
-        doc = result.scalar_one_or_none()
-        if not doc or (doc.user_id != user_id and not doc.is_demo):
-            raise HTTPException(status_code=404, detail="Document not found")
+    await get_visible_documents(db, body.document_ids, user_id, allow_demo=True)
 
     await enforce_cap(db, user_id)
 

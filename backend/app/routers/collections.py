@@ -4,7 +4,8 @@ import uuid
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Collection, CollectionDocument, Document
+from app.models import Collection, CollectionDocument
+from app.services.visibility import get_visible_documents
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, desc, select
@@ -34,20 +35,8 @@ async def _validate_accessible_docs(
     user_id: str,
     document_ids: list[str],
 ) -> list[str]:
-    unique_ids = list(dict.fromkeys(document_ids))
-    if not unique_ids:
-        return []
-    rows = (
-        await db.execute(
-            select(Document.id).where(
-                Document.id.in_(unique_ids),
-                (Document.user_id == user_id) | (Document.is_demo.is_(True)),
-            )
-        )
-    ).scalars().all()
-    if len(rows) != len(unique_ids):
-        raise HTTPException(status_code=404, detail="Document not found")
-    return unique_ids
+    docs = await get_visible_documents(db, document_ids, user_id, allow_demo=True)
+    return [doc.id for doc in docs]
 
 
 async def _serialize_collection(db: AsyncSession, col: Collection) -> dict:

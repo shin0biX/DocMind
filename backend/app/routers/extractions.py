@@ -20,6 +20,7 @@ from app.services.extract import (
 )
 from app.services.model_config import active_chat_model, user_llm_context
 from app.services.retrieval import retrieve
+from app.services.visibility import get_visible_document
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -43,11 +44,7 @@ class ExtractIn(BaseModel):
 
 
 async def _owned_document(document_id: str, user_id: str, db: AsyncSession) -> Document:
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    doc = result.scalar_one_or_none()
-    if not doc or (doc.user_id != user_id and not doc.is_demo):
-        raise HTTPException(status_code=404, detail="Document not found")
-    return doc
+    return await get_visible_document(db, document_id, user_id, allow_demo=True)
 
 
 def _build_extract_schema(fields: list[str], raw_schema: dict | None) -> dict:

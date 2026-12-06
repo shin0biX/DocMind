@@ -15,6 +15,13 @@ async def _user_from_api_key(raw_key: str, db: AsyncSession) -> str:
     key = result.scalar_one_or_none()
     if not key:
         raise HTTPException(status_code=401, detail="Invalid API key")
+    user = await db.get(User, key.user_id)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Session no longer valid")
+    if user.is_guest and user.expires_at is not None:
+        expires_at = user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=UTC)
+        if expires_at < datetime.now(UTC):
+            raise HTTPException(status_code=401, detail="Guest session expired")
     key.last_used_at = datetime.now(UTC)
     await db.commit()
     return key.user_id

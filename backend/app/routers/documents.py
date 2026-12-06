@@ -18,6 +18,7 @@ from app.services.sandbox import DocumentRejected
 from app.services.slides import PPT_MIME, PPTX_MIME, convert_office_to_pdf_async, extract_slide_deck
 from app.services.storage import get_storage
 from app.services.text_structure import display_text
+from app.services.visibility import document_visibility_filter, get_visible_document
 from app.worker import STATUSES, WorkerSettings
 from arq import create_pool
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -59,11 +60,7 @@ async def _get_doc(
     *,
     allow_demo: bool = True,
 ) -> Document:
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    doc = result.scalar_one_or_none()
-    if not doc or (doc.user_id != user_id and not (allow_demo and doc.is_demo)):
-        raise HTTPException(status_code=404, detail="Document not found")
-    return doc
+    return await get_visible_document(db, document_id, user_id, allow_demo=allow_demo)
 
 
 async def _enqueue(job_name: str, arg: str) -> None:
@@ -253,7 +250,7 @@ async def upload_documents(
 async def list_documents(user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Document)
-        .where((Document.user_id == user_id) | (Document.is_demo.is_(True)))
+        .where(document_visibility_filter(user_id, allow_demo=True))
         .order_by(Document.created_at.desc())
     )
     docs = result.scalars().all()
@@ -430,10 +427,9 @@ async def document_events(
 
 @router.post("/{document_id}/reprocess")
 async def reprocess(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Document).where(Document.id == document_id, Document.user_id == user_id))
-    doc = result.scalar_one_or_none()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
+    doc = await get_visible_document(db, document_id, user_id, allow_demo=True)
+    if doc.is_demo:
+        raise HTTPException(status_code=403, detail="Demo documents cannot be reprocessed")
     doc.status, doc.error = "uploaded", None
     doc.ocr_pages, doc.ocr_failed_pages = 0, 0
     await db.commit()
@@ -452,7 +448,7 @@ async def delete_document(document_id: str, user_id: str = Depends(get_current_u
     # and a delete cannot interleave with a reprocess that flips the status.
     result = await db.execute(
         select(Document)
-        .where(Document.id == document_id, Document.user_id == user_id)
+        .where(Document.id == document_id, document_visibility_filter(user_id, allow_demo=True))
         .with_for_update()
     )
     doc = result.scalar_one_or_none()

@@ -8,6 +8,7 @@ from app.config import settings
 from app.providers.embeddings import get_embedding_provider
 from app.services.rerank import mmr, reciprocal_rank_fusion, rerank_candidates
 from app.services.text_structure import is_answers_section
+from app.services.visibility import CHUNK_VISIBILITY_SQL
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -238,87 +239,87 @@ def should_abstain(lexical_ids: list[str], best_similarity: float, embedding_pro
     return best_similarity < similarity_threshold(embedding_provider)
 
 
-VECTOR_SQL = text("""
+VECTOR_SQL = text(f"""
     SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
            c.bboxes, c.char_start, c.char_end, d.name,
            1 - (c.embedding <=> CAST(:qvec AS vector)) AS similarity,
            c.embedding
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
-    WHERE (c.user_id = :uid OR d.is_demo)
+    WHERE {CHUNK_VISIBILITY_SQL}
       AND c.document_id IN :document_ids
     ORDER BY c.embedding <=> CAST(:qvec AS vector)
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
 
-OPENING_SQL = text("""
+OPENING_SQL = text(f"""
     SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
            c.bboxes, c.char_start, c.char_end, d.name,
            0.0 AS similarity,
            c.embedding
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
-    WHERE (c.user_id = :uid OR d.is_demo)
+    WHERE {CHUNK_VISIBILITY_SQL}
       AND c.document_id IN :document_ids
     ORDER BY c.document_id, c.ordinal
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
 
-FULL_ORDERED_SQL = text("""
+FULL_ORDERED_SQL = text(f"""
     SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
            c.bboxes, c.char_start, c.char_end, d.name,
            0.0 AS similarity,
            NULL
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
-    WHERE (c.user_id = :uid OR d.is_demo)
+    WHERE {CHUNK_VISIBILITY_SQL}
       AND c.document_id IN :document_ids
     ORDER BY c.document_id, c.ordinal
 """).bindparams(bindparam("document_ids", expanding=True))
 
-EXACT_ITEM_SQL = text("""
+EXACT_ITEM_SQL = text(f"""
     SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
            c.bboxes, c.char_start, c.char_end, d.name,
            0.0 AS similarity,
            c.embedding
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
-    WHERE (c.user_id = :uid OR d.is_demo)
+    WHERE {CHUNK_VISIBILITY_SQL}
       AND c.document_id IN :document_ids
       AND c.text ~ :pattern
     ORDER BY c.document_id, c.ordinal
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
 
-LEXICAL_SQL = text("""
+LEXICAL_SQL = text(f"""
     SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
            c.bboxes, c.char_start, c.char_end, d.name,
            ts_rank_cd(c.tsv, websearch_to_tsquery('english', :q)) AS similarity,
            NULL
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
-    WHERE (c.user_id = :uid OR d.is_demo)
+    WHERE {CHUNK_VISIBILITY_SQL}
       AND c.document_id IN :document_ids
       AND c.tsv @@ websearch_to_tsquery('english', :q)
     ORDER BY similarity DESC
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
 
-LEXICAL_OR_SQL = text("""
+LEXICAL_OR_SQL = text(f"""
     SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
            c.bboxes, c.char_start, c.char_end, d.name,
            ts_rank_cd(c.tsv, to_tsquery('english', :or_q)) AS similarity,
            NULL
     FROM chunks c
     JOIN documents d ON d.id = c.document_id
-    WHERE (c.user_id = :uid OR d.is_demo)
+    WHERE {CHUNK_VISIBILITY_SQL}
       AND c.document_id IN :document_ids
       AND c.tsv @@ to_tsquery('english', :or_q)
     ORDER BY similarity DESC
     LIMIT :k
 """).bindparams(bindparam("document_ids", expanding=True))
 
-VECTOR_PER_DOC_SQL = text("""
+VECTOR_PER_DOC_SQL = text(f"""
     SELECT id, document_id, text, page_start, page_end, section_title,
            bboxes, char_start, char_end, name, similarity, embedding
     FROM (
@@ -332,14 +333,14 @@ VECTOR_PER_DOC_SQL = text("""
                ) AS rn
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
-        WHERE (c.user_id = :uid OR d.is_demo)
+        WHERE {CHUNK_VISIBILITY_SQL}
           AND c.document_id IN :document_ids
     ) ranked
     WHERE rn <= :per_doc_k
     ORDER BY similarity DESC
 """).bindparams(bindparam("document_ids", expanding=True))
 
-LEXICAL_PER_DOC_SQL = text("""
+LEXICAL_PER_DOC_SQL = text(f"""
     SELECT id, document_id, text, page_start, page_end, section_title,
            bboxes, char_start, char_end, name, similarity, NULL
     FROM (
@@ -352,7 +353,7 @@ LEXICAL_PER_DOC_SQL = text("""
                ) AS rn
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
-        WHERE (c.user_id = :uid OR d.is_demo)
+        WHERE {CHUNK_VISIBILITY_SQL}
           AND c.document_id IN :document_ids
           AND c.tsv @@ websearch_to_tsquery('english', :q)
     ) ranked
@@ -360,7 +361,7 @@ LEXICAL_PER_DOC_SQL = text("""
     ORDER BY similarity DESC
 """).bindparams(bindparam("document_ids", expanding=True))
 
-LEXICAL_OR_PER_DOC_SQL = text("""
+LEXICAL_OR_PER_DOC_SQL = text(f"""
     SELECT id, document_id, text, page_start, page_end, section_title,
            bboxes, char_start, char_end, name, similarity, NULL
     FROM (
@@ -373,7 +374,7 @@ LEXICAL_OR_PER_DOC_SQL = text("""
                ) AS rn
         FROM chunks c
         JOIN documents d ON d.id = c.document_id
-        WHERE (c.user_id = :uid OR d.is_demo)
+        WHERE {CHUNK_VISIBILITY_SQL}
           AND c.document_id IN :document_ids
           AND c.tsv @@ to_tsquery('english', :or_q)
     ) ranked

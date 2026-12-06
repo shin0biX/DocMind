@@ -7,15 +7,18 @@ from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
+from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document, QuestionBank, QuestionBankItem
+from app.services.ingest import read_upload_bounded
 from app.services.model_config import user_llm_context
 from app.services.question_bank import (
     extract_document_questions,
     generate_questions,
     parse_questions,
 )
+from app.services.visibility import get_visible_document
 from app.worker import WorkerSettings
 from arq import create_pool
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -54,11 +57,7 @@ def _bank_payload(bank: QuestionBank, items: list[QuestionBankItem]) -> dict:
 
 
 async def _owned_document(document_id: str, user_id: str, db: AsyncSession) -> Document:
-    result = await db.execute(select(Document).where(Document.id == document_id))
-    doc = result.scalar_one_or_none()
-    if not doc or (doc.user_id != user_id and not doc.is_demo):
-        raise HTTPException(status_code=404, detail="Document not found")
-    return doc
+    return await get_visible_document(db, document_id, user_id, allow_demo=True)
 
 
 async def _create_bank(
@@ -96,8 +95,12 @@ async def upload_questions(
     await _owned_document(document_id, user_id, db)
     questions: list[str] = []
     names: list[str] = []
+    max_mb = min(settings.max_upload_mb, 5)
     for upload in files:
-        data = await upload.read()
+        try:
+            data = await read_upload_bounded(upload, max_mb)
+        except ValueError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from None
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:

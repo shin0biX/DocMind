@@ -6,6 +6,7 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.models import Conversation, ConversationDocument, Document, Message
 from app.services.pdf_export import build_chat_pdf
+from app.services.visibility import get_visible_documents
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -30,18 +31,7 @@ async def list_conversations(user_id: str = Depends(get_current_user), db: Async
 
 @router.post("")
 async def create_conversation(body: ConversationIn, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    unique_ids = list(dict.fromkeys(body.document_ids))
-    if unique_ids:
-        rows = (
-            await db.execute(
-                select(Document).where(
-                    Document.id.in_(unique_ids),
-                    (Document.user_id == user_id) | (Document.is_demo.is_(True)),
-                )
-            )
-        ).scalars().all()
-        if len(rows) != len(unique_ids):
-            raise HTTPException(status_code=404, detail="Document not found")
+    unique_ids = [doc.id for doc in await get_visible_documents(db, body.document_ids, user_id, allow_demo=True)]
     conv = Conversation(id=str(uuid.uuid4()), user_id=user_id, title=body.title)
     db.add(conv)
     for did in unique_ids:

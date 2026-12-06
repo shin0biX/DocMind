@@ -3,13 +3,24 @@ from __future__ import annotations
 import hashlib
 import logging
 import secrets
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Chunk, Collection, Conversation, Document, Extraction, QuestionBank, User
+from app.models import (
+    ApiKey,
+    Chunk,
+    Collection,
+    Conversation,
+    Document,
+    Extraction,
+    QuestionBank,
+    User,
+    UserModelSettings,
+)
 from app.security import (
     create_access_token,
     create_refresh_token,
@@ -17,6 +28,7 @@ from app.security import (
     hash_password,
     verify_password,
 )
+from app.services.cache import delete_prefix as cache_delete_prefix
 from app.services.email import (
     delivery_enabled,
     send_email_verification,
@@ -111,7 +123,7 @@ def _bearer_user_id(request: Request) -> str | None:
 
 
 async def _claim_guest_content(db: AsyncSession, guest_id: str, user_id: str) -> dict[str, int]:
-    """Hand a guest's uploads, chats and extractions to the account that just signed up."""
+    """Hand a guest's uploads, chats, extractions, keys and settings to the account that just signed up."""
     claimed: dict[str, int] = {}
     for name, model in (
         ("documents", Document),
@@ -120,11 +132,21 @@ async def _claim_guest_content(db: AsyncSession, guest_id: str, user_id: str) ->
         ("extractions", Extraction),
         ("question_banks", QuestionBank),
         ("collections", Collection),
+        ("api_keys", ApiKey),
     ):
         result = await db.execute(
             update(model).where(model.user_id == guest_id).values(user_id=user_id)
         )
         claimed[name] = int(result.rowcount or 0)
+    if await db.get(UserModelSettings, user_id) is None:
+        settings_res = await db.execute(
+            update(UserModelSettings)
+            .where(UserModelSettings.user_id == guest_id)
+            .values(user_id=user_id)
+        )
+        claimed["model_settings"] = int(settings_res.rowcount or 0)
+    else:
+        claimed["model_settings"] = 0
     return claimed
 
 
@@ -139,15 +161,28 @@ async def register(body: RegisterIn, request: Request, db: AsyncSession = Depend
 
     # If the caller is still on an anonymous guest session, move their work onto the new account
     # instead of leaving it behind on a session that expires in 24 hours.
-    claimed = {"documents": 0, "chunks": 0, "conversations": 0, "extractions": 0,
-               "question_banks": 0, "collections": 0}
+    claimed = {
+        "documents": 0,
+        "chunks": 0,
+        "conversations": 0,
+        "extractions": 0,
+        "question_banks": 0,
+        "collections": 0,
+        "api_keys": 0,
+        "model_settings": 0,
+    }
+    claimed_guest_id: str | None = None
     guest_id = _bearer_user_id(request)
     if guest_id:
         guest = await db.get(User, guest_id)
         if guest is not None and guest.is_guest:
             claimed = await _claim_guest_content(db, guest.id, user.id)
+            claimed_guest_id = guest.id
 
     await db.commit()
+    if claimed_guest_id:
+        with suppress(Exception):
+            await cache_delete_prefix(f"msum:{claimed_guest_id}:")
 
     # No mail account is required to use Recto: without a provider the account works and the
     # user can ask for the link later from the account panel.

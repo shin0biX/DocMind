@@ -15,6 +15,7 @@ from app.services.compare import run_cross_doc_compare
 from app.services.model_config import active_chat_model, user_llm_context
 from app.services.pdf_export import build_compare_markdown, build_compare_pdf
 from app.services.retrieval import Retrieved, retrieve
+from app.services.visibility import get_visible_documents
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -63,20 +64,9 @@ async def compare_documents(
     if len(unique_ids) < 2:
         raise HTTPException(status_code=400, detail="Select at least two distinct documents to compare")
 
-    doc_rows = (
-        await db.execute(
-            select(Document).where(
-                Document.id.in_(unique_ids[:2]),
-                (Document.user_id == user_id) | (Document.is_demo.is_(True)),
-            )
-        )
-    ).scalars().all()
-    by_id = {d.id: d for d in doc_rows}
-    if unique_ids[0] not in by_id or unique_ids[1] not in by_id:
-        raise HTTPException(status_code=404, detail="Document not found")
-
-    doc_a = by_id[unique_ids[0]]
-    doc_b = by_id[unique_ids[1]]
+    # Validate every supplied document ID atomically so mixed [owned, foreign] payloads 404 wholesale.
+    visible = await get_visible_documents(db, unique_ids, user_id, allow_demo=True)
+    doc_a, doc_b = visible[0], visible[1]
     if doc_a.status != "ready" or doc_b.status != "ready":
         raise HTTPException(status_code=400, detail="Both documents must be ready before comparing")
 

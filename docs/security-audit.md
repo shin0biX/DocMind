@@ -8,9 +8,9 @@ Companion to [engineering-audit.md](engineering-audit.md). Covers authorization,
 
 Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-API-Key`, or `dm_`-prefixed bearer), then each handler re-derives ownership from the database:
 
-- `documents._get_doc(document_id, user_id)` — 404 unless `doc.user_id == user_id` or (`allow_demo` and `is_demo`).
-- `reprocess` / `delete` use an implicit `WHERE id = :id AND user_id = :me` (a stronger form: ownership is part of the query).
-- Retrieval scopes every query to `(chunks.user_id = :uid OR documents.is_demo) AND document_id IN :ids`.
+- `documents._get_doc(document_id, user_id)` and all router document lookups delegate to `app/services/visibility.py` (`get_visible_document`, `get_visible_documents`, `document_visibility_filter`) — 404 unless `doc.user_id == user_id` or (`allow_demo` and `doc.is_demo`).
+- `reprocess` and `delete` block `doc.is_demo` with 403 for all callers and otherwise enforce `doc.user_id == user_id` (404 for foreign private documents).
+- Retrieval scopes every raw SQL chunk query through `visibility.CHUNK_VISIBILITY_SQL` (`(c.user_id = :uid OR d.is_demo)`) paired with document ID filtering (`c.document_id = ANY(:doc_ids)` / `c.document_id = :doc_id`).
 
 **Verdict:** the pattern is correct (404 rather than 403, ownership re-read per request, no trust in client-supplied `user_id`). The weakness is coverage and duplication, not the model — see §5.
 
@@ -18,10 +18,10 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 
 - Demo rows are readable by every authenticated user by design; retrieval, document detail, pages, file, preview and slides all admit them.
 - No route can create or update `is_demo`; seeding happens only through `scripts/seed_demo.py` with direct database access.
-- Writes are blocked: `DELETE` returns 403 for demo documents.
+- Writes are blocked: `DELETE` and `reprocess` return 403 for demo documents.
 - Chat citations resolve to retrieved chunks, which obey the same predicate.
 
-**Verdict:** boundary holds. **Risk:** the predicate is hand-written in eight SQL statements and three helpers; a new query that forgets it fails open. Fix in M5 (single visibility fragment + test).
+**Verdict:** boundary holds and is centralized in `backend/app/services/visibility.py` (M5), enforced by `test_visibility_centralized_and_no_input_exposes_is_demo`.
 
 ## 3. Ingestion security
 
@@ -60,18 +60,18 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 
 | Resource | Cross-tenant test present |
 |---|---|
-| Documents (detail, file, pages, delete) | yes |
+| Documents (detail, file, pages, reprocess, delete) | yes |
 | Chat / retrieval | yes |
 | Conversations, messages | yes |
-| Summaries | partial |
-| Extractions, exports | partial |
-| Question banks, items, events, export | **no** |
-| Collections, membership, project chat | **no** |
-| Comparison, export | **no** |
-| Preview, slides | **no** |
-| API keys | yes |
+| Summaries (single, multi, export) | yes (`test_authorization_matrix.py`) |
+| Extractions, exports | yes (`test_authorization_matrix.py`) |
+| Question banks, items, events, export | yes (`test_authorization_matrix.py`) |
+| Collections, membership, project chat | yes (`test_authorization_matrix.py`) |
+| Comparison, export | yes (`test_authorization_matrix.py`) |
+| Preview, slides | yes (`test_authorization_matrix.py`) |
+| API keys, account, model settings, usage | yes (`test_authorization_matrix.py`) |
 
-**Gap:** the routers added after the M2 security pass are the least covered. M5 replaces this with a table-driven matrix over all resource routes.
+**Status (M5):** all 58 routes in `app.openapi()["paths"]` are classified in `docs/authorization-matrix.md` and enforced by `backend/tests/test_authorization_matrix.py`; adding an unclassified route fails CI.
 
 ## 6. Secrets, logging, and error exposure
 
@@ -83,6 +83,6 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 ## 7. Prioritised security actions
 
 1. **M3** — decompression and parser timeouts (availability of the whole tenant pool).
-2. **M5** — authorization matrix + single visibility predicate.
+2. **M5** — authorization matrix + single visibility predicate (**done**, see [docs/authorization-matrix.md](authorization-matrix.md)).
 3. **M2** — never present unverified claims as grounded (integrity, not access).
 4. **M9** — CSRF token for refresh, key prefix, metadata write throttling.
