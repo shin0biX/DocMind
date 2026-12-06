@@ -22,6 +22,7 @@ export interface Citation {
 export interface ClaimItem {
   text: string;
   supported: boolean;
+  status?: 'supported' | 'partial' | 'unsupported';
   markers: number[];
 }
 

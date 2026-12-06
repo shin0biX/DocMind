@@ -24,7 +24,7 @@ from app.providers.llm import get_llm_provider
 from app.providers.llm.base import format_llm_error
 from app.services.budget import compute_cost, enforce_cap
 from app.services.chunking import count_tokens
-from app.services.citations import claims_breakdown, grounding, parse_headline, parse_markers
+from app.services.citations import parse_headline, parse_markers
 from app.services.extract import verify_quote
 from app.services.general import general_messages
 from app.services.model_config import (
@@ -36,6 +36,7 @@ from app.services.model_config import (
 from app.services.retrieval import Retrieved, is_comprehensive_query, retrieve
 from app.services.rewrite import rewrite_question
 from app.services.routing import can_answer_without_documents, route_question
+from app.services.verify import summarize, verify_claims
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -509,8 +510,23 @@ async def chat(
 
         answer = "".join(answer_parts)
         valid = set(parse_markers(answer, len(chunks)))
-        supported, total = grounding(answer, valid)
-        claims = claims_breakdown(answer, valid)
+        # A marker proves a citation was emitted, not that the sentence is true:
+        # verify every sentence against the text of the chunks it actually cites.
+        checks = verify_claims(
+            answer,
+            {i + 1: c.text for i, c in enumerate(chunks)},
+            valid,
+        )
+        grounding_counts = summarize(checks)
+        claims = [
+            {
+                "text": check.text,
+                "supported": check.supported,
+                "status": check.status,
+                "markers": check.markers,
+            }
+            for check in checks
+        ]
         citations = await _enrich_citations(db, chunks, valid)
         headline, _body_text = parse_headline(answer)
         prompt_tokens = count_tokens(prompt) + count_tokens(active_sys_prompt)
@@ -529,7 +545,7 @@ async def chat(
         await record_usage("chat", prompt_tokens, completion_tokens, cost, model=used_model)
         yield sse("citations", {
             "citations": citations,
-            "grounding": {"supported": supported, "total": total},
+            "grounding": grounding_counts,
             "claims": claims,
         })
         yield sse("usage", usage)
@@ -537,7 +553,7 @@ async def chat(
             answer,
             headline,
             citations,
-            {"supported": supported, "total": total, "claims": claims},
+            {**grounding_counts, "claims": claims},
             heat,
             usage,
         )

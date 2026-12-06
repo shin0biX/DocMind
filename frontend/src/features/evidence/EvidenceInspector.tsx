@@ -161,7 +161,7 @@ export default function EvidenceInspector({
       {claims.length > 0 && (
         <section className="space-y-2.5">
           <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted border-b border-edge pb-2">
-            SENTENCE VERIFICATION ({claims.filter((c) => c.supported).length}/{claims.length})
+            SENTENCE VERIFICATION ({claims.filter((c) => (c.status ? c.status === 'supported' : c.supported)).length}/{claims.length})
           </h3>
           <div className="space-y-2">
             {claims.map((claim, idx) => (
@@ -172,12 +172,18 @@ export default function EvidenceInspector({
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`rounded-full border px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${
-                      claim.supported
-                        ? 'bg-success-bg text-success-ink border-success-edge'
-                        : 'bg-warn-bg text-warn-ink border-warn-edge'
+                      claim.status === 'partial'
+                        ? 'bg-subtle text-ink border-edge'
+                        : (claim.status ? claim.status === 'supported' : claim.supported)
+                          ? 'bg-success-bg text-success-ink border-success-edge'
+                          : 'bg-warn-bg text-warn-ink border-warn-edge'
                     }`}
                   >
-                    {claim.supported ? 'SUPPORTED' : 'NO SOURCE'}
+                    {claim.status === 'partial'
+                      ? 'PARTIAL'
+                      : (claim.status ? claim.status === 'supported' : claim.supported)
+                        ? 'SUPPORTED'
+                        : 'NO SOURCE'}
                   </span>
                   {claim.markers.length > 0 && (
                     <div className="flex gap-1">
