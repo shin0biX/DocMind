@@ -52,6 +52,7 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 | Password reset | single-use token, TTL `PASSWORD_RESET_TTL_MINUTES` | `auth.py` |
 | Email verification | TTL `EMAIL_VERIFY_TTL_MINUTES` | `auth.py` |
 | Deleted account token invalidation | explicit user existence check per request | `deps.py` |
+| Guest access-token expiry | explicit `expires_at` check on the JWT path (M8) | `deps.py`, `test_expired_guest_access_token_is_rejected_everywhere` |
 | API keys | SHA-256 at rest, shown once, revocable | `api_keys.py` |
 
 **Findings:** no CSRF token on `POST /auth/refresh` (low, mitigated by Lax + CORS); API keys still use the legacy `dm_` prefix (R-13); `last_used_at` write-per-request (R-09).
@@ -71,7 +72,7 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 | Preview, slides | yes (`test_authorization_matrix.py`) |
 | API keys, account, model settings, usage | yes (`test_authorization_matrix.py`) |
 
-**Status (M5):** all 58 routes in `app.openapi()["paths"]` are classified in `docs/authorization-matrix.md` and enforced by `backend/tests/test_authorization_matrix.py`; adding an unclassified route fails CI.
+**Status (M5 + M8):** all 59 routes in `app.openapi()["paths"]` (including the M8 `/metrics` scrape endpoint) are classified in `docs/authorization-matrix.md` and enforced by `backend/tests/test_authorization_matrix.py`; adding an unclassified route fails CI. M8 added indirect-path coverage: tenant-scoped summary cache keys, background-job owner derivation, expired-guest access tokens, and rate-limit identity behind the proxy (`docs/m8-security-report.md`).
 
 ## 6. Secrets, logging, and error exposure
 
@@ -83,6 +84,6 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 ## 7. Prioritised security actions
 
 1. **M3** — decompression and parser timeouts (**done**, see [docs/m3-ingestion-security.md](m3-ingestion-security.md)).
-2. **M5** — authorization matrix + single visibility predicate (**done**, see [docs/authorization-matrix.md](authorization-matrix.md)).
+2. **M5** — authorization matrix + single visibility predicate (**done**, see [docs/authorization-matrix.md](authorization-matrix.md)); M8 extended it to caches, background jobs, guest expiry and proxy identity (**done**, see [docs/m8-security-report.md](m8-security-report.md)).
 3. **M2 / M6** — hybrid claim verification & component-level coverage (`verify.py`, `entailment.py`, `coverage.py`) (**done**).
-4. **M9** — CSRF token for refresh, key prefix, metadata write throttling.
+4. **M9** — CSRF token for refresh, key prefix, metadata write throttling, and an explicit foreign-`Origin` rejection test.

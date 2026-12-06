@@ -1,13 +1,16 @@
 # Recto — Project Status (What's Done & What's Left)
 
-_Snapshot as of 2026-12-07 · synced through M7 (`docs/m7-evaluation-hardening.md`) on `main`_
+_Snapshot as of 2026-12-07 · synced through M8 (`docs/m8-production-audit.md`, `docs/m8-reliability-report.md`) on `main`_
 
 ---
 
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`)
-- **Backend tests (`PYTHONPATH=backend:. .venv/bin/pytest -q -rs`):** **201 passed, 1 skipped** (`test_claim_evals.py:59` skipped unless `RECTO_LIVE_VERIFY_EVAL=1`; zero Postgres/Redis skips)
+- **Backend tests (`PYTHONPATH=backend uv run pytest -q`):** **236 passed, 1 skipped** (`test_claim_evals.py:59` skipped unless `RECTO_LIVE_VERIFY_EVAL=1`; zero Postgres/Redis skips). M8 added 35 tests across operations, reliability, security, budget and API-mode E2E.
+- **M8 live API-mode run (`scripts/m8_api_e2e.py`, real `uvicorn` + `arq` + `opencode-go`):** 3/3 documents ingested; **Hit@5 100%**, **MRR 0.870**, **citation validity 100%**, **page-quote verification 100%**, **abstention 100%** (0 false answers), **75.8% supported claims**, 13.5 s median; conversation reload and delete (200→404) verified (`docs/m8-api-e2e-report.md`).
+- **M8 backup → scratch restore:** identical counts (126 users / 70 documents / 164 pages / 222 chunks / 258 messages / 128 conversations), 71 storage files, vector query and authenticated API request succeeded (`docs/m8-backup-restore.md`).
+- **M8 operations:** `/readyz` reports `ready|degraded` with worker heartbeat, `/metrics` live, `recover_stale_jobs.py` dry run found 8 genuinely stranded documents. Compose/TLS execution remains **blocked** (no Docker).
 - **CI eval regression gate (`evals/run_evals.py --mode offline --gate --baseline-json evals/baseline-m7-offline.json`):** Passed (`0` regressions across 125 questions)
 - **Frontend checks (`cd frontend && npm exec tsc -- --noEmit && npm run lint && npm test -- --run && npm run build`):** Clean (`tsc`, `eslint`, **17 passed** Vitest, `vite build`)
 - **Playwright E2E (`frontend/e2e`):** 19 specs verified earlier on 2026-12-05 (pre-remediation; not yet re-run after M6/M7 UI updates)
@@ -40,17 +43,24 @@ _Snapshot as of 2026-12-07 · synced through M7 (`docs/m7-evaluation-hardening.m
 ### 4. Evaluation Hardening & Production Benchmarking (`M7` done)
 - **Expanded multi-format evals (`docs/m7-evaluation-hardening.md`):** Rebuilt `evals/corpus.py` (12 synthetic docs incl. scanned OCR PDF, DOCX, XLSX, PPTX, multi-table PDF), expanded `evals/dataset.jsonl` (`125` Q) and `evals/claims.jsonl` (`76` claims), separated offline lexical, real `CrossEncoder`, and `60`-Q stratified live benchmarks, produced `evals/reports/m7-cost-latency.md`, added `backend/tests/test_m7_adversarial_regressions.py`, and enforced `make eval-gate` (`evals/baseline-m7-offline.json`) in CI.
 
-### 5. Workspace, Exports & Mobile UI
+### 5. Production Readiness & Operations (`M8` done locally; container path blocked)
+- **Ingestion idempotency (`M8`, migration `0011`):** per-document processing lease with token-guarded status writes, duplicate-delivery no-op, stale-lease takeover, `409` on reprocess during ingest, and `make recover-stale` (dry run by default) for stranded documents.
+- **Health & observability:** `/healthz` is liveness only; `/readyz` reports Postgres/Redis/storage/worker/providers and returns `ready|degraded|503`; `/metrics` exposes bounded request/latency, job, queue, document-status, stale-ingest, storage-intent and worker-heartbeat series.
+- **Security edges:** trusted-proxy rate-limit identity (`TRUSTED_PROXY_CIDRS`, spoof-resistant), expired guest **access tokens** rejected, production config validators (`DEBUG`, `COOKIE_SECURE`, CORS), starvation-free preview lock registry.
+- **Recovery & deploy policy:** executed backup→scratch-restore drill with RPO 24 h / RTO 1 h; Compose restart/init/no-new-privileges/limits/log-rotation/330 s worker grace/AOF Redis; migration-once invariant documented in `docs/m8-operations-runbook.md`.
+
+### 6. Workspace, Exports & Mobile UI
 - Single/multi-file Projects & folders, `PageMap`, PDF canvas viewer (`pdf.js` shims), PPTX Slide/Preview viewer, `Ask`, `EvidenceInspector`, `Summary` (single + Redis-cached multi-file), `Outline` (`ALL N FILES`), `Extract` (presets + custom schema + CSV/JSON), `Compare` (side-by-side + MD/PDF export), question banks, `pymupdf.Story` Unicode PDF exports, Light/Dark theme, `⌘K` palette, API drawer, and mobile responsive sheet layout.
 
 ---
 
 ## What's Left
 
-### Priority 1 — M8 Operations (`blocked`: requires a Docker host)
-- **Compose end-to-end validation (`R-18`):** No Docker daemon is installed locally, so `docker-compose.yml` (`make up`, container healthchecks, Postgres/Alembic migration ordering on boot, Nginx TLS termination, `COOKIE_SECURE=true`, graceful worker shutdown, and SSE client-disconnect load testing) has not been exercised in containers yet.
-- **Scheduled backups & restore drill:** `make backup` and `make restore` work manually; scheduling via cron/systemd/compose sidecar with an automated restore drill and measured RPO/RTO remains.
-- **Observability & metrics:** Add `/metrics` (request latency histograms, ingest queue depth/failures, provider errors/retries, storage bytes), standardize structured JSON logs around `X-Request-ID`, and wire hosted error tracking if needed.
+### Priority 1 — Remaining operations (M8 local scope complete)
+- **Compose end-to-end validation (`R-18`, `blocked`):** no Docker daemon locally, so `make up`, container health checks, migration ordering in containers, nginx TLS, volume permissions, resource limits and worker `SIGTERM` behaviour are unexercised. Configuration is hardened and reviewed; it is not verified.
+- **Scheduled backups & off-host copy:** `make backup` / `make restore` work and the drill passed; a cron/systemd timer, off-host destination, and S3 bucket snapshot policy are still missing.
+- **Error tracking, alerting and load tests:** no Sentry-equivalent, no deployed Prometheus/alert rules (suggested rules in `docs/m8-operations-runbook.md`), no SSE client-disconnect load test, and no distributed circuit breaker.
+- **Provider error metric series:** job/request outcomes are counted; per-provider error/retry counters are not separate series.
 
 ### Priority 2 — M9 Configuration Hardening (`planned`)
 - **API-key write throttling (`R-09`):** Throttle `api_keys.last_used_at` updates instead of writing/committing on every authenticated request.

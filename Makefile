@@ -1,4 +1,4 @@
-.PHONY: up down test lint eval eval-gate eval-rerank eval-live backup restore storage-reconcile
+.PHONY: up down test lint eval eval-gate eval-rerank eval-live backup restore storage-reconcile recover-stale
 
 up:
 	docker compose up -d --build
@@ -29,6 +29,12 @@ eval-live:
 #   make storage-reconcile APPLY=1     (drain queue, delete old orphans)
 storage-reconcile:
 	PYTHONPATH=backend uv run python scripts/storage_reconcile.py $(if $(APPLY),--apply,) $(if $(LIMIT),--limit $(LIMIT),)
+
+# Documents stranded by a crashed/lost ingest job. Dry run by default:
+#   make recover-stale             (report only)
+#   make recover-stale APPLY=1     (clear stale leases and re-enqueue)
+recover-stale:
+	PYTHONPATH=backend uv run python scripts/recover_stale_jobs.py $(if $(APPLY),--apply,) $(if $(STALE_SECONDS),--stale-seconds $(STALE_SECONDS),)
 
 # Database + local file storage into ./backups/recto-<stamp>/ (BACKUP_DIR, BACKUP_KEEP).
 backup:

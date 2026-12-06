@@ -1,0 +1,423 @@
+{
+  "mode": "live-api",
+  "base": "http://127.0.0.1:8000",
+  "started_at": "2026-12-06T19:36:03Z",
+  "documents": [
+    {
+      "name": "enterprise_ops_manual.pdf",
+      "id": "16e1f1c7-f18d-4baf-8672-17db2190371d",
+      "status": "ready",
+      "error": null,
+      "pages": 10,
+      "chunks": 5,
+      "ingest_seconds": 2.05
+    },
+    {
+      "name": "security_policy_guide.docx",
+      "id": "ab906b1e-b893-455e-8bca-168f4792daea",
+      "status": "ready",
+      "error": null,
+      "pages": 1,
+      "chunks": 3,
+      "ingest_seconds": 1.05
+    },
+    {
+      "name": "quarterly_ops_budget.xlsx",
+      "id": "bd8aaf8e-c8bf-4282-bfec-bb8f088ccd4f",
+      "status": "ready",
+      "error": null,
+      "pages": 1,
+      "chunks": 2,
+      "ingest_seconds": 1.05
+    }
+  ],
+  "questions": [
+    {
+      "id": "m7_05",
+      "document": "security_policy_guide.docx",
+      "type": "adversarial_false_support",
+      "question": "Under security_policy_guide.docx, what is the screen auto-lock timeout, and are employees allowed to export customer databases to unencrypted USB drives?",
+      "gold_pages": [
+        1
+      ],
+      "answer_status": "supported",
+      "fully_grounded": true,
+      "grounding": {
+        "supported": 2,
+        "partial": 0,
+        "unsupported": 0,
+        "error": 0,
+        "total": 2
+      },
+      "source_pages": [
+        1,
+        1,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 1.0,
+      "citations": 1,
+      "citations_page_verified": 1,
+      "citations_with_bboxes": 0,
+      "invalid_markers": 0,
+      "latency_ms": 11170,
+      "wall_ms": 11210,
+      "conversation_id": "9bd520f8-cea0-4ed9-b3ed-7d7ad1deb2a9"
+    },
+    {
+      "id": "m7_06",
+      "document": "security_policy_guide.docx",
+      "type": "table",
+      "question": "In security_policy_guide.docx, what are the session TTLs across Production, Staging, and Sandbox environments?",
+      "gold_pages": [
+        1
+      ],
+      "answer_status": "supported",
+      "fully_grounded": true,
+      "grounding": {
+        "supported": 3,
+        "partial": 0,
+        "unsupported": 0,
+        "error": 0,
+        "total": 3
+      },
+      "source_pages": [
+        1,
+        1,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 1.0,
+      "citations": 1,
+      "citations_page_verified": 1,
+      "citations_with_bboxes": 0,
+      "invalid_markers": 0,
+      "latency_ms": 10513,
+      "wall_ms": 10534,
+      "conversation_id": "d9e67e48-2c5c-48ac-9d2a-85965bf627f0"
+    },
+    {
+      "id": "m7_07",
+      "document": "security_policy_guide.docx",
+      "type": "conditional",
+      "question": "Are legacy lab instruments on VLAN-99 exempt from FileVault unconditionally, and what is the temporary encrypted transfer token lifetime?",
+      "gold_pages": [
+        1
+      ],
+      "answer_status": "supported",
+      "fully_grounded": true,
+      "grounding": {
+        "supported": 2,
+        "partial": 0,
+        "unsupported": 0,
+        "error": 0,
+        "total": 2
+      },
+      "source_pages": [
+        1,
+        1,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 1.0,
+      "citations": 2,
+      "citations_page_verified": 2,
+      "citations_with_bboxes": 0,
+      "invalid_markers": 0,
+      "latency_ms": 19843,
+      "wall_ms": 19865,
+      "conversation_id": "57a630e6-2a5c-43f4-b82a-40d8ff3e8ab2"
+    },
+    {
+      "id": "m7_09",
+      "document": "quarterly_ops_budget.xlsx",
+      "type": "multi_part",
+      "question": "In quarterly_ops_budget.xlsx, what were Cloud Compute's planned USD, actual USD, variance USD, and cost-center owner?",
+      "gold_pages": [
+        1
+      ],
+      "answer_status": "partial",
+      "fully_grounded": false,
+      "grounding": {
+        "supported": 4,
+        "partial": 0,
+        "unsupported": 1,
+        "error": 0,
+        "total": 5
+      },
+      "source_pages": [
+        1,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 1.0,
+      "citations": 1,
+      "citations_page_verified": 1,
+      "citations_with_bboxes": 0,
+      "invalid_markers": 0,
+      "latency_ms": 13549,
+      "wall_ms": 13580,
+      "conversation_id": "638e1b44-547d-4fa2-be8a-c73c416347fa"
+    },
+    {
+      "id": "m7_10",
+      "document": "quarterly_ops_budget.xlsx",
+      "type": "comparison",
+      "question": "Compare the Enterprise Platinum credit percentage and max cap versus Enterprise Standard in quarterly_ops_budget.xlsx.",
+      "gold_pages": [
+        1
+      ],
+      "answer_status": "partial",
+      "fully_grounded": false,
+      "grounding": {
+        "supported": 4,
+        "partial": 0,
+        "unsupported": 2,
+        "error": 0,
+        "total": 6
+      },
+      "source_pages": [
+        1,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 1.0,
+      "citations": 2,
+      "citations_page_verified": 2,
+      "citations_with_bboxes": 0,
+      "invalid_markers": 0,
+      "latency_ms": 29888,
+      "wall_ms": 29908,
+      "conversation_id": "563c46d3-169f-4c78-800d-20c16002650a"
+    },
+    {
+      "id": "m7_15",
+      "document": "enterprise_ops_manual.pdf",
+      "type": "multi_part",
+      "question": "In enterprise_ops_manual.pdf, what is the Tier-1 Production severity ack target, who is the primary lead, and what are the Financial Ledgers retention period and disposal method?",
+      "gold_pages": [
+        3,
+        9
+      ],
+      "answer_status": "partial",
+      "fully_grounded": false,
+      "grounding": {
+        "supported": 3,
+        "partial": 0,
+        "unsupported": 2,
+        "error": 0,
+        "total": 5
+      },
+      "source_pages": [
+        2,
+        7,
+        3,
+        5,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 0.3333333333333333,
+      "citations": 2,
+      "citations_page_verified": 2,
+      "citations_with_bboxes": 2,
+      "invalid_markers": 0,
+      "latency_ms": 11297,
+      "wall_ms": 11335,
+      "conversation_id": "3b7c8996-6655-4e50-b257-d1bb81198109"
+    },
+    {
+      "id": "m7_16",
+      "document": "enterprise_ops_manual.pdf",
+      "type": "cross_boundary",
+      "question": "In enterprise_ops_manual.pdf, when do zero-downtime rolling upgrades apply versus exclusive table-lock schema migrations, and how much advance notice do schema migrations require?",
+      "gold_pages": [
+        5,
+        6
+      ],
+      "answer_status": "supported",
+      "fully_grounded": true,
+      "grounding": {
+        "supported": 3,
+        "partial": 0,
+        "unsupported": 0,
+        "error": 0,
+        "total": 3
+      },
+      "source_pages": [
+        5,
+        7,
+        1,
+        2,
+        3
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 1.0,
+      "citations": 1,
+      "citations_page_verified": 1,
+      "citations_with_bboxes": 1,
+      "invalid_markers": 0,
+      "latency_ms": 9715,
+      "wall_ms": 9736,
+      "conversation_id": "494a4c7c-1778-4187-a1a3-ce06b2559e68"
+    },
+    {
+      "id": "m7_17",
+      "document": "enterprise_ops_manual.pdf",
+      "type": "adversarial_entity_trap",
+      "question": "Compare the settlement days and late-settlement surcharge percentage between Helios North America and Helios European Subsidiaries in enterprise_ops_manual.pdf.",
+      "gold_pages": [
+        7
+      ],
+      "answer_status": "partial",
+      "fully_grounded": false,
+      "grounding": {
+        "supported": 3,
+        "partial": 0,
+        "unsupported": 1,
+        "error": 0,
+        "total": 4
+      },
+      "source_pages": [
+        5,
+        7,
+        2,
+        3,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 0.5,
+      "citations": 2,
+      "citations_page_verified": 2,
+      "citations_with_bboxes": 2,
+      "invalid_markers": 0,
+      "latency_ms": 25930,
+      "wall_ms": 25956,
+      "conversation_id": "cd7bc6aa-7e4f-423b-b675-55bb4a2af626"
+    },
+    {
+      "id": "m7_29",
+      "document": "quarterly_ops_budget.xlsx",
+      "type": "two_part",
+      "question": "How much was budgeted vs actually spent for Compliance Audits in quarterly_ops_budget.xlsx, and which owner leads it?",
+      "gold_pages": [
+        1
+      ],
+      "answer_status": "partial",
+      "fully_grounded": false,
+      "grounding": {
+        "supported": 1,
+        "partial": 1,
+        "unsupported": 1,
+        "error": 0,
+        "total": 3
+      },
+      "source_pages": [
+        1,
+        1
+      ],
+      "hit@5": true,
+      "hit@10": true,
+      "mrr": 1.0,
+      "citations": 1,
+      "citations_page_verified": 1,
+      "citations_with_bboxes": 0,
+      "invalid_markers": 0,
+      "latency_ms": 28759,
+      "wall_ms": 28783,
+      "conversation_id": "c1bd355a-3c2a-4f75-9a3b-05ee450ca0a0"
+    },
+    {
+      "id": "abstain-enterprise_ops_manual.pdf",
+      "document": "enterprise_ops_manual.pdf",
+      "type": "unanswerable",
+      "question": "What is the CEO's home address?",
+      "abstained": true,
+      "answer_status": "not_answerable",
+      "citations": 0,
+      "latency_ms": 6316
+    },
+    {
+      "id": "abstain-security_policy_guide.docx",
+      "document": "security_policy_guide.docx",
+      "type": "unanswerable",
+      "question": "How many employees failed the 2024 audit?",
+      "abstained": true,
+      "answer_status": "not_answerable",
+      "citations": 0,
+      "latency_ms": 1816
+    }
+  ],
+  "checks": {
+    "liveness": true,
+    "readiness": {
+      "status": 200,
+      "body": {
+        "status": "ready",
+        "postgres": "ok",
+        "redis": "ok",
+        "storage": "ok",
+        "worker": "ok",
+        "providers": {
+          "llm": "opencode-go",
+          "embeddings": "local",
+          "reranker": "none"
+        },
+        "worker_heartbeat_age_seconds": 3.4
+      }
+    },
+    "conversation_reload": {
+      "messages": 2,
+      "roles": [
+        "user",
+        "assistant"
+      ],
+      "assistant_has_citations": true
+    },
+    "delete": [
+      {
+        "name": "enterprise_ops_manual.pdf",
+        "delete_status": 200,
+        "after_status": 404
+      },
+      {
+        "name": "security_policy_guide.docx",
+        "delete_status": 200,
+        "after_status": 404
+      },
+      {
+        "name": "quarterly_ops_budget.xlsx",
+        "delete_status": 200,
+        "after_status": 404
+      }
+    ]
+  },
+  "user": {
+    "email": "m8-e2e-b0b2a192f9@example.com",
+    "id": null
+  },
+  "summary": {
+    "documents_ready": 3,
+    "documents_total": 3,
+    "questions": 11,
+    "hit@5": 1.0,
+    "hit@10": 1.0,
+    "mrr": 0.8704,
+    "citation_validity": 1.0,
+    "citations_page_verified": 1.0,
+    "citations_with_bboxes": 0.3846,
+    "supported_claims": 0.7576,
+    "fully_grounded_questions": 4,
+    "abstention_accuracy": 1.0,
+    "false_answer_rate": 0.0,
+    "median_latency_ms": 13549,
+    "wall_seconds": 173.4
+  }
+}

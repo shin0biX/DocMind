@@ -132,6 +132,20 @@ class Settings(BaseSettings):
     user_daily_cost_cap_usd: float = 2.00
     guest_daily_cost_cap_usd: float = 0.25
     rate_limit_per_min: int = 300
+    # Addresses whose X-Forwarded-For header is believed (the reverse proxy). A
+    # deployment behind nginx must list the proxy network here or every client
+    # shares one rate-limit bucket keyed by the proxy address.
+    trusted_proxy_cidrs: str = "127.0.0.1/32,::1/128"
+
+    # Operational telemetry. The endpoint is process-local; set METRICS_TOKEN when
+    # it is reachable from an untrusted network.
+    metrics_enabled: bool = True
+    metrics_token: str | None = None
+
+    # A document processing run holds a database lease. A second delivery exits
+    # immediately; a lease older than this is considered abandoned and retakeable.
+    document_processing_stale_seconds: int = 900
+    worker_heartbeat_ttl_seconds: int = 120
 
     jwt_secret: str = Field(..., min_length=32)
     cors_origins: str = "http://localhost:5173"
@@ -149,8 +163,17 @@ class Settings(BaseSettings):
             if self.jwt_secret.startswith("change-me"):
                 raise ValueError("JWT_SECRET must be changed from default in production")
             origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+            if not origins:
+                raise ValueError("CORS_ORIGINS must list the web origin in production")
             if "*" in origins:
                 raise ValueError("CORS_ORIGINS cannot contain '*' in production")
+            if self.debug:
+                raise ValueError("DEBUG must be false in production")
+            if not self.cookie_secure:
+                raise ValueError(
+                    "COOKIE_SECURE must be true in production so the refresh cookie "
+                    "is only sent over HTTPS"
+                )
         return self
 
     @model_validator(mode="after")

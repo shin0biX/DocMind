@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import tempfile
+import time
 import uuid
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -25,16 +26,16 @@ from app.models import (
     User,
 )
 from app.providers.embeddings import get_embedding_provider
-from app.services import ingest, sandbox, storage_gc
+from app.services import ingest, metrics, sandbox, storage_gc
 from app.services.budget import compute_cost
 from app.services.chunking import attach_provenance, chunk_pages, count_tokens
 from app.services.model_config import apply_llm_config, load_user_llm_config, user_llm_context
 from app.services.question_bank import answer_question
+from app.services.ratelimit import shared_redis
 from app.services.storage import get_storage
 from arq import cron
 from arq.connections import RedisSettings
-from redis.asyncio import Redis
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -42,46 +43,98 @@ logger = logging.getLogger(__name__)
 STATUSES = ["uploaded", "parsing", "ocr", "chunking", "embedding", "ready"]
 # Worker-side archive validation is CPU-heavy too; bound it like the API path.
 _ARCHIVE_SEMAPHORE = asyncio.Semaphore(settings.archive_validation_concurrency)
+HEARTBEAT_KEY = "worker:heartbeat"
+
+
+class LeaseLost(Exception):
+    """The document row disappeared or another run took the processing lease."""
 
 
 async def _publish(doc_id: str, status: str, progress: int):
-    redis = None
+    """Best-effort progress event on the pooled Redis client.
+
+    Progress is advisory: a Redis outage must never fail an ingest, but it is
+    logged so a permanently silent progress channel is diagnosable.
+    """
+    client = shared_redis()
+    if client is None:
+        return
     try:
-        redis = Redis.from_url(settings.redis_url)
-        await redis.publish(f"doc:{doc_id}:events", json.dumps({"status": status, "progress": progress}))
-    except Exception:
-        pass
-    finally:
-        if redis is not None:
-            try:
-                await redis.aclose()
-            except Exception:
-                pass
+        await client.publish(
+            f"doc:{doc_id}:events", json.dumps({"status": status, "progress": progress})
+        )
+    except Exception as exc:
+        logger.debug("doc_progress_publish_failed doc=%s error=%s", doc_id, type(exc).__name__)
 
 
 async def _publish_bank(bank_id: str, status: str, progress: int, answered: int, total: int):
-    redis = None
+    client = shared_redis()
+    if client is None:
+        return
     try:
-        redis = Redis.from_url(settings.redis_url)
-        await redis.publish(
+        await client.publish(
             f"bank:{bank_id}:events",
             json.dumps({"status": status, "progress": progress, "answered": answered, "total": total}),
         )
-    except Exception:
-        pass
-    finally:
-        if redis is not None:
-            try:
-                await redis.aclose()
-            except Exception:
-                pass
+    except Exception as exc:
+        logger.debug("bank_progress_publish_failed bank=%s error=%s", bank_id, type(exc).__name__)
 
 
-async def _set_status(db: AsyncSession, doc: Document, status: str, error: str | None = None):
-    doc.status = status
-    doc.error = error
+async def _acquire_lease(db: AsyncSession, document_id: str) -> str | None:
+    """Take the processing lease for one document, or return None.
+
+    A single conditional UPDATE is the whole lock: no advisory locks, no extra
+    table, and it is atomic across every worker process. An existing lease wins
+    until it goes stale, which makes duplicate arq deliveries a no-op instead of
+    two runs deleting and rebuilding the same chunks.
+    """
+    token = uuid.uuid4().hex
+    result = await db.execute(
+        text(
+            "UPDATE documents "
+            "SET processing_token = :token, processing_started_at = now(), "
+            "    status = 'parsing', error = NULL, updated_at = now() "
+            "WHERE id = :id AND (processing_token IS NULL "
+            "      OR processing_started_at IS NULL "
+            "      OR processing_started_at < now() - (:stale * interval '1 second')) "
+            "RETURNING id"
+        ),
+        {"token": token, "id": document_id, "stale": settings.document_processing_stale_seconds},
+    )
+    acquired = result.first() is not None
     await db.commit()
-    await _publish(doc.id, status, STATUSES.index(status) * 20 if status in STATUSES else 0)
+    return token if acquired else None
+
+
+async def _release_lease(db: AsyncSession, document_id: str, token: str) -> None:
+    try:
+        await db.execute(
+            text(
+                "UPDATE documents SET processing_token = NULL, processing_started_at = NULL, "
+                "updated_at = now() WHERE id = :id AND processing_token = :token"
+            ),
+            {"id": document_id, "token": token},
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+
+
+async def _set_status(
+    db: AsyncSession, document_id: str, token: str, status: str, error: str | None = None
+) -> None:
+    """Advance the state machine, but only while this run still owns the lease."""
+    result = await db.execute(
+        text(
+            "UPDATE documents SET status = :status, error = :error, updated_at = now() "
+            "WHERE id = :id AND processing_token = :token"
+        ),
+        {"status": status, "error": error, "id": document_id, "token": token},
+    )
+    await db.commit()
+    if result.rowcount == 0:
+        raise LeaseLost(document_id)
+    await _publish(document_id, status, STATUSES.index(status) * 20 if status in STATUSES else 0)
 
 
 async def process_document(ctx, document_id: str):
@@ -90,14 +143,24 @@ async def process_document(ctx, document_id: str):
         doc = result.scalar_one_or_none()
         if not doc:
             return
+        token = await _acquire_lease(db, document_id)
+        if token is None:
+            # A retry, a reprocess click, or a second worker replica arrived while
+            # this document already has a live run. Rebuilding chunks twice would
+            # corrupt the index, so the duplicate is a no-op.
+            metrics.inc("recto_jobs_total", job="process_document", outcome="skipped_duplicate")
+            logger.info("document_processing_skipped doc=%s", document_id)
+            return
+        await db.refresh(doc)
         storage = get_storage()
         path = None
+        started = time.monotonic()
         try:
             # Idempotent: a retry or reprocess must not duplicate pages or chunks.
             await db.execute(delete(Chunk).where(Chunk.document_id == document_id))
             await db.execute(delete(DocPage).where(DocPage.document_id == document_id))
             await db.commit()
-            await _set_status(db, doc, "parsing")
+            await _set_status(db, document_id, token, "parsing")
             with suppress(Exception):
                 await storage.delete(f"{doc.storage_key}.preview.pdf")
             data = await storage.get(doc.storage_key)
@@ -114,7 +177,7 @@ async def process_document(ctx, document_id: str):
                 scanned = [p for p in pages if p.is_scanned]
                 if scanned:
                     if settings.vision_ocr:
-                        await _set_status(db, doc, "ocr")
+                        await _set_status(db, document_id, token, "ocr")
                         async with user_llm_context(db, doc.user_id):
                             pages = await ingest.vision_ocr_pdf(path, pages)
                         doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
@@ -123,7 +186,7 @@ async def process_document(ctx, document_id: str):
                         p.is_scanned and len(p.text.strip()) < settings.ocr_min_chars
                         for p in pages
                     ):
-                        await _set_status(db, doc, "ocr")
+                        await _set_status(db, document_id, token, "ocr")
                         ocr_path = await asyncio.to_thread(ingest.ocr_pdf, path)
                         try:
                             ocr_pages = await asyncio.to_thread(ingest.parse_pdf, ocr_path)
@@ -148,7 +211,7 @@ async def process_document(ctx, document_id: str):
                         finally:
                             os.unlink(ocr_path)
             elif doc.mime_type in ingest.IMAGE_MIMES:
-                await _set_status(db, doc, "ocr")
+                await _set_status(db, document_id, token, "ocr")
                 async with user_llm_context(db, doc.user_id):
                     pages = await ingest.vision_ocr_image(path)
                 doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
@@ -160,7 +223,7 @@ async def process_document(ctx, document_id: str):
                     and any(p.is_scanned for p in pages)
                     and (settings.vision_ocr or settings.ocr_enabled)
                 ):
-                    await _set_status(db, doc, "ocr")
+                    await _set_status(db, document_id, token, "ocr")
                     async with user_llm_context(db, doc.user_id):
                         pages = await ingest.ocr_presentation(path, pages)
                     doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
@@ -175,11 +238,11 @@ async def process_document(ctx, document_id: str):
                                ocr_failed=p.ocr_failed))
             await db.commit()
 
-            await _set_status(db, doc, "chunking")
+            await _set_status(db, document_id, token, "chunking")
             chunks = await asyncio.to_thread(chunk_pages, pages)
             await asyncio.to_thread(attach_provenance, chunks, pages)
             provider = get_embedding_provider()
-            await _set_status(db, doc, "embedding")
+            await _set_status(db, document_id, token, "embedding")
             texts = [f"{doc.name} > {c.section_title or ''}\n{c.text}" for c in chunks]
             vectors = await provider.embed(texts) if texts else []
             for i, (chunk, vec) in enumerate(zip(chunks, vectors)):
@@ -211,28 +274,49 @@ async def process_document(ctx, document_id: str):
                     cost_usd=emb_cost,
                 ))
             await db.commit()
-            await _set_status(db, doc, "ready")
+            await _set_status(db, document_id, token, "ready")
             if doc.mime_type in ingest.PRESENTATION_MIMES:
                 # LibreOffice conversion is expensive; do it once during ingest
                 # instead of on the first viewer request for every reader.
                 await _cache_presentation_preview(storage, doc, data)
+        except LeaseLost:
+            await db.rollback()
+            metrics.inc("recto_jobs_total", job="process_document", outcome="lease_lost")
+            logger.info("document_processing_lease_lost doc=%s", document_id)
         except sandbox.DocumentRejected as exc:
             # Permanent: retrying a resource-exhaustion rejection only repeats it.
             await db.rollback()
-            current = await db.get(Document, document_id)
-            if current:
-                await _set_status(db, current, "failed", str(exc))
+            await _safe_fail(db, document_id, token, str(exc))
+            metrics.inc("recto_jobs_total", job="process_document", outcome="rejected")
         except Exception as exc:
             await db.rollback()
-            current = await db.get(Document, document_id)
-            if current:
-                await _set_status(db, current, "failed", str(exc)[:500])
+            await _safe_fail(db, document_id, token, str(exc)[:500])
+            metrics.inc("recto_jobs_total", job="process_document", outcome="failed")
+            logger.warning(
+                "document_processing_failed doc=%s error=%s", document_id, type(exc).__name__
+            )
+        else:
+            metrics.inc("recto_jobs_total", job="process_document", outcome="succeeded")
+            metrics.observe(
+                "recto_job_duration_seconds",
+                time.monotonic() - started,
+                job="process_document",
+            )
         finally:
+            await _release_lease(db, document_id, token)
             if path:
                 try:
                     os.unlink(path)
                 except Exception:
                     pass
+
+
+async def _safe_fail(db: AsyncSession, document_id: str, token: str, message: str) -> None:
+    """Record a permanent failure only if this run still owns the lease."""
+    try:
+        await _set_status(db, document_id, token, "failed", message)
+    except LeaseLost:
+        pass
 
 
 async def _cache_presentation_preview(storage, doc: Document, data: bytes) -> None:
@@ -272,6 +356,7 @@ async def process_question_bank(ctx, bank_id: str):
     async with SessionLocal() as db:
         bank = await db.get(QuestionBank, bank_id)
         if not bank:
+            metrics.inc("recto_jobs_total", job="process_question_bank", outcome="missing")
             return
         bank.status = "processing"
         await db.commit()
@@ -336,6 +421,7 @@ async def process_question_bank(ctx, bank_id: str):
             bank.status = "ready"
             await db.commit()
     await _publish_bank(bank_id, "ready", 100, total, total)
+    metrics.inc("recto_jobs_total", job="process_question_bank", outcome="succeeded")
 
 
 async def purge_expired_guests(ctx=None) -> int:
@@ -377,6 +463,7 @@ async def purge_expired_guests(ctx=None) -> int:
         await db.commit()
         with suppress(Exception):
             await storage_gc.drain_keys(db, storage, keys)
+        metrics.inc("recto_guests_purged_total", len(expired_ids))
         return len(expired_ids)
 
 
@@ -396,12 +483,48 @@ async def drain_storage_gc(ctx=None) -> int:
     return result.deleted
 
 
+async def worker_heartbeat(ctx=None) -> bool:
+    """Publish worker liveness so readiness can tell "API up" from "ingest alive".
+
+    The key expires on its own, so a killed worker stops reporting without any
+    cleanup, and a stale key is distinguishable from a missing one by its age.
+    """
+    client = shared_redis()
+    if client is None:
+        return False
+    try:
+        await client.set(
+            HEARTBEAT_KEY,
+            str(time.time()),
+            ex=max(settings.worker_heartbeat_ttl_seconds * 2, 30),
+        )
+        return True
+    except Exception as exc:
+        logger.debug("worker_heartbeat_failed error=%s", type(exc).__name__)
+        return False
+
+
+async def worker_startup(ctx=None) -> None:
+    await worker_heartbeat(ctx)
+
+
+async def worker_shutdown(ctx=None) -> None:
+    client = shared_redis()
+    if client is None:
+        return
+    with suppress(Exception):
+        await client.delete(HEARTBEAT_KEY)
+
+
 class WorkerSettings:
     functions = [process_document, process_question_bank, purge_expired_guests, drain_storage_gc]
     cron_jobs = [
+        cron(worker_heartbeat, second={0, 30}),
         cron(purge_expired_guests, minute=0),
         cron(drain_storage_gc, second=15),
     ]
+    on_startup = worker_startup
+    on_shutdown = worker_shutdown
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 4
     max_tries = 3

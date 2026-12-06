@@ -1,6 +1,6 @@
 # Recto — M5 Authorization Matrix & Tenancy Audit
 
-**Scope:** All 56 route handlers across the 13 FastAPI `/api/v1` routers plus 2 root health probes (`58` HTTP routes total), `deps.get_current_user`, raw retrieval SQL, multi-document endpoints, guest claiming, and demo-document isolation.
+**Scope:** All 56 route handlers across the 13 FastAPI `/api/v1` routers plus 2 root health probes and the `/metrics` scrape endpoint (`59` HTTP routes total), `deps.get_current_user`, raw retrieval SQL, multi-document endpoints, guest claiming, and demo-document isolation.
 
 **Enforcement in CI:** [test_authorization_matrix.py](file:///Users/shin0bix/Documents/faltu/DocMind/backend/tests/test_authorization_matrix.py) introspects `app.routes` against `ROUTE_AUTH_MATRIX` and `docs/authorization-matrix.md` — adding any new route without classifying and testing it fails CI immediately.
 
@@ -38,7 +38,8 @@
 | Method | Path | Auth | Rule & Cross-Tenant Expectation |
 |---|---|---|---|
 | `GET` | `/healthz` | Public | Liveness check (`200`), zero tenant data |
-| `GET` | `/readyz` | Public | Dependency probe (`200`/`503`), zero tenant data |
+| `GET` | `/readyz` | Public | Dependency probe (`200` ready/degraded, `503` only when Postgres or storage fail), zero tenant data |
+| `GET` | `/metrics` | Public, token-gated | Prometheus counters/gauges only; requires `METRICS_TOKEN` when set, `404` when disabled; never returns document text or tenant identifiers |
 
 ### Authentication (`/api/v1/auth` — `auth.py` — 9 routes)
 | Method | Path | Auth | Rule & Cross-Tenant Expectation |

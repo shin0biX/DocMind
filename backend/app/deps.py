@@ -51,8 +51,15 @@ async def get_current_user(
     user_id = payload["sub"]
     # A signed access token outlives the account it names: without this lookup a deleted
     # account keeps working until the token expires.
-    if await db.get(User, user_id) is None:
+    user = await db.get(User, user_id)
+    if user is None:
         raise HTTPException(status_code=401, detail="Session no longer valid")
+    # Guest expiry applies to access tokens too, not only to refreshes and API
+    # keys: otherwise a guest whose session ended keeps a 15-minute window of use.
+    if user.is_guest and user.expires_at is not None:
+        expires_at = user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=UTC)
+        if expires_at < datetime.now(UTC):
+            raise HTTPException(status_code=401, detail="Guest session expired")
     return user_id
 
 

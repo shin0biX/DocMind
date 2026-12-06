@@ -212,6 +212,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-18 — Production path unvalidated; backups manual
 
+- **Status (M8, 2026-12-07 — partially addressed):** the operational surface was audited and hardened; the Compose/TLS path remains **blocked** (no Docker on this host). Added: readiness that separates hard failures from degradation, worker heartbeat + health check, `/metrics`, trusted-proxy rate-limit identity, production config validation, processing leases with stale-job recovery, cancellable-safe ingest, an executed backup → scratch-restore drill with measured counts and RPO/RTO, and Compose restart/limit/log/stop policy. Still open: container execution, TLS, scheduled backups, error tracking, circuit breaker. See `docs/m8-production-audit.md` and the M8 reports.
 - **Severity:** High
 - **Category:** Operations
 - **Location:** `docker-compose.yml`, `Makefile`, `scripts/backup.sh`
@@ -243,3 +244,25 @@ Recorded so future audits do not re-litigate them:
 | Low | 4 |
 
 The single most important defect — grounding by citation presence — is now fixed and covered by regression tests. The next highest-value work is claim entailment (R-02), partial answers (R-04), ingestion resource bounds (R-06/R-07), and the authorization matrix (R-16).
+
+---
+
+## M8 — Production audit findings (2026-12-07)
+
+Full detail, evidence and dispositions: [m8-production-audit.md](m8-production-audit.md).
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| M8-01 | High | Duplicate/concurrent ingest had no lock; a crashed job stranded a document with no recovery path | fixed — database processing lease, guarded status writes, stale takeover, `make recover-stale` |
+| M8-02 | High | Rate-limit identity collapsed to the proxy address in Compose (one global bucket) | fixed — `TRUSTED_PROXY_CIDRS`, right-to-left chain walk, spoofing ignored |
+| M8-03 | High | `/readyz` returned 503 for a Redis blip and never checked the worker | fixed — degraded vs failed readiness, worker heartbeat, `?strict=1` |
+| M8-04 | High | No operational metrics | fixed — `/metrics` with bounded labels, queue depth, job outcomes, stale/storage gauges |
+| M8-05 | Medium | Budget is check-then-spend | accepted limitation — bounded overshoot, documented and tested |
+| M8-06 | Medium | Concurrency limits are per process; preview lock registry grew | partly fixed — weak lock registry; per-process bound documented as a deployment invariant |
+| M8-07 | Medium | Production accepted `DEBUG=true`, `COOKIE_SECURE=false`, empty CORS | fixed — boot-time validators |
+| M8-08 | Medium | Cancelled stream persists nothing but may still record spend | documented behaviour — pinned by test (no partial/completed-looking message) |
+| M8-09 | Medium | Backup skips S3 objects; restore never drilled this cycle | drill done locally with exact counts; S3 backup still operator-owned |
+| M8-10 | Low | Progress publishing opened a Redis connection per event | fixed — pooled client, debug-level failure |
+| M8-11 | Low | Compose lacked restart/limit/log/stop policy | fixed — config only; execution blocked |
+| M8-12 | Low | Migrations run on API boot | documented invariant — migrate once before scaling |
+| M8-14 | Medium | Expired guest JWT access tokens were still accepted (found in M8) | fixed — JWT path checks `expires_at`; test covers five routes |

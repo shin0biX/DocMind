@@ -13,7 +13,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | M5 | Authorization test matrix | R-15, R-16 | **done** | — | M |
 | M6 | Retrieval/abstention calibration & multi-part coverage | R-04b, R-05 | **done** | M2 (for scoring), eval set | M |
 | M7 | Evaluation rebuild | R-17 | **done** | M1, M2 | L |
-| M8 | Operations: deployment, backups, monitoring | R-18 | blocked (no Docker host) | infra | L–M |
+| M8 | Production readiness, reliability and operations | R-18, M8-01…M8-14 | **done locally; container path blocked** | infra | L |
 | M9 | Configuration hardening | R-09, R-13, R-14 | planned | — | S |
 
 ---
@@ -98,14 +98,22 @@ Full detail in `docs/m7-evaluation-hardening.md` and `evals/reports/m7-cost-late
 
 **Verified (2026-12-07):** Offline 125-Q (`local + fake + lexical`): `Hit@5 98.1%`, `Hit@10 100.0%`, `MRR 0.890`, `Comp Recall 99.2%`, `Abstention Acc 85.7%`, `False Abstain 0.0%`, `Citation Precision 88.8%` (`20.9 ms` median). Offline 125-Q real `CrossEncoder` (`ms-marco-MiniLM-L-6-v2` rev `233902d`, `RERANK_MIN_SCORE=0.0`): `Citation Precision 96.2%`, `Abstention Acc 95.2%` (`100%` on boilerplate trap), `False Abstain 26.0%` (`71.4%` on M1 short key-value/tables due to negative MS-MARCO logits, documented in `m7-evaluation-hardening.md`). Stratified 60-Q live (`local + opencode-go`): `Hit@5 100.0%`, `MRR 0.914`, `Comp Recall 99.0%`, `Answer Coverage 93.3%`, `Partial Acc 100.0%`, `Fully Grounded Acc 76.7%` (`0` false fully grounded), `Supported Claims 91.8%`, `Citation Validity 100.0%`, `15.3 s` median latency (`$0.000000` free-tier; `$0.0234` projected `gpt-4o-mini`); `76`-case `hybrid` claims `93.4%` acc / `0.0%` false support / `1.3%` false reject. Remaining gap: paid cloud embeddings unbenchmarked locally (`OPENAI_API_KEY`/`GEMINI_API_KEY` unset) and dataset stands at `125` Q vs original `>=200` draft note.
 
-## M8 — Operations
+## M8 — Production readiness, reliability and operations ✅ done locally (container path blocked)
 
-- Validate compose on a Docker host: healthchecks, migration ordering, TLS, secrets, graceful shutdown (R-18).
-- Scheduled backups (systemd timer or compose sidecar) + documented restore drill with measured RPO/RTO.
-- Structured JSON logs with request ids, error tracking, and `/metrics` (latency, queue depth, failed jobs, provider errors, storage bytes).
-- SSE disconnect propagation and generation cancellation verified under load.
+Full detail: [m8-production-audit.md](m8-production-audit.md), [m8-reliability-report.md](m8-reliability-report.md), [m8-security-report.md](m8-security-report.md), [m8-api-e2e-report.md](m8-api-e2e-report.md), [m8-operations-runbook.md](m8-operations-runbook.md), [m8-backup-restore.md](m8-backup-restore.md), [m8-cost-and-provider-resilience.md](m8-cost-and-provider-resilience.md).
 
-**Acceptance:** a scripted restore from last night's backup into a scratch database succeeds and is diffed against source counts; a kill -9 on the worker during ingest leaves a retryable document and no duplicate chunks.
+- **Ingestion idempotency (M8-01):** `0011_document_processing_lease` adds a per-document lease; every status write is token-guarded, duplicate deliveries are no-ops, stale leases are taken over, `POST /reprocess` returns `409` while a run is live, and `make recover-stale` reports/recovers stranded documents (dry run by default).
+- **Proxy-aware limits (M8-02):** `TRUSTED_PROXY_CIDRS` + right-to-left `X-Forwarded-For` walk; Compose sets the Docker ranges. Previously every client shared the nginx address as one bucket.
+- **Readiness and liveness (M8-03):** `/healthz` is liveness only; `/readyz` reports per-dependency state, degrades on Redis/worker and fails only on Postgres/storage, with `?strict=1` for all-or-nothing. The worker publishes a heartbeat from startup and a 30 s cron.
+- **Observability (M8-04, M8-10):** dependency-free `/metrics` (bounded route templates, latency histogram, job outcomes, queue depth, document status, stale processing, storage intents, worker heartbeat, auth/rate-limit counters); progress publishing uses the pooled Redis client.
+- **Configuration safety (M8-07):** production boot rejects `DEBUG=true`, `COOKIE_SECURE=false`, empty CORS and wildcard origins.
+- **Guest lifecycle (M8-14):** expired guest **access tokens** are rejected, not only refreshes and API keys.
+- **Recovery (M8-09):** backup → scratch-database restore executed; row counts identical (126 users / 70 documents / 222 chunks / 258 messages), vector query and an authenticated API request succeeded against the restored database; RPO 24 h / RTO 1 h documented.
+- **Deployment policy (M8-11, M8-12):** Compose restart policies, `init`, `no-new-privileges`, mem/cpu limits, json-file log rotation, 330 s worker grace, heartbeat health check, AOF Redis; migration-once invariant documented.
+
+**Verified (2026-12-07):** live API-mode run against real `uvicorn` + `arq` + `opencode-go`: 3/3 documents ready, 9 answerable questions Hit@5 100% / MRR 0.870, citation validity 100%, page-quote verification 100%, abstention 100% (0 false answers), reload parity, delete 200→404 (`docs/m8-api-e2e-report.md`). `recover_stale_jobs.py` dry run found 8 genuinely stranded documents. New tests: operations 18, reliability 8, security 3, budget 4, API E2E 2.
+
+**Blocked:** Compose/TLS execution (no Docker host). **Not implemented:** scheduled backups, hosted error tracking, circuit breaker, provider error metric series, SSE load test.
 
 ## M9 — Configuration hardening
 

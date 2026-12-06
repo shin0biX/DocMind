@@ -62,6 +62,7 @@ REPO_ROOT = BACKEND_DIR.parent
 ROUTE_AUTH_MATRIX: dict[tuple[str, str], str] = {
     ("GET", "/healthz"): "public",
     ("GET", "/readyz"): "public",
+    ("GET", "/metrics"): "public_gated",
     ("POST", "/api/v1/auth/register"): "public",
     ("POST", "/api/v1/auth/login"): "public",
     ("POST", "/api/v1/auth/password/forgot"): "public",

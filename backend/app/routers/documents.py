@@ -4,6 +4,7 @@ import asyncio
 import json
 import re
 import uuid
+import weakref
 from contextlib import suppress
 from pathlib import Path
 
@@ -29,7 +30,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/documents", tags=["documents"])
-_PREVIEW_LOCKS: dict[str, asyncio.Lock] = {}
+# A lock per document, held only while a conversion is running. Weak references
+# keep the registry bounded in a long-lived process (R-11).
+_PREVIEW_LOCKS: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 # LibreOffice conversions are CPU-heavy; two at a time keeps the API responsive.
 _PREVIEW_SEMAPHORE = asyncio.Semaphore(2)
 # Archive validation expands the whole container, so it is bounded like a parser.
@@ -430,6 +433,25 @@ async def reprocess(document_id: str, user_id: str = Depends(get_current_user), 
     doc = await get_visible_document(db, document_id, user_id, allow_demo=True)
     if doc.is_demo:
         raise HTTPException(status_code=403, detail="Demo documents cannot be reprocessed")
+    # Starting a second run while one holds the lease would leave the document
+    # reporting `uploaded` after the newer job declines to run.
+    busy = await db.scalar(
+        text(
+            "SELECT processing_token IS NOT NULL AND processing_started_at "
+            "> now() - (:stale * interval '1 second') FROM documents WHERE id = :id"
+        ),
+        {"stale": settings.document_processing_stale_seconds, "id": document_id},
+    )
+    if busy:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": {
+                    "code": "document_processing",
+                    "message": "This document is already being processed. Try again shortly.",
+                }
+            },
+        )
     doc.status, doc.error = "uploaded", None
     doc.ocr_pages, doc.ocr_failed_pages = 0, 0
     await db.commit()
