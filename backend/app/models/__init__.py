@@ -6,6 +6,7 @@ from app.models.conversation import Conversation, ConversationDocument, Message
 from app.models.document import Document
 from app.models.extraction import Extraction
 from app.models.question_bank import QuestionBank, QuestionBankItem
+from app.models.storage_gc import StorageGC
 from app.models.summary import Summary
 from app.models.usage import UsageLedger
 from app.models.user import User
@@ -25,6 +26,7 @@ __all__ = [
     "Message",
     "QuestionBank",
     "QuestionBankItem",
+    "StorageGC",
     "Summary",
     "UsageLedger",
     "User",

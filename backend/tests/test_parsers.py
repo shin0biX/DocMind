@@ -125,16 +125,19 @@ def test_find_soffice_and_isolated_user_profile(monkeypatch, tmp_path):
 
     calls: list[list[str]] = []
 
-    def fake_run(cmd, **kwargs):
+    def fake_popen(cmd, **kwargs):
         calls.append(cmd)
-        outdir = cmd[cmd.index("--outdir") + 1]
-        out_file = parsers.Path(outdir) / "sample.pdf"
-        out_file.write_bytes(b"%PDF-1.4\n%%EOF\n")
 
-        class _Res:
+        class _Proc:
             returncode = 0
 
-        return _Res()
+            def communicate(self, timeout=None):
+                outdir = cmd[cmd.index("--outdir") + 1]
+                out_file = parsers.Path(outdir) / "sample.pdf"
+                out_file.write_bytes(b"%PDF-1.4\n%%EOF\n")
+                return ("", "")
+
+        return _Proc()
 
     monkeypatch.setattr(parsers.shutil, "which", lambda _name: None)
     fake_app = tmp_path / "soffice"
@@ -147,7 +150,7 @@ def test_find_soffice_and_isolated_user_profile(monkeypatch, tmp_path):
     )
     assert parsers._find_soffice() == str(fake_app)
 
-    monkeypatch.setattr(parsers.subprocess, "run", fake_run)
+    monkeypatch.setattr(parsers.subprocess, "Popen", fake_popen)
     pdf_path = parsers._convert_with_soffice(str(tmp_path / "sample.ppt"), "pdf")
     assert pdf_path is not None and pdf_path.endswith("sample.pdf")
     assert any(arg.startswith("-env:UserInstallation=file://") for arg in calls[0])

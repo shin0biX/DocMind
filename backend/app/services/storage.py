@@ -17,6 +17,14 @@ class Storage:
     async def delete(self, key: str) -> None:
         raise NotImplementedError
 
+    async def list(self, prefix: str = "") -> list[str]:
+        """Every stored key, for reconciliation. Read-only."""
+        raise NotImplementedError
+
+    async def age_seconds(self, key: str) -> float | None:
+        """Age of an object, or None when it does not exist."""
+        raise NotImplementedError
+
     async def check(self) -> None:
         raise NotImplementedError
 
@@ -43,6 +51,30 @@ class LocalStorage(Storage):
             await asyncio.to_thread(self._path(key).unlink)
         except FileNotFoundError:
             pass
+
+    async def list(self, prefix: str = "") -> list[str]:
+        def _list() -> list[str]:
+            base = self.root / prefix if prefix else self.root
+            if not base.exists():
+                return []
+            return sorted(
+                path.relative_to(self.root).as_posix()
+                for path in base.rglob("*")
+                if path.is_file()
+            )
+
+        return await asyncio.to_thread(_list)
+
+    async def age_seconds(self, key: str) -> float | None:
+        import time
+
+        def _age() -> float | None:
+            try:
+                return max(0.0, time.time() - self._path(key).stat().st_mtime)
+            except FileNotFoundError:
+                return None
+
+        return await asyncio.to_thread(_age)
 
     async def check(self) -> None:
         def _probe() -> None:
@@ -103,6 +135,31 @@ class S3Storage(Storage):
         await asyncio.to_thread(
             self._client.delete_object, Bucket=self.bucket, Key=key
         )
+
+    async def list(self, prefix: str = "") -> list[str]:
+        def _list() -> list[str]:
+            keys: list[str] = []
+            paginator = self._client.get_paginator("list_objects_v2")
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+                keys.extend(item["Key"] for item in page.get("Contents", []))
+            return keys
+
+        return await asyncio.to_thread(_list)
+
+    async def age_seconds(self, key: str) -> float | None:
+        from datetime import UTC, datetime
+
+        def _age() -> float | None:
+            try:
+                head = self._client.head_object(Bucket=self.bucket, Key=key)
+            except Exception:
+                return None
+            modified = head.get("LastModified")
+            if modified is None:
+                return None
+            return max(0.0, (datetime.now(UTC) - modified).total_seconds())
+
+        return await asyncio.to_thread(_age)
 
     async def check(self) -> None:
         await asyncio.to_thread(self._client.list_buckets)

@@ -11,10 +11,11 @@ from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import DocPage, Document, User
+from app.services import storage_gc
 from app.services.cache import delete_prefix as cache_delete_prefix
 from app.services.ingest import read_upload_bounded, sha256, validate_upload
 from app.services.sandbox import DocumentRejected
-from app.services.slides import PPT_MIME, PPTX_MIME, convert_office_to_pdf, extract_slide_deck
+from app.services.slides import PPT_MIME, PPTX_MIME, convert_office_to_pdf_async, extract_slide_deck
 from app.services.storage import get_storage
 from app.services.text_structure import display_text
 from app.worker import STATUSES, WorkerSettings
@@ -23,12 +24,15 @@ from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from redis.asyncio import Redis
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 _PREVIEW_LOCKS: dict[str, asyncio.Lock] = {}
 # LibreOffice conversions are CPU-heavy; two at a time keeps the API responsive.
 _PREVIEW_SEMAPHORE = asyncio.Semaphore(2)
+# Archive validation expands the whole container, so it is bounded like a parser.
+_ARCHIVE_SEMAPHORE = asyncio.Semaphore(settings.archive_validation_concurrency)
 
 _INLINE_SAFE_MIMES = {
     "application/pdf",
@@ -101,13 +105,14 @@ async def upload_documents(
             )
             raise HTTPException(status_code=413, detail=msg)
         try:
-            mime = await asyncio.to_thread(
-                validate_upload,
-                data,
-                upload.filename or "file",
-                max_mb=max_mb,
-                max_pages=max_pages,
-            )
+            async with _ARCHIVE_SEMAPHORE:
+                mime = await asyncio.to_thread(
+                    validate_upload,
+                    data,
+                    upload.filename or "file",
+                    max_mb=max_mb,
+                    max_pages=max_pages,
+                )
         except DocumentRejected as exc:
             raise HTTPException(
                 status_code=413,
@@ -150,14 +155,94 @@ async def upload_documents(
                 },
             )
         key = f"{user_id}/{uuid.uuid4()}{Path(upload.filename or 'file').suffix}"
-        await storage.put(key, data)
-        doc = Document(
-            id=str(uuid.uuid4()), user_id=user_id, name=Path(upload.filename or "file").name,
-            mime_type=mime, size_bytes=len(data), file_hash=digest, storage_key=key,
-            status="uploaded",
+        # Object storage cannot join the database transaction, so the intent is
+        # committed first: if this process dies after the PUT and before the row
+        # commits, the drainer still knows the key is disposable.
+        await storage_gc.queue_delete(
+            db,
+            key,
+            "upload-pending",
+            delay_seconds=settings.storage_gc_upload_pending_seconds,
         )
-        db.add(doc)
         await db.commit()
+        try:
+            await storage.put(key, data)
+            doc = Document(
+                id=str(uuid.uuid4()), user_id=user_id, name=Path(upload.filename or "file").name,
+                mime_type=mime, size_bytes=len(data), file_hash=digest, storage_key=key,
+                status="uploaded",
+            )
+            if is_guest:
+                # Re-check under the lock inside the insert transaction. The lock
+                # taken before the object was written is released by that commit,
+                # so this is the only point where the cap is actually serialised.
+                await db.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+                    {"key": f"guest-upload:{user_id}"},
+                )
+                current = (
+                    await db.scalar(
+                        select(func.count())
+                        .select_from(Document)
+                        .where(Document.user_id == user_id)
+                    )
+                ) or 0
+                if current >= settings.guest_max_files:
+                    await db.rollback()
+                    with suppress(Exception):
+                        await storage_gc.drain_keys(db, storage, [key])
+                    raise HTTPException(
+                        status_code=429,
+                        detail={
+                            "error": {
+                                "code": "guest_file_limit",
+                                "message": (
+                                    f"Guest sessions are limited to {settings.guest_max_files} files. "
+                                    "Create an account to upload more."
+                                ),
+                            }
+                        },
+                    )
+            # Claiming the object in the same commit as the document row is what
+            # makes "stored" and "referenced" atomic.
+            await storage_gc.claim_object(db, key)
+            db.add(doc)
+            try:
+                await db.commit()
+            except IntegrityError:
+                # Another request inserted the same bytes first (unique per user
+                # and hash). Its row now owns the file; drop ours.
+                await db.rollback()
+                with suppress(Exception):
+                    await storage_gc.drain_keys(db, storage, [key])
+                winner = (
+                    await db.execute(
+                        select(Document).where(
+                            Document.user_id == user_id, Document.file_hash == digest
+                        )
+                    )
+                ).scalar_one_or_none()
+                if winner is not None:
+                    created.append(
+                        {"id": winner.id, "name": winner.name, "status": winner.status}
+                    )
+                    continue
+                raise
+        except HTTPException:
+            raise
+        except Exception:
+            await db.rollback()
+            with suppress(Exception):
+                await storage_gc.drain_keys(db, storage, [key])
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "error": {
+                        "code": "upload_failed",
+                        "message": "The file could not be saved. Nothing was kept; try again.",
+                    }
+                },
+            ) from None
         doc_count += 1
         await _enqueue("process_document", doc.id)
         created.append({"id": doc.id, "name": doc.name, "status": doc.status})
@@ -259,11 +344,12 @@ async def get_pdf_preview(
             raise HTTPException(status_code=404, detail="Document file not found")
         try:
             async with _PREVIEW_SEMAPHORE:
-                pdf_bytes = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        convert_office_to_pdf, raw, Path(doc.name).suffix or ".pptx"
-                    ),
-                    settings.preview_timeout_seconds,
+                # The converter runs in its own process group, so the timeout (and
+                # a cancelled request) kills the real process, not just the await.
+                pdf_bytes = await convert_office_to_pdf_async(
+                    raw,
+                    Path(doc.name).suffix or ".pptx",
+                    timeout=settings.preview_timeout_seconds,
                 )
         except TimeoutError:
             pdf_bytes = None
@@ -362,8 +448,12 @@ async def reprocess(document_id: str, user_id: str = Depends(get_current_user), 
 
 @router.delete("/{document_id}")
 async def delete_document(document_id: str, user_id: str = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    # Lock the row so two deletes cannot both queue intents for the same object
+    # and a delete cannot interleave with a reprocess that flips the status.
     result = await db.execute(
-        select(Document).where(Document.id == document_id, Document.user_id == user_id)
+        select(Document)
+        .where(Document.id == document_id, Document.user_id == user_id)
+        .with_for_update()
     )
     doc = result.scalar_one_or_none()
     if not doc:
@@ -372,11 +462,17 @@ async def delete_document(document_id: str, user_id: str = Depends(get_current_u
         raise HTTPException(status_code=403, detail="Demo documents cannot be deleted")
     storage = get_storage()
     _PREVIEW_LOCKS.pop(document_id, None)
-    await storage.delete(doc.storage_key)
-    with suppress(Exception):
-        await storage.delete(f"{doc.storage_key}.preview.pdf")
+    # Intents and the row removal commit together. If the commit fails, nothing
+    # is lost: the row and the object are both still there.
+    keys = [doc.storage_key, f"{doc.storage_key}.preview.pdf"]
+    for key in keys:
+        await storage_gc.queue_delete(db, key, "document-delete")
     await db.delete(doc)
     await db.commit()
+    # The delete succeeds once the row is gone. A storage failure is retried by
+    # the drainer, so the request does not fail on a transient backend error.
+    with suppress(Exception):
+        await storage_gc.drain_keys(db, storage, keys)
     with suppress(Exception):
         await cache_delete_prefix(f"msum:{user_id}:")
     return {"ok": True}

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import tempfile
 import uuid
@@ -24,7 +25,7 @@ from app.models import (
     User,
 )
 from app.providers.embeddings import get_embedding_provider
-from app.services import ingest, sandbox
+from app.services import ingest, sandbox, storage_gc
 from app.services.budget import compute_cost
 from app.services.chunking import attach_provenance, chunk_pages, count_tokens
 from app.services.model_config import apply_llm_config, load_user_llm_config, user_llm_context
@@ -36,7 +37,11 @@ from redis.asyncio import Redis
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+logger = logging.getLogger(__name__)
+
 STATUSES = ["uploaded", "parsing", "ocr", "chunking", "embedding", "ready"]
+# Worker-side archive validation is CPU-heavy too; bound it like the API path.
+_ARCHIVE_SEMAPHORE = asyncio.Semaphore(settings.archive_validation_concurrency)
 
 
 async def _publish(doc_id: str, status: str, progress: int):
@@ -99,7 +104,8 @@ async def process_document(ctx, document_id: str):
             if doc.mime_type in sandbox.ZIP_MIMES:
                 # Defence in depth: the upload path already validated the archive,
                 # but a reprocess parses whatever is in storage now.
-                await asyncio.to_thread(sandbox.validate_archive_bytes, data)
+                async with _ARCHIVE_SEMAPHORE:
+                    await asyncio.to_thread(sandbox.validate_archive_bytes, data)
             with tempfile.NamedTemporaryFile(delete=False, suffix=Path(doc.name).suffix) as tmp:
                 tmp.write(data)
                 path = tmp.name
@@ -231,12 +237,13 @@ async def process_document(ctx, document_id: str):
 
 async def _cache_presentation_preview(storage, doc: Document, data: bytes) -> None:
     """Best-effort PDF preview cached at upload time, bounded by a deadline."""
-    from app.services.slides import convert_office_to_pdf
+    from app.services.slides import convert_office_to_pdf_async
 
     try:
-        pdf_bytes = await asyncio.wait_for(
-            asyncio.to_thread(convert_office_to_pdf, data, Path(doc.name).suffix or ".pptx"),
-            settings.preview_timeout_seconds,
+        pdf_bytes = await convert_office_to_pdf_async(
+            data,
+            Path(doc.name).suffix or ".pptx",
+            timeout=settings.preview_timeout_seconds,
         )
     except Exception:
         return
@@ -353,11 +360,13 @@ async def purge_expired_guests(ctx=None) -> int:
                 select(Document).where(Document.user_id.in_(expired_ids), Document.is_demo.is_(False))
             )
         ).scalars().all()
+        # Queue intents in the same transaction as the row deletions; the files are
+        # removed after commit (and by the drainer if this process dies).
+        keys: list[str] = []
         for doc in docs:
-            try:
-                await storage.delete(doc.storage_key)
-            except Exception:
-                pass
+            keys.extend([doc.storage_key, f"{doc.storage_key}.preview.pdf"])
+            await storage_gc.queue_delete(db, doc.storage_key, "guest-purge")
+            await storage_gc.queue_delete(db, f"{doc.storage_key}.preview.pdf", "guest-purge")
             await db.delete(doc)
 
         await db.execute(delete(Extraction).where(Extraction.user_id.in_(expired_ids)))
@@ -366,12 +375,33 @@ async def purge_expired_guests(ctx=None) -> int:
         await db.execute(delete(ApiKey).where(ApiKey.user_id.in_(expired_ids)))
         await db.execute(delete(User).where(User.id.in_(expired_ids)))
         await db.commit()
+        with suppress(Exception):
+            await storage_gc.drain_keys(db, storage, keys)
         return len(expired_ids)
 
 
+async def drain_storage_gc(ctx=None) -> int:
+    """Delete queued storage objects in bounded batches.
+
+    Safe to run while uploads and deletes are in flight: an object is only
+    queued after its row is gone (or before it exists), and an object that is
+    still referenced was never queued.
+    """
+    async with SessionLocal() as db:
+        result = await storage_gc.drain(db, get_storage())
+    if result.failed:
+        logger.warning("storage_gc_drain failed=%d remaining=%d", result.failed, result.remaining)
+    else:
+        logger.info("storage_gc_drain deleted=%d remaining=%d", result.deleted, result.remaining)
+    return result.deleted
+
+
 class WorkerSettings:
-    functions = [process_document, process_question_bank, purge_expired_guests]
-    cron_jobs = [cron(purge_expired_guests, minute=0)]
+    functions = [process_document, process_question_bank, purge_expired_guests, drain_storage_gc]
+    cron_jobs = [
+        cron(purge_expired_guests, minute=0),
+        cron(drain_storage_gc, second=15),
+    ]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 4
     max_tries = 3

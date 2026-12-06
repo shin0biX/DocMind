@@ -1,4 +1,4 @@
-.PHONY: up down test lint eval backup restore
+.PHONY: up down test lint eval backup restore storage-reconcile
 
 up:
 	docker compose up -d --build
@@ -14,6 +14,12 @@ lint:
 
 eval:
 	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline
+
+# Storage reconciliation: dry run by default. Pass APPLY=1 to delete orphans.
+#   make storage-reconcile             (report only)
+#   make storage-reconcile APPLY=1     (drain queue, delete old orphans)
+storage-reconcile:
+	PYTHONPATH=backend uv run python scripts/storage_reconcile.py $(if $(APPLY),--apply,) $(if $(LIMIT),--limit $(LIMIT),)
 
 # Database + local file storage into ./backups/recto-<stamp>/ (BACKUP_DIR, BACKUP_KEEP).
 backup:

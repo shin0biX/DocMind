@@ -97,6 +97,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-08 — Upload can orphan a stored file; delete can orphan a row
 
+- **Status:** fixed in M4 (2026-12-06) — `storage_gc` intents are committed before the object is written and with the row deletion; a drainer plus reconciliation retries and reports. See `docs/m4-storage-consistency.md`.
 - **Severity:** Medium
 - **Category:** Storage consistency
 - **Location:** `backend/app/routers/documents.py::upload_documents`, `::delete_document`
@@ -121,7 +122,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-10 — PPTX preview endpoint performs unbounded server-side conversion
 
-- **Status:** fixed in M3 (2026-12-06) — previews are generated during ingest and the request path is bounded by a 2-way semaphore plus `PREVIEW_TIMEOUT_SECONDS`.
+- **Status:** fixed in M3/M4 (2026-12-06) — previews are generated during ingest and the request path is bounded by a 2-way semaphore plus `PREVIEW_TIMEOUT_SECONDS`; since M4 the converter runs in its own process group, so a timeout or cancelled request kills `soffice` and its children rather than leaving them running.
 - **Severity:** Medium
 - **Category:** DoS / resource control
 - **Location:** `backend/app/routers/documents.py::get_pdf_preview`, `services/slides.convert_office_to_pdf`
@@ -134,6 +135,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-11 — Preview lock registry grows without bound
 
+- **Status:** partly fixed in M4 (2026-12-06) — entries are removed on delete and held only for a conversion, but the dict still keeps one lock per document previewed in a process. A `WeakValueDictionary` remains a cleanup, not a correctness issue.
 - **Severity:** Low
 - **Category:** Resource leak
 - **Location:** `backend/app/routers/documents.py::_PREVIEW_LOCKS`
@@ -145,7 +147,7 @@ Test baseline at audit time: `ruff` clean, `pytest` 103 passed, `vitest` 12 pass
 
 ## R-12 — Guest upload quota is racy
 
-- **Status:** fixed in M3 (2026-12-06) — the count and insert run inside a transaction holding a per-user advisory lock. A concurrent-upload race test was not written (see the M3 residual risks).
+- **Status:** fixed in M4 (2026-12-06) — the count is re-checked under the per-user advisory lock inside the insert transaction (M3's lock was released by the upload-intent commit, which the new concurrency test caught). Two parallel uploads at cap 1 now return 200/429.
 - **Severity:** Low
 - **Category:** Abuse control
 - **Location:** `backend/app/routers/documents.py::upload_documents`

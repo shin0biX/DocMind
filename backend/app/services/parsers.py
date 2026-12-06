@@ -3,13 +3,18 @@ from __future__ import annotations
 import csv
 import io
 import json
+import logging
+import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import tempfile
 import threading
+import time
 import zipfile
+from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -17,6 +22,8 @@ from app.config import settings
 from app.services.chunking import PageText
 from app.services.font_cleanup import extract_pptx_paragraph_text, extract_pptx_text_frame
 from app.services.text_structure import structure_text
+
+logger = logging.getLogger(__name__)
 
 MIME_BY_EXT: dict[str, str] = {
     ".pdf": "application/pdf",
@@ -398,31 +405,100 @@ def _run_soffice(
     convert_spec: str,
     target_ext: str,
     path: str,
+    *,
+    timeout: float = 120,
 ) -> str | None:
+    argv = [
+        soffice,
+        f"-env:UserInstallation=file://{profile_dir}",
+        "--headless",
+        "--norestore",
+        "--nolockcheck",
+        "--nodefault",
+        "--convert-to",
+        convert_spec,
+        "--outdir",
+        tmp_dir,
+        path,
+    ]
     with _SOFFICE_SEMAPHORE:
-        res = subprocess.run(
-            [
-                soffice,
-                f"-env:UserInstallation=file://{profile_dir}",
-                "--headless",
-                "--norestore",
-                "--nolockcheck",
-                "--nodefault",
-                "--convert-to",
-                convert_spec,
-                "--outdir",
-                tmp_dir,
-                path,
-            ],
-            capture_output=True,
+        # Own session: LibreOffice forks soffice.bin, and killing only the
+        # launcher leaves the real converter running. killpg() takes both.
+        proc = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=120,
-            check=False,
+            start_new_session=True,
         )
-    if res.returncode != 0:
+        try:
+            proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_process_group(proc)
+            with suppress(Exception):
+                proc.communicate(timeout=10)
+            logger.warning("soffice_timeout killed pid=%s", proc.pid)
+            return None
+        except Exception:
+            _kill_process_group(proc)
+            return None
+    if proc.returncode != 0:
         return None
     produced = list(Path(tmp_dir).glob(f"*.{target_ext}"))
     return str(produced[0]) if produced else None
+
+
+def _kill_group_pid(pid: int) -> None:
+    """SIGTERM then SIGKILL an entire process group, descendants included."""
+    try:
+        pgid = os.getpgid(pid)
+    except ProcessLookupError:
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        members = _group_members(pgid)
+        if not members:
+            return
+        # BSD/macOS refuses killpg() across sessions, so signal each member by
+        # pid (allowed for our own children and grandchildren) and fall back to
+        # the group call where it is permitted.
+        for member in members:
+            if member in (os.getpid(), pid) and sig == signal.SIGTERM:
+                continue
+            try:
+                os.kill(member, sig)
+            except ProcessLookupError:
+                continue
+        with suppress(ProcessLookupError, PermissionError):
+            os.killpg(pgid, sig)
+        for _ in range(20):
+            if not _group_members(pgid):
+                return
+            time.sleep(0.1)
+
+
+def _group_members(pgid: int) -> list[int]:
+    try:
+        out = subprocess.run(
+            ["ps", "-A", "-o", "pid=", "-o", "pgid="],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+    except Exception:
+        return []
+    members: list[int] = []
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].isdigit() and int(parts[1]) == pgid:
+            members.append(int(parts[0]))
+    return members
+
+
+def _kill_process_group(proc: subprocess.Popen) -> None:
+    """Terminate the converter and every descendant it spawned."""
+    _kill_group_pid(proc.pid)
+    with suppress(Exception):
+        proc.wait(timeout=1)
 
 
 def _convert_with_soffice(path: str, target_ext: str) -> str | None:

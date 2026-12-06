@@ -9,7 +9,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | M1 | Claim verification foundation | R-01 | **done** | — | M |
 | M2 | Entailment, invalid-marker cleanup, partial answers | R-02, R-03, R-04 | **done** | M1 | L |
 | M3 | Ingestion resource bounds | R-06, R-07, R-10, R-12 | **done** | — | L |
-| M4 | Storage consistency and cleanup | R-08, R-11 | planned | migration | M |
+| M4 | Storage consistency and cleanup | R-08, R-11 | **done** | migration | M |
 | M5 | Authorization test matrix | R-15, R-16 | planned | — | M |
 | M6 | Retrieval/abstention calibration | R-05 | planned | M2 (for scoring), eval set | M |
 | M7 | Evaluation rebuild | R-17 | planned | M1, M2 | L |
@@ -55,13 +55,18 @@ Full detail in `docs/m3-ingestion-security.md`.
 
 **Verified (2026-12-06):** 18 focused tests covering each bound, forged sizes, malformed archives, nested archives, timeout kill, normal DOCX/XLSX parses, and a worker run that leaves a rejected document `failed` with no pages or chunks; full suite 162 passed. Not verified: concurrent guest uploads under load, and true cancellation of an in-flight LibreOffice thread.
 
-## M4 — Storage consistency
+## M4 — Storage consistency ✅ done
 
-- `storage_gc` table + worker drainer; upload writes the intent in the same transaction as the document row; delete writes the intent before removing rows and deletes files after commit (R-08).
-- Bounded lock registry (R-11).
-- Account deletion reuses the same drainer instead of best-effort deletes.
+Full detail in `docs/m4-storage-consistency.md`.
 
-**Acceptance:** fault-injection tests (fail commit, fail file delete, kill worker mid-delete) leave no permanent orphans and no rows pointing at missing files; a dry-run CLI lists and cleans existing orphans.
+- **Upload** (R-08): a pending `storage_gc` intent commits before the object is written; the document insert and the intent removal share one transaction, so the object is either referenced or queued. Failures roll back, delete the object immediately and return `upload_failed` with nothing kept. Concurrent identical uploads are settled by a unique `(user_id, file_hash)` index; the loser deletes its object and returns the winner.
+- **Delete** (R-08): a row lock serialises concurrent deletes; deletion intents and the row removal commit together; objects are deleted after commit and retried by the drainer. A failed commit leaves both row and file; a failed object delete leaves a retry record. Second delete is a 404 with no residue.
+- **Drainer:** `services/storage_gc.py`, bounded `FOR UPDATE SKIP LOCKED` batches with backoff, run by an arq cron every minute and inline after deletes/account deletion/guest purge.
+- **Reconciliation:** `scripts/storage_reconcile.py` / `make storage-reconcile` — dry-run by default, bounded, JSON logs and a summary; deletes only unreferenced objects older than the retention window, queues stale previews, marks missing files failed (never deletes the row).
+- **LibreOffice:** conversions run in their own process group; timeout and cancellation signal every group member (macOS refuses cross-session `killpg`, so members are signalled by pid) and reap the process.
+- **Concurrency:** archive validation is capped by `ARCHIVE_VALIDATION_CONCURRENCY`; the guest quota is re-checked under the advisory lock inside the insert transaction, and a concurrent-request test proves the cap holds.
+
+**Verified (2026-12-06):** 14 focused failure/concurrency tests plus the full suite (177 passed, 1 skipped). Live: upload → delete removed row, object and intent; reconciliation dry run reported 11 orphans, 16 missing files and 1 due intent without deleting anything.
 
 ## M5 — Authorization matrix
 

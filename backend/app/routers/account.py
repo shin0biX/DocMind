@@ -9,6 +9,7 @@ object is not a reason to keep the account alive.
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,6 +28,7 @@ from app.models import (
     User,
     UserModelSettings,
 )
+from app.services import storage_gc
 from app.services.storage import get_storage
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import JSONResponse
@@ -173,6 +175,12 @@ async def delete_account(
         if key
     ]
 
+    # Storage intents are written in the same transaction as the row deletions, so
+    # a crash after this commit cannot leave a file nobody knows about.
+    for key in storage_keys:
+        await storage_gc.queue_delete(db, key, "account-delete")
+        await storage_gc.queue_delete(db, f"{key}.preview.pdf", "account-delete")
+
     # Children first: a deferred FK cascade would also do it, but doing it explicitly keeps this
     # correct if a future model forgets ON DELETE CASCADE.
     conversation_ids = (
@@ -195,12 +203,9 @@ async def delete_account(
     await db.commit()
 
     storage = get_storage()
-    for key in storage_keys:
-        try:
-            await storage.delete(key)
-            await storage.delete(f"{key}.preview.pdf")
-        except Exception:
-            logger.warning("account_delete_storage_failed key=%s", key, exc_info=True)
+    keys = [k for key in storage_keys for k in (key, f"{key}.preview.pdf")]
+    with suppress(Exception):
+        await storage_gc.drain_keys(db, storage, keys)
 
     response.delete_cookie("refresh_token")
     return {"ok": True, "documents_removed": len(storage_keys)}

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -359,6 +360,74 @@ def extract_slide_deck(data: bytes, mime_type: str, pages: list[Any]) -> dict[st
         return _slides_from_pages(pages, source="ppt")
 
     return _slides_from_pages(pages, source="slides")
+
+
+async def convert_office_to_pdf_async(
+    data: bytes,
+    suffix: str,
+    *,
+    timeout: float,
+    soffice_path: str | None = None,
+) -> bytes | None:
+    """Convert in a cancellable process group, not a thread.
+
+    ``asyncio.wait_for`` cancels the awaiting coroutine, but a thread running
+    ``subprocess.run`` keeps the converter alive. Here the process starts in its
+    own session: on timeout (or caller cancellation) the whole group is killed,
+    so soffice.bin and its children die with the request.
+    """
+    import asyncio
+
+    from app.services.parsers import _find_soffice, _kill_group_pid
+
+    soffice = soffice_path or _find_soffice()
+    if not soffice:
+        return None
+    work_dir = tempfile.mkdtemp(prefix="recto-prev-")
+    profile_dir = tempfile.mkdtemp(prefix="recto-lo-prof-")
+    src_path = Path(work_dir) / f"input{suffix or '.pptx'}"
+    out_dir = Path(work_dir) / "out"
+    out_dir.mkdir()
+    proc = None
+    try:
+        src_path.write_bytes(data)
+        spec = "pdf"
+        if Path(suffix or "").suffix.lower() in {".ppt", ".pptx", ".odp"}:
+            spec = 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
+        proc = await asyncio.create_subprocess_exec(
+            soffice,
+            f"-env:UserInstallation=file://{profile_dir}",
+            "--headless",
+            "--norestore",
+            "--nolockcheck",
+            "--nodefault",
+            "--convert-to",
+            spec,
+            "--outdir",
+            str(out_dir),
+            str(src_path),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
+        )
+        try:
+            await asyncio.wait_for(proc.communicate(), timeout)
+        except (TimeoutError, asyncio.CancelledError):
+            await asyncio.to_thread(_kill_group_pid, proc.pid)
+            with suppress(Exception):
+                await asyncio.wait_for(proc.communicate(), 10)
+            return None
+        if proc.returncode != 0:
+            return None
+        produced = sorted(out_dir.glob("*.pdf"))
+        return produced[0].read_bytes() if produced else None
+    except Exception:
+        if proc is not None:
+            await asyncio.to_thread(_kill_group_pid, proc.pid)
+        return None
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        shutil.rmtree(profile_dir, ignore_errors=True)
 
 
 def convert_office_to_pdf(data: bytes, suffix: str) -> bytes | None:

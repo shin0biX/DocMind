@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     s3_access_key: str | None = None
     s3_secret_key: str | None = None
     s3_region: str = "us-east-1"
+    # Storage lifecycle. An upload intent protects the object until the document
+    # row is committed; allocations older than the retention window are treated
+    # as abandoned by reconciliation, which never touches referenced objects.
+    storage_gc_upload_pending_seconds: int = 3600
+    storage_gc_retention_seconds: int = 86400
+    storage_gc_batch_size: int = 200
+    # Archive expansion is CPU-bound; this bounds how many uploads validate at once.
+    archive_validation_concurrency: int = 2
 
     llm_provider: Literal["openai", "anthropic", "gemini", "groq", "ollama", "opencode-go", "fake"] = "fake"
     embedding_provider: Literal["openai", "gemini", "local", "fake"] = "fake"
