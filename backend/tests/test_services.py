@@ -294,6 +294,18 @@ def test_claims_breakdown_marks_supported_and_unsupported_sentences():
     assert claims[1] == {"text": "Future plans remain unclear.", "supported": False, "markers": []}
 
 
+def test_marker_opening_the_next_sentence_stays_with_its_own_clause():
+    answer = (
+        "HEADLINE: Notice\n\nEither party may terminate on 30 days written notice. [1] "
+        "Termination for cause is effective immediately. [1]"
+    )
+    claims = claims_breakdown(answer, {1})
+    assert [c["markers"] for c in claims] == [[1], [1]]
+    assert claims[0]["text"].endswith("[1]")
+    assert all(c["supported"] for c in claims)
+    assert grounding(answer, {1}) == (2, 2)
+
+
 def test_overview_regex_and_eight_doc_balancing():
     assert OVERVIEW_RE.search("what all these files are about??")
     assert OVERVIEW_RE.search("what are these files about")

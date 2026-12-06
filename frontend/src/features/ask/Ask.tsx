@@ -117,6 +117,14 @@ export default function Ask({
   const unverifiedClaims = claims.filter(
     (c) => c.status === 'unsupported' || c.status === 'error',
   );
+  // Partly supported statements are a third state: the source backs some of the
+  // sentence but not all of it, so they are surfaced separately from "no source".
+  const partialClaims = claims.filter((c) => c.status === 'partial');
+  const claimBadge = (claim: ClaimItem) =>
+    claim.status === 'error' ? 'UNVERIFIED' : claim.markers.length > 0 ? 'NOT SUPPORTED' : 'NO SOURCE';
+  // A claim is quoted verbatim, but its Markdown emphasis and list dash are
+  // syntax, not evidence; leaving them in reads as a formatting bug.
+  const claimLabel = (text: string) => text.replace(/\*\*/g, '').replace(/^[-*]\s+/, '').trim();
 
   return (
     <div className="flex flex-col h-full">
@@ -214,9 +222,9 @@ export default function Ask({
                     {unverifiedClaims.map((claim, idx) => (
                       <li key={idx} className="text-xs leading-relaxed text-ink/90">
                         <span className="mr-1.5 rounded bg-surface px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-warn-ink border border-warn-edge">
-                          {claim.status === 'error' ? 'UNVERIFIED' : 'NO SOURCE'}
+                          {claimBadge(claim)}
                         </span>
-                        {claim.text}
+                        {claimLabel(claim.text)}
                         {claim.reason && (
                           <span className="block font-mono text-[10px] text-muted mt-0.5">{claim.reason}</span>
                         )}
@@ -226,6 +234,27 @@ export default function Ask({
                   <p className="text-[11px] text-muted">
                     Kept visible instead of silently removed — check the source before relying on it.
                   </p>
+                </div>
+              )}
+
+              {partialClaims.length > 0 && (
+                <div className="rounded-lg border border-edge bg-subtle p-3 space-y-1.5">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    {partialClaims.length} statement{partialClaims.length === 1 ? '' : 's'} only partly supported by the cited sources
+                  </p>
+                  <ul className="space-y-1.5">
+                    {partialClaims.map((claim, idx) => (
+                      <li key={idx} className="text-xs leading-relaxed text-ink/90">
+                        <span className="mr-1.5 rounded bg-surface px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase text-ink border border-edge">
+                          PARTIAL
+                        </span>
+                        {claimLabel(claim.text)}
+                        {claim.reason && (
+                          <span className="block font-mono text-[10px] text-muted mt-0.5">{claim.reason}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
@@ -259,7 +288,13 @@ export default function Ask({
 
               {grounding && grounding.total > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <p className="inline-flex items-center gap-1.5 rounded-full bg-success-bg border border-success-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-success-ink">
+                  <p
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                      grounding.supported === grounding.total
+                        ? 'bg-success-bg border-success-edge text-success-ink'
+                        : 'bg-warn-bg border-warn-edge text-warn-ink'
+                    }`}
+                  >
                     GROUNDED {grounding.supported}/{grounding.total} CLAIMS
                   </p>
                   {(grounding.error ?? 0) > 0 && (

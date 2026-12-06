@@ -371,6 +371,7 @@ function Workbench() {
     citations: (d) => {
       const list = (d.citations ?? []) as Citation[];
       setCitations(list);
+      setStatusLine('');
       setClaims((d.claims ?? []) as ClaimItem[]);
       setInspectedIdx(list.length > 0 ? 0 : null);
       setGrounding(d.grounding);
@@ -384,7 +385,7 @@ function Workbench() {
     },
     usage: (d) => { setUsage(d); setHeadline(d.headline ?? ''); },
     error: (d) => { setAskError(d.message ?? 'GENERATION FAILED'); setStreaming(false); },
-    done: () => setStreaming(false),
+    done: () => { setStreaming(false); setStatusLine(''); },
   };
 
   const stopGeneration = () => {
@@ -419,7 +420,15 @@ function Workbench() {
     }, handlers, controller.signal)
       .catch((err) => {
         if (controller.signal.aborted && controller.signal.reason !== 'timeout') return;
-        setAskError(err?.message ?? 'REQUEST TIMED OUT · TRY AGAIN');
+        const message = String(err?.message ?? '');
+        if (message.includes('404')) {
+          // A conversation from before a restart no longer exists; drop it so the
+          // next question starts a fresh one instead of failing the same way.
+          setConversationId(null);
+          setAskError('CONVERSATION NO LONGER EXISTS · ASK AGAIN TO START A NEW ONE');
+          return;
+        }
+        setAskError(message || 'REQUEST TIMED OUT · TRY AGAIN');
       })
       .finally(() => {
         if (askTimer.current) window.clearTimeout(askTimer.current);

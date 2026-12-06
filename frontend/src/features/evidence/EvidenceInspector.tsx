@@ -12,6 +12,11 @@ function claimBadge(claim: ClaimItem): { label: string; className: string } {
   if (status === 'error') {
     return { label: 'UNVERIFIED', className: 'bg-warn-bg text-warn-ink border-warn-edge' };
   }
+  // A claim that cites a source the evidence does not back is not the same as a
+  // claim with no citation at all.
+  if (claim.markers.length > 0) {
+    return { label: 'NOT SUPPORTED', className: 'bg-warn-bg text-warn-ink border-warn-edge' };
+  }
   return { label: 'NO SOURCE', className: 'bg-warn-bg text-warn-ink border-warn-edge' };
 }
 
@@ -63,6 +68,11 @@ export default function EvidenceInspector({
             {(grounding.error ?? 0) > 0 && (
               <span className="inline-flex items-center rounded-full bg-warn-bg border border-warn-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-warn-ink">
                 {grounding.error} UNVERIFIED
+              </span>
+            )}
+            {(grounding.partial ?? 0) > 0 && (
+              <span className="inline-flex items-center rounded-full bg-subtle border border-edge px-2.5 py-0.5 font-mono text-[10px] font-semibold text-ink">
+                {grounding.partial} PARTIAL
               </span>
             )}
           </div>
@@ -223,7 +233,9 @@ export default function EvidenceInspector({
                     </div>
                   )}
                 </div>
-                <p className="text-xs leading-relaxed text-ink">{claim.text}</p>
+                <p className="text-xs leading-relaxed text-ink">
+                  {claim.text.replace(/\*\*/g, '').replace(/^[-*]\s+/, '').trim()}
+                </p>
                 {claim.reason && (
                   <p className="font-mono text-[10px] text-muted">
                     {claim.verifier === 'entailment' ? 'VERIFIER' : 'CHECK'}: {claim.reason}

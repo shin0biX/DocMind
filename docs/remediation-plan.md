@@ -38,6 +38,8 @@ Replaces "sentence has a marker" with "sentence is supported by the text of the 
 
 **Verified (2026-12-06):** `evals/claims.jsonl` (44 labelled claims, 8 categories) scores lexical at 54.5% accuracy / 31.8% false support versus hybrid at 93.2% / 0.0% false support, 3 batched calls and ~5.2 s per call on the configured fast model (`evals/claims-report.md`). Unit and integration coverage: negation, entity swap, contradictory passages, partial entailment, timeout, provider error, malformed reply, omitted claim, multi-claim batching, deduplication, marker filtering and a chat-level failure case.
 
+**UI verified (2026-12-06):** supported, unsupported, verifier-failure, multiple-unsupported, mixed, abstain, in-progress and error states were inspected in the browser; see `docs/m2-ui-visual-verification.md`. That pass fixed a stale verification status line, a cited claim mislabelled `NO SOURCE`, invisible `partial` claims, a success-coloured `0/N` pill, a raw `API 404`, and Markdown syntax leaking into claim rows.
+
 **Residual (R-04b):** multi-part questions are not decomposed into sub-questions, so retrieval can still miss half of a two-part question. The answer is now explicit about which of its statements the evidence does not support, but an unsupported half that the model never mentions is not detectable. Tracked for M6/M7 (retrieval calibration and the rebuilt evaluation set).
 
 ## M3 — Ingestion resource bounds ✅ done

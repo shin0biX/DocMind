@@ -34,6 +34,15 @@ def split_sentences(answer: str) -> list[str]:
             if sentences:
                 sentences[-1] = f"{sentences[-1]} {cleaned}".strip()
             continue
+        # "... on 30 days written notice. [1] Termination for cause..." splits so the
+        # marker opens the next sentence; it was written for the clause before it, and
+        # leaving it there would mark a cited claim as having no source at all.
+        leading = re.match(r"^((?:\[\d+\]\s*)+)", cleaned)
+        if leading and sentences:
+            sentences[-1] = f"{sentences[-1]} {leading.group(1).strip()}".strip()
+            cleaned = cleaned[leading.end():].strip()
+            if not re.search(r"[A-Za-z0-9]", MARKER_RE.sub("", cleaned)):
+                continue
         sentences.append(cleaned)
     return sentences
 

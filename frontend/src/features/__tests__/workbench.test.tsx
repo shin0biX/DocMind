@@ -558,6 +558,29 @@ describe('Claim verification states', () => {
     expect(screen.getByText('GROUNDED 1/2 CLAIMS')).toBeInTheDocument();
   });
 
+  it('separates a partly supported claim from one with no source', () => {
+    render(
+      <Ask
+        onSubmit={vi.fn()}
+        streaming={false}
+        headline="Term end"
+        answer={'The term ends on 1 February 2028 [1]. The vendor has 40 staff [1].'}
+        citations={[{ n: 1, page_start: 1, snippet: 'Term is 24 months from 1 February 2026' }]}
+        claims={[
+          { text: 'The term ends on 1 February 2028 [1].', supported: false, status: 'partial' as const, markers: [1], reason: 'missing date: 2028' },
+          { text: 'The vendor has 40 staff [1].', supported: false, status: 'unsupported' as const, markers: [1], reason: 'number 40 not in evidence' },
+        ]}
+        grounding={{ supported: 0, partial: 1, unsupported: 1, error: 0, total: 2 }}
+        usage={{ tokens: 20, cost_usd: 0.0001, latency_ms: 90 }}
+      />
+    );
+    expect(screen.getByText('1 statement only partly supported by the cited sources')).toBeInTheDocument();
+    expect(screen.getByText('PARTIAL')).toBeInTheDocument();
+    expect(screen.getByText('NOT SUPPORTED')).toBeInTheDocument();
+    expect(screen.queryByText('NO SOURCE')).toBeNull();
+    expect(screen.getByText('missing date: 2028')).toBeInTheDocument();
+  });
+
   it('shows verifier failures as UNVERIFIED with their reason', () => {
     render(
       <EvidenceInspector
