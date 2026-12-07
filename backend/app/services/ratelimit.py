@@ -33,9 +33,14 @@ def shared_redis() -> Redis | None:
     return _shared_redis(settings.redis_url)
 
 
-def rate_limit_key(scope: str, identifier: str, *, now: float | None = None) -> str:
-    bucket = int((now or time.time()) // 60)
-    return f"rl:{scope}:{identifier}:{bucket}"
+def rate_limit_key(
+    scope: str, identifier: str, *, now: float | None = None, window_seconds: int = 60
+) -> str:
+    """A bucket key. The window is part of the key so different windows never share
+    a counter, and the bucket number makes old keys expire on their own."""
+    window = max(int(window_seconds), 1)
+    bucket = int((now or time.time()) // window)
+    return f"rl:{scope}:{identifier}:{window}:{bucket}"
 
 
 async def check_rate_limit(
@@ -43,13 +48,14 @@ async def check_rate_limit(
     *,
     scope: str = "api",
     limit: int | None = None,
+    window_seconds: int = 60,
     redis_client: Redis | None = None,
 ) -> tuple[bool, int]:
     """Increment and check per-minute Redis counter. Fails open if Redis is unavailable."""
     cap = settings.rate_limit_per_min if limit is None else limit
     if cap <= 0:
         return True, 0
-    key = rate_limit_key(scope, identifier)
+    key = rate_limit_key(scope, identifier, window_seconds=window_seconds)
     owns_client = False
     client = redis_client or _shared_redis(settings.redis_url)
     if client is None:
@@ -59,13 +65,13 @@ async def check_rate_limit(
         if hasattr(client, "pipeline"):
             async with client.pipeline(transaction=False) as pipe:
                 pipe.incr(key)
-                pipe.expire(key, 65, nx=True)
+                pipe.expire(key, window_seconds + 5, nx=True)
                 results = await pipe.execute()
             count = int(results[0])
         else:
             count = int(await client.incr(key))
             if count == 1:
-                await client.expire(key, 65)
+                await client.expire(key, window_seconds + 5)
         return count <= cap, count
     except Exception:
         return True, 0

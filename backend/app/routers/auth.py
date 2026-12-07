@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import secrets
 from contextlib import suppress
@@ -44,6 +45,11 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
 
 PASSWORD_MIN_LENGTH = 8
+# Double-submit CSRF: a readable cookie plus a header on cookie-authenticated
+# state changes. SameSite=Lax is a helpful default, not a substitute, because a
+# same-site subdomain or a browser that ignores it can still send the cookie.
+CSRF_COOKIE = "csrf_token"
+CSRF_HEADER = "x-csrf-token"
 
 
 def _cookie_secure() -> bool:
@@ -105,7 +111,55 @@ def _issue_session(response: Response, user: User) -> None:
         httponly=True,
         samesite="lax",
         secure=_cookie_secure(),
+        path="/",
     )
+    # Rotated with every session issuance, so a token captured from an earlier
+    # response cannot be replayed against a later refresh.
+    response.set_cookie(
+        CSRF_COOKIE,
+        secrets.token_urlsafe(32),
+        httponly=False,
+        samesite="lax",
+        secure=_cookie_secure(),
+        path="/",
+    )
+
+
+def _allowed_origins() -> set[str]:
+    return {o.strip().rstrip("/") for o in settings.cors_origins.split(",") if o.strip()}
+
+
+def _check_csrf(request: Request) -> None:
+    """Reject a cookie-authenticated mutation unless it proves same-origin intent.
+
+    Origin is checked first (a browser always sends it on a cross-site POST, so
+    an attacker cannot suppress it), then the double-submit token is compared in
+    constant time. A request with no Origin header still needs a matching token,
+    so non-browser clients are not silently exempt.
+    """
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
+    if origin and origin not in _allowed_origins():
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": {
+                    "code": "forbidden_origin",
+                    "message": "Request origin is not allowed",
+                }
+            },
+        )
+    cookie = request.cookies.get(CSRF_COOKIE) or ""
+    supplied = request.headers.get(CSRF_HEADER) or ""
+    if not cookie or not supplied or not hmac.compare_digest(cookie, supplied):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": {
+                    "code": "csrf_failed",
+                    "message": "Missing or invalid CSRF token",
+                }
+            },
+        )
 
 
 def _bearer_user_id(request: Request) -> str | None:
@@ -327,6 +381,7 @@ async def guest(response: Response, db: AsyncSession = Depends(get_db)):
 
 @router.post("/refresh")
 async def refresh(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    _check_csrf(request)
     token = request.cookies.get("refresh_token")
     if not token:
         raise HTTPException(status_code=401, detail="No refresh session")
@@ -354,6 +409,11 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
 
 
 @router.post("/logout")
-async def logout(response: Response):
-    response.delete_cookie("refresh_token", samesite="lax", secure=_cookie_secure())
+async def logout(request: Request, response: Response):
+    # Logout is a cookie-authenticated state change too; without this an attacker
+    # could sign a user out from a third-party page.
+    if request.cookies.get("refresh_token"):
+        _check_csrf(request)
+    response.delete_cookie("refresh_token", samesite="lax", secure=_cookie_secure(), path="/")
+    response.delete_cookie(CSRF_COOKIE, samesite="lax", secure=_cookie_secure(), path="/")
     return {"ok": True}

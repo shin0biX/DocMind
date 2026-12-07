@@ -39,7 +39,10 @@ async def get_current_user(
         raise HTTPException(status_code=401, detail="Not authenticated")
 
     token = authorization.split(" ", 1)[1].strip()
-    if token.startswith("dm_"):
+    # `rc_` is the current API-key brand prefix; `dm_` keys issued before M9 keep
+    # authenticating during the documented transition. Prefixes only route a
+    # credential to the hash lookup — they never authenticate on their own.
+    if token.startswith(("rc_", "dm_")):
         return await _user_from_api_key(token, db)
 
     try:

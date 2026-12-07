@@ -101,7 +101,10 @@ async def test_auth_refresh_and_api_key_flow(client: AsyncClient, db_session: As
         token = login.json()["access_token"]
         assert decode_token(token)["sub"] == user_id
 
-        refreshed = await client.post("/api/v1/auth/refresh")
+        refreshed = await client.post(
+            "/api/v1/auth/refresh",
+            headers={"X-CSRF-Token": client.cookies.get("csrf_token") or ""},
+        )
         assert refreshed.status_code == 200
         assert decode_token(refreshed.json()["access_token"])["sub"] == user_id
 
@@ -113,7 +116,7 @@ async def test_auth_refresh_and_api_key_flow(client: AsyncClient, db_session: As
         assert key_res.status_code == 200
         key_id = key_res.json()["id"]
         secret = key_res.json()["secret"]
-        assert secret.startswith("dm_")
+        assert secret.startswith("rc_")
 
         by_x_header = await client.get("/api/v1/usage", headers={"X-API-Key": secret})
         assert by_x_header.status_code == 200
@@ -1549,7 +1552,9 @@ async def test_password_reset_flow(client: AsyncClient, db_session: AsyncSession
             )
         ).status_code == 200
         stale = await client.post(
-            "/api/v1/auth/refresh", cookies={"refresh_token": old_cookie}
+            "/api/v1/auth/refresh",
+            cookies={"refresh_token": old_cookie, "csrf_token": "stale-csrf"},
+            headers={"X-CSRF-Token": "stale-csrf"},
         )
         assert stale.status_code == 401
 
