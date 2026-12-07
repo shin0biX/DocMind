@@ -1,13 +1,40 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from app.config import settings
 from app.db import get_db
 from app.models import ApiKey, User
 from app.security import decode_token, hash_api_key
 from fastapi import Depends, Header, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+
+async def _touch_last_used(db: AsyncSession, key_id: str) -> None:
+    """Record activity at most once per interval, without breaking auth.
+
+    `last_used_at` is observability, not authorization: a failed write must never
+    reject a valid key. The conditional UPDATE is monotonic (it only moves the
+    timestamp forward) and uses database time, so a worker with clock skew cannot
+    write it backwards.
+    """
+    interval = max(int(settings.api_key_last_used_interval_seconds), 0)
+    if interval == 0:
+        return
+    cutoff = func.now() - timedelta(seconds=interval)
+    try:
+        await db.execute(
+            update(ApiKey)
+            .where(
+                ApiKey.id == key_id,
+                or_(ApiKey.last_used_at.is_(None), ApiKey.last_used_at < cutoff),
+            )
+            .values(last_used_at=func.now())
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
 
 
 async def _user_from_api_key(raw_key: str, db: AsyncSession) -> str:
@@ -22,8 +49,12 @@ async def _user_from_api_key(raw_key: str, db: AsyncSession) -> str:
         expires_at = user.expires_at if user.expires_at.tzinfo else user.expires_at.replace(tzinfo=UTC)
         if expires_at < datetime.now(UTC):
             raise HTTPException(status_code=401, detail="Guest session expired")
-    key.last_used_at = datetime.now(UTC)
-    await db.commit()
+    # Activity tracking is observability: a defect or outage in it must never
+    # turn a valid credential into a 500 or a 401.
+    try:
+        await _touch_last_used(db, key.id)
+    except Exception:
+        pass
     return key.user_id
 
 
