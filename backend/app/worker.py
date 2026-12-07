@@ -33,7 +33,7 @@ from app.services.model_config import apply_llm_config, load_user_llm_config, us
 from app.services.question_bank import answer_question
 from app.services.ratelimit import shared_redis
 from app.services.storage import get_storage
-from arq import cron
+from arq import create_pool, cron
 from arq.connections import RedisSettings
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -643,6 +643,77 @@ async def drain_storage_gc(ctx=None) -> int:
     return result.deleted
 
 
+async def find_stale_ingests(db: AsyncSession, *, after_seconds: int) -> list[str]:
+    """Documents that hold a processing lease nothing is refreshing any more.
+
+    A killed worker (SIGKILL, OOM, container stop) leaves the row leased and the
+    arq job orphaned: the job never raises, so arq's own retry never fires and
+    the document stays in `parsing` forever. The lease timestamp is the evidence
+    that a run existed, and its age is how we tell it from a live one.
+    """
+    rows = await db.execute(
+        text(
+            "SELECT id FROM documents "
+            "WHERE processing_token IS NOT NULL "
+            "  AND status IN ('parsing', 'ocr', 'chunking', 'embedding') "
+            "  AND processing_started_at IS NOT NULL "
+            "  AND processing_started_at < now() - (:after * interval '1 second') "
+            "ORDER BY processing_started_at LIMIT 50"
+        ),
+        {"after": after_seconds},
+    )
+    return [str(row[0]) for row in rows]
+
+
+async def reap_stale_ingests(ctx=None) -> int:
+    """Re-enqueue ingests whose worker died, so their lease can be reclaimed.
+
+    Re-enqueueing is safe: `_acquire_lease` makes a duplicate delivery a no-op, a
+    run that is still alive publishes a heartbeat (and is skipped here), and the
+    retry rebuilds pages and chunks under the same row lock as any other run.
+    """
+    if not settings.ingest_reaper_enabled:
+        return 0
+    async with SessionLocal() as db:
+        candidates = await find_stale_ingests(
+            db, after_seconds=settings.ingest_reaper_after_seconds
+        )
+    if not candidates:
+        return 0
+    client = shared_redis()
+    pending: list[str] = []
+    for doc_id in candidates:
+        alive = False
+        if client is not None:
+            with suppress(Exception):
+                alive = bool(await client.exists(_run_heartbeat_key(doc_id)))
+        if not alive:
+            pending.append(doc_id)
+    if not pending:
+        return 0
+    requeued = 0
+    pool = await create_pool(WorkerSettings.redis_settings)
+    try:
+        for doc_id in pending:
+            # One job id per minute: a reaper tick that overlaps another cannot
+            # stack deliveries, and the following minute gets a fresh id.
+            job = await pool.enqueue_job(
+                "process_document",
+                doc_id,
+                _job_id=f"reap:{doc_id}:{int(time.time() // 60)}",
+            )
+            if job is not None:
+                requeued += 1
+                logger.warning("stale_ingest_requeued doc=%s", doc_id)
+    finally:
+        aclose = getattr(pool, "aclose", None)
+        if aclose is not None:
+            await aclose()
+    if requeued:
+        metrics.inc("recto_jobs_total", job="reap_stale_ingests", outcome="requeued")
+    return requeued
+
+
 async def worker_heartbeat(ctx=None) -> bool:
     """Publish worker liveness so readiness can tell "API up" from "ingest alive".
 
@@ -666,6 +737,9 @@ async def worker_heartbeat(ctx=None) -> bool:
 
 async def worker_startup(ctx=None) -> None:
     await worker_heartbeat(ctx)
+    # Recover immediately on a restart instead of waiting for the first tick.
+    with suppress(Exception):
+        await reap_stale_ingests(ctx)
 
 
 async def worker_shutdown(ctx=None) -> None:
@@ -682,6 +756,7 @@ class WorkerSettings:
         cron(worker_heartbeat, second={0, 30}),
         cron(purge_expired_guests, minute=0),
         cron(drain_storage_gc, second=15),
+        cron(reap_stale_ingests, second={5, 35}),
     ]
     on_startup = worker_startup
     on_shutdown = worker_shutdown

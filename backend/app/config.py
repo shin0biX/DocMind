@@ -160,6 +160,10 @@ class Settings(BaseSettings):
     # Key management is rare and mutates credentials, so it is throttled per
     # account on a longer window than ordinary API traffic.
     api_key_management_per_min: int = 20
+    # API-key activity is observability, not authorization. Writing it on every
+    # request turns a read path into a write path; 60s keeps "last used" useful
+    # while removing almost all of that traffic. 0 disables the write entirely.
+    api_key_last_used_interval_seconds: int = 60
     # Addresses whose X-Forwarded-For header is believed (the reverse proxy). A
     # deployment behind nginx must list the proxy network here or every client
     # shares one rate-limit bucket keyed by the proxy address.
@@ -182,6 +186,11 @@ class Settings(BaseSettings):
     document_run_heartbeat_seconds: int = 15
     document_run_heartbeat_ttl_seconds: int = 45
     document_run_heartbeat_grace_seconds: int = 30
+    # A job whose worker process died never reaches arq's retry path, so a
+    # periodic reaper re-enqueues a document whose lease is old and whose run
+    # heartbeat is gone. The lease itself still prevents a double run.
+    ingest_reaper_enabled: bool = True
+    ingest_reaper_after_seconds: int = 90
     worker_heartbeat_ttl_seconds: int = 120
 
     jwt_secret: str = Field(..., min_length=32)
