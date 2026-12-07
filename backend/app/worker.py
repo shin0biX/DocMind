@@ -50,6 +50,23 @@ class LeaseLost(Exception):
     """The document row disappeared or another run took the processing lease."""
 
 
+async def _guest_session_expired(db: AsyncSession, user_id: str) -> bool:
+    """A queued job must not spend money for a guest whose session has ended.
+
+    Request-time checks cover the API; a job that was enqueued before expiry runs
+    later, often after the purge job has not yet caught up with the account.
+    """
+    user = await db.get(User, user_id)
+    if user is None:
+        return True
+    if not user.is_guest or user.expires_at is None:
+        return False
+    expires_at = user.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return expires_at < datetime.now(UTC)
+
+
 async def _publish(doc_id: str, status: str, progress: int):
     """Best-effort progress event on the pooled Redis client.
 
@@ -89,6 +106,18 @@ async def _acquire_lease(db: AsyncSession, document_id: str) -> str | None:
     two runs deleting and rebuilding the same chunks.
     """
     token = uuid.uuid4().hex
+    owner_dead = 0
+    client = shared_redis()
+    if client is not None:
+        try:
+            # A run writes this key while it works. A lease that is only seconds
+            # old but has no heartbeat belongs to a job that was killed (usually
+            # by arq's job_timeout), so its retry may take over immediately
+            # instead of waiting the full stale window and stranding the file.
+            if not await client.exists(_run_heartbeat_key(document_id)):
+                owner_dead = 1
+        except Exception:
+            owner_dead = 0
     result = await db.execute(
         text(
             "UPDATE documents "
@@ -96,14 +125,49 @@ async def _acquire_lease(db: AsyncSession, document_id: str) -> str | None:
             "    status = 'parsing', error = NULL, updated_at = now() "
             "WHERE id = :id AND (processing_token IS NULL "
             "      OR processing_started_at IS NULL "
-            "      OR processing_started_at < now() - (:stale * interval '1 second')) "
+            "      OR processing_started_at < now() - (:stale * interval '1 second') "
+            "      OR (:owner_dead = 1 AND processing_started_at < now() "
+            "          - (:grace * interval '1 second'))) "
             "RETURNING id"
         ),
-        {"token": token, "id": document_id, "stale": settings.document_processing_stale_seconds},
+        {
+            "token": token,
+            "id": document_id,
+            "stale": settings.document_processing_stale_seconds,
+            "owner_dead": owner_dead,
+            "grace": settings.document_run_heartbeat_grace_seconds,
+        },
     )
     acquired = result.first() is not None
     await db.commit()
     return token if acquired else None
+def _run_heartbeat_key(document_id: str) -> str:
+    return f"doc:run:{document_id}"
+
+
+async def _run_heartbeat_loop(document_id: str, stop: asyncio.Event) -> None:
+    """Keep proving this run is alive while it works.
+
+    The lease alone cannot distinguish a slow run from a killed one: arq stops a
+    job at `job_timeout` but the lease stays fresh for much longer, so the job's
+    own retry would see a live lease and skip. A missing heartbeat lets the retry
+    reclaim immediately; the database lease still decides who may write.
+    """
+    while not stop.is_set():
+        client = shared_redis()
+        if client is not None:
+            with suppress(Exception):
+                await client.set(
+                    _run_heartbeat_key(document_id),
+                    "1",
+                    ex=settings.document_run_heartbeat_ttl_seconds,
+                )
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=settings.document_run_heartbeat_seconds)
+        except TimeoutError:
+            continue
+        except asyncio.CancelledError:
+            return
 
 
 async def _release_lease(db: AsyncSession, document_id: str, token: str) -> None:
@@ -120,13 +184,129 @@ async def _release_lease(db: AsyncSession, document_id: str, token: str) -> None
         await db.rollback()
 
 
+async def _lock_owned(db: AsyncSession, document_id: str, token: str) -> None:
+    """Lock the document row for this run, or raise if it no longer owns it.
+
+    Everything a run derives (pages, chunks, counts, ledger) is committed under
+    this row lock. A takeover is an UPDATE of the same row, so it either happens
+    entirely before this critical section (and this run raises `LeaseLost`) or
+    entirely after it commits (and the takeover deletes these rows itself).
+    Without the lock, a paused run could insert its chunks after a newer run had
+    already rebuilt the index, leaving both sets in place.
+    """
+    current = (
+        await db.execute(
+            text("SELECT processing_token FROM documents WHERE id = :id FOR UPDATE"),
+            {"id": document_id},
+        )
+    ).scalar_one_or_none()
+    if current != token:
+        raise LeaseLost(document_id)
+
+
+async def _commit_pages(db: AsyncSession, document_id: str, token: str, pages: list) -> None:
+    await _lock_owned(db, document_id, token)
+    await db.execute(delete(DocPage).where(DocPage.document_id == document_id))
+    db.add_all(
+        [
+            DocPage(
+                id=str(uuid.uuid4()),
+                document_id=document_id,
+                page_no=p.page_no,
+                width=p.width,
+                height=p.height,
+                text=p.text,
+                char_count=len(p.text),
+                is_scanned=p.is_scanned,
+                ocr_failed=p.ocr_failed,
+            )
+            for p in pages
+        ]
+    )
+    await db.execute(
+        text(
+            "UPDATE documents SET page_count = :pages, updated_at = now() "
+            "WHERE id = :id AND processing_token = :token"
+        ),
+        {"pages": len(pages), "id": document_id, "token": token},
+    )
+    await db.commit()
+
+
+async def _commit_chunks(
+    db: AsyncSession,
+    doc: Document,
+    token: str,
+    chunks: list,
+    vectors: list,
+    texts: list[str],
+) -> None:
+    """Write the index for this run under the document row lock.
+
+    The embedding call is the longest step and cannot hold the lock, so this is
+    where a run discovers it was replaced. Nothing it derived is committed.
+    """
+    await _lock_owned(db, doc.id, token)
+    await db.execute(delete(Chunk).where(Chunk.document_id == doc.id))
+    for i, (chunk, vec) in enumerate(zip(chunks, vectors)):
+        db.add(
+            Chunk(
+                id=str(uuid.uuid4()),
+                document_id=doc.id,
+                user_id=doc.user_id,
+                ordinal=i,
+                text=chunk.text,
+                token_count=chunk.token_count,
+                section_title=chunk.section_title,
+                page_start=chunk.page_start,
+                page_end=chunk.page_end,
+                char_start=chunk.char_start,
+                char_end=chunk.char_end,
+                bboxes=chunk.bboxes,
+                embedding=vec,
+            )
+        )
+    await db.execute(
+        text(
+            "UPDATE documents SET chunk_count = :chunks, updated_at = now() "
+            "WHERE id = :id AND processing_token = :token"
+        ),
+        {"chunks": len(chunks), "id": doc.id, "token": token},
+    )
+    if texts:
+        emb_tokens = sum(count_tokens(t) for t in texts)
+        emb_model = (
+            settings.embedding_model
+            if settings.embedding_provider in {"openai", "gemini"}
+            else settings.embedding_provider
+        )
+        emb_cost = (
+            compute_cost(emb_model, emb_tokens, 0)
+            if settings.embedding_provider in {"openai", "gemini"}
+            else 0.0
+        )
+        db.add(
+            UsageLedger(
+                id=str(uuid.uuid4()),
+                user_id=doc.user_id,
+                kind="embed",
+                model=emb_model,
+                prompt_tokens=emb_tokens,
+                completion_tokens=0,
+                cost_usd=emb_cost,
+            )
+        )
+    await db.commit()
+
+
 async def _set_status(
     db: AsyncSession, document_id: str, token: str, status: str, error: str | None = None
 ) -> None:
     """Advance the state machine, but only while this run still owns the lease."""
     result = await db.execute(
         text(
-            "UPDATE documents SET status = :status, error = :error, updated_at = now() "
+            "UPDATE documents SET status = :status, error = :error, updated_at = now(), "
+            "    processing_started_at = now() "
             "WHERE id = :id AND processing_token = :token"
         ),
         {"status": status, "error": error, "id": document_id, "token": token},
@@ -152,6 +332,8 @@ async def process_document(ctx, document_id: str):
             logger.info("document_processing_skipped doc=%s", document_id)
             return
         await db.refresh(doc)
+        heartbeat_stop = asyncio.Event()
+        heartbeat_task = asyncio.create_task(_run_heartbeat_loop(document_id, heartbeat_stop))
         storage = get_storage()
         path = None
         started = time.monotonic()
@@ -228,15 +410,7 @@ async def process_document(ctx, document_id: str):
                         pages = await ingest.ocr_presentation(path, pages)
                     doc.ocr_pages = sum(1 for p in pages if p.ocr_applied)
                     doc.ocr_failed_pages = sum(1 for p in pages if p.ocr_failed)
-            doc.page_count = len(pages)
-            await db.commit()
-
-            for p in pages:
-                db.add(DocPage(id=str(uuid.uuid4()), document_id=doc.id, page_no=p.page_no,
-                               width=p.width, height=p.height, text=p.text,
-                               char_count=len(p.text), is_scanned=p.is_scanned,
-                               ocr_failed=p.ocr_failed))
-            await db.commit()
+            await _commit_pages(db, document_id, token, pages)
 
             await _set_status(db, document_id, token, "chunking")
             chunks = await asyncio.to_thread(chunk_pages, pages)
@@ -245,35 +419,7 @@ async def process_document(ctx, document_id: str):
             await _set_status(db, document_id, token, "embedding")
             texts = [f"{doc.name} > {c.section_title or ''}\n{c.text}" for c in chunks]
             vectors = await provider.embed(texts) if texts else []
-            for i, (chunk, vec) in enumerate(zip(chunks, vectors)):
-                db.add(Chunk(id=str(uuid.uuid4()), document_id=doc.id, user_id=doc.user_id,
-                             ordinal=i, text=chunk.text, token_count=chunk.token_count,
-                             section_title=chunk.section_title, page_start=chunk.page_start,
-                             page_end=chunk.page_end, char_start=chunk.char_start,
-                             char_end=chunk.char_end, bboxes=chunk.bboxes, embedding=vec))
-            doc.chunk_count = len(chunks)
-            if texts:
-                emb_tokens = sum(count_tokens(t) for t in texts)
-                emb_model = (
-                    settings.embedding_model
-                    if settings.embedding_provider in {"openai", "gemini"}
-                    else settings.embedding_provider
-                )
-                emb_cost = (
-                    compute_cost(emb_model, emb_tokens, 0)
-                    if settings.embedding_provider in {"openai", "gemini"}
-                    else 0.0
-                )
-                db.add(UsageLedger(
-                    id=str(uuid.uuid4()),
-                    user_id=doc.user_id,
-                    kind="embed",
-                    model=emb_model,
-                    prompt_tokens=emb_tokens,
-                    completion_tokens=0,
-                    cost_usd=emb_cost,
-                ))
-            await db.commit()
+            await _commit_chunks(db, doc, token, chunks, vectors, texts)
             await _set_status(db, document_id, token, "ready")
             if doc.mime_type in ingest.PRESENTATION_MIMES:
                 # LibreOffice conversion is expensive; do it once during ingest
@@ -303,6 +449,10 @@ async def process_document(ctx, document_id: str):
                 job="process_document",
             )
         finally:
+            heartbeat_stop.set()
+            heartbeat_task.cancel()
+            with suppress(BaseException):
+                await heartbeat_task
             await _release_lease(db, document_id, token)
             if path:
                 try:
@@ -358,6 +508,12 @@ async def process_question_bank(ctx, bank_id: str):
         if not bank:
             metrics.inc("recto_jobs_total", job="process_question_bank", outcome="missing")
             return
+        if await _guest_session_expired(db, bank.user_id):
+            bank.status = "failed"
+            await db.commit()
+            metrics.inc("recto_jobs_total", job="process_question_bank", outcome="rejected")
+            logger.info("question_bank_skipped_expired_guest bank=%s", bank_id)
+            return
         bank.status = "processing"
         await db.commit()
         items = (await db.execute(
@@ -381,6 +537,10 @@ async def process_question_bank(ctx, bank_id: str):
             failure: str | None = None
             for attempt in range(settings.question_bank_retries + 1):
                 try:
+                    async with SessionLocal() as check_db:
+                        if await _guest_session_expired(check_db, user_id):
+                            failure = "Guest session expired"
+                            break
                     async with SessionLocal() as db:
                         result = await answer_question(db, user_id, [document_id], question)
                     async with SessionLocal() as db:
