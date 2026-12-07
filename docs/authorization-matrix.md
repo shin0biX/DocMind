@@ -9,7 +9,8 @@
 ## 1. Security Invariants
 
 1. **Zero trust in client-supplied identity:** Protected routes derive `user_id` exclusively from `deps.get_current_user` (Bearer JWT, `X-API-Key`, or `dm_`-prefixed Bearer API key).
-2. **Active session check:** Both JWT bearer tokens and API keys verify the underlying `User` exists in Postgres (`401` immediately if deleted), and expired guest sessions (`user.is_guest and expires_at < now`) fail with `401` for JWT refreshes, access checks via API keys, and expired cookies.
+2. **Active session check:** Both JWT bearer tokens and API keys verify the underlying `User` exists in Postgres (`401` immediately if deleted), and expired guest sessions (`user.is_guest and expires_at < now`) fail with `401` for JWT refreshes, access checks via API keys, and expired cookies. A queued background job also refuses to call a provider once the guest has expired (M9).
+2b. **CSRF (M9):** `POST /api/v1/auth/refresh` and `POST /api/v1/auth/logout` are cookie-authenticated, so they additionally require `X-CSRF-Token` to match the rotated `csrf_token` cookie and an `Origin` in `CORS_ORIGINS` when one is sent. Header-authenticated routes need no token.
 3. **404 on foreign resources (never 403):** Cross-tenant reads, mutations, exports, and mixed-ownership multi-document requests return `404` so resource existence cannot be probed across tenants.
 4. **Demo boundary (`is_demo=True`) is read-only & centralized:**
    - All document lookups and 9 retrieval SQL queries import `(owner OR is_demo)` from [visibility.py](file:///Users/shin0bix/Documents/faltu/DocMind/backend/app/services/visibility.py) (`document_visibility_filter`, `get_visible_document`, `get_visible_documents`, `CHUNK_VISIBILITY_SQL`).

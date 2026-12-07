@@ -266,3 +266,22 @@ Full detail, evidence and dispositions: [m8-production-audit.md](m8-production-a
 | M8-11 | Low | Compose lacked restart/limit/log/stop policy | fixed — config only; execution blocked |
 | M8-12 | Low | Migrations run on API boot | documented invariant — migrate once before scaling |
 | M8-14 | Medium | Expired guest JWT access tokens were still accepted (found in M8) | fixed — JWT path checks `expires_at`; test covers five routes |
+
+---
+
+## M9 — Independent review findings (2026-12-07)
+
+Full detail: [m8-independent-code-review.md](m8-independent-code-review.md), [m9-security-review.md](m9-security-review.md).
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| L-1 | Critical | A run that lost its lease could still commit pages/chunks after a takeover | fixed — `_lock_owned` row lock around derived writes; reproduced before fixing (2 chunks vs 1) |
+| L-2 | High | Lease never renewed; a slow run could be duplicated | fixed — status writes renew `processing_started_at` |
+| L-3 | High | A killed job's arq retry was blocked by its own fresh lease | fixed — run heartbeat + 30 s grace takeover |
+| M-1 | High | `/metrics` token compared with `!=`; whitespace-only token accepted | fixed — `compare_digest`, boot-time token rules |
+| M-2 | Medium | Three aggregate queries + `ZCARD` per scrape, unbounded | fixed — 10 s cache, 2 s deadline |
+| K-1 | Medium | No `rc_` prefix; key management unthrottled | fixed — `rc_`, legacy `dm_`, per-account limiter |
+| C-1 | Medium | Refresh/logout protected only by `SameSite` + CORS | fixed — double-submit token + Origin allow-list |
+| G-1 | Medium | Queued background job could spend a provider call for an expired guest | fixed — expiry checked before and during the job |
+| P-1 | Low | Empty/whitespace model names and bad URLs survived until first use | fixed — provider configuration validators |
+| T-1 | Low | Login returns before argon2 verification for an unknown email (timing signal) | accepted — identical body, rate-limited; documented in `m9-security-review.md` |

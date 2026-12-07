@@ -53,6 +53,9 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 | Email verification | TTL `EMAIL_VERIFY_TTL_MINUTES` | `auth.py` |
 | Deleted account token invalidation | explicit user existence check per request | `deps.py` |
 | Guest access-token expiry | explicit `expires_at` check on the JWT path (M8) | `deps.py`, `test_expired_guest_access_token_is_rejected_everywhere` |
+| Guest expiry before background provider calls | worker checks the session before a queued job spends money (M9) | `worker.py`, `test_m9_background.py` |
+| CSRF on cookie-authenticated mutations | double-submit `csrf_token` + Origin allow-list on refresh/logout (M9) | `routers/auth.py`, `test_m9_csrf.py` |
+| Metrics access control | constant-time token compare, boot-time token rules, proxy 404 (M9) | `main.py`, `config.py`, `test_m9_metrics.py` |
 | API keys | SHA-256 at rest, shown once, revocable | `api_keys.py` |
 
 **Findings:** no CSRF token on `POST /auth/refresh` (low, mitigated by Lax + CORS); API keys still use the legacy `dm_` prefix (R-13); `last_used_at` write-per-request (R-09).
@@ -86,4 +89,4 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 1. **M3** — decompression and parser timeouts (**done**, see [docs/m3-ingestion-security.md](m3-ingestion-security.md)).
 2. **M5** — authorization matrix + single visibility predicate (**done**, see [docs/authorization-matrix.md](authorization-matrix.md)); M8 extended it to caches, background jobs, guest expiry and proxy identity (**done**, see [docs/m8-security-report.md](m8-security-report.md)).
 3. **M2 / M6** — hybrid claim verification & component-level coverage (`verify.py`, `entailment.py`, `coverage.py`) (**done**).
-4. **M9** — CSRF token for refresh, key prefix, metadata write throttling, and an explicit foreign-`Origin` rejection test.
+4. **M9** — CSRF token for refresh, `rc_` key prefix, API-key management throttling and provider-configuration validation (**done**, see `docs/m9-csrf-security.md`, `docs/m9-provider-configuration.md`, `docs/m9-security-review.md`).

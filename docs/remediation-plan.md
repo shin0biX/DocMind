@@ -14,7 +14,7 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | M6 | Retrieval/abstention calibration & multi-part coverage | R-04b, R-05 | **done** | M2 (for scoring), eval set | M |
 | M7 | Evaluation rebuild | R-17 | **done** | M1, M2 | L |
 | M8 | Production readiness, reliability and operations | R-18, M8-01…M8-14 | **done locally; container path blocked** | infra | L |
-| M9 | Configuration hardening | R-09, R-13, R-14 | planned | — | S |
+| M9 | Security and configuration hardening | R-09, R-13, R-14, L-1…G-1 | **done** (R-09 deferred) | — | S |
 
 ---
 
@@ -115,11 +115,16 @@ Full detail: [m8-production-audit.md](m8-production-audit.md), [m8-reliability-r
 
 **Blocked:** Compose/TLS execution (no Docker host). **Not implemented:** scheduled backups, hosted error tracking, circuit breaker, provider error metric series, SSE load test.
 
-## M9 — Configuration hardening
+## M9 — Security and configuration hardening ✅ done (R-09 deferred)
 
-- Throttle `last_used_at` writes (R-09), `rc_` key prefix with a compatibility window (R-13), require explicit model names outside the fake provider (R-14).
+- **Independent M8 review:** found and fixed a Critical lease-takeover race (a stale run could commit chunks after a newer run rebuilt the index), missing lease renewal, and a retry that its own fresh lease starved. See `docs/m8-independent-code-review.md`.
+- **`rc_` prefix (R-13):** new keys are `rc_…`; `dm_` keys keep authenticating; prefix is a routing hint, the hash is the credential. Key creation/revocation throttled per account, failing open if Redis is down.
+- **Explicit model names (R-14):** empty/whitespace models, malformed identifiers, missing credentials, bad URLs, non-positive timeouts and known embedding-dimension mismatches now fail at boot; no network call.
+- **`/metrics`:** constant-time token compare, whitespace/short token rejected at boot, cached and deadline-bounded collection, public web container returns 404.
+- **CSRF:** refreshed/logout require a rotated double-submit token plus an Origin allow-list.
+- **Guest background spend:** a queued job no longer calls a provider after the guest session expired.
 
-**Acceptance:** API-key traffic produces at most one metadata write per key per interval; a production boot without model names fails with a clear message.
+**Acceptance:** met except R-09. A production boot without model names fails with a clear message; the `last_used_at` write is still one `UPDATE` per authenticated API call (documented residual risk, not silently claimed as fixed).
 
 ---
 

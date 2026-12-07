@@ -37,12 +37,15 @@ Full detail: [M8 production audit](m8-production-audit.md), [reliability report]
 | Item | Status |
 |---|---|
 | Structured logs with request ids | done (`X-Request-ID`, structlog contextvars) |
-| `/metrics` (Prometheus text) | **done in M8** — request/status/latency, jobs, queue depth, document status, stale processing, storage intents, worker heartbeat |
+| `/metrics` (Prometheus text) | **done in M8; hardened in M9** — constant-time token gate (≥16 chars, whitespace rejected at boot), cached/deadline-bounded collection, nginx `404` on the public web container, cardinality regression test |
 | Worker liveness | **done in M8** — Redis heartbeat + `/readyz` worker state + Compose health check |
 | Degraded vs failed readiness | **done in M8** — Redis/worker degrade, Postgres/storage fail |
 | Queue depth / failed job counters | done (metrics) |
 | Provider failure/retry counters | partial — job outcomes and request errors are counted; per-provider error counters are not separate series |
 | Storage usage per tenant | missing |
+| CSRF on cookie-authenticated refresh/logout | **done in M9** — double-submit token + Origin allow-list, rotated per issuance |
+| API-key hygiene | **done in M9** — `rc_` prefix for new keys, legacy `dm_` accepted, per-account management throttle, hash-only storage |
+| Provider/model configuration validation | **done in M9** — boot-time syntax, credential, URL, timeout and embedding-dimension checks; no startup network calls |
 | Error tracking (Sentry or equivalent) | missing |
 | Cost dashboards | partial (ledger + `/usage`; no dashboard) |
 | Dashboards/alerts provisioned | missing — rules suggested in the runbook, not deployed |
