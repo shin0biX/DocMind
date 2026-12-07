@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import ipaddress
 import time
 from contextlib import asynccontextmanager
@@ -23,7 +24,7 @@ from app.routers import (
     summaries,
     usage,
 )
-from app.services import metrics
+from app.services import metrics, ops_snapshot
 from app.services.ratelimit import check_rate_limit, client_identifiers, shared_redis
 from app.services.storage import get_storage
 from fastapi import FastAPI, HTTPException, Request
@@ -333,42 +334,12 @@ async def scrape_metrics(request: Request):
         auth = request.headers.get("authorization") or ""
         if auth.lower().startswith("bearer "):
             supplied = supplied or auth.split(" ", 1)[1].strip()
-        if supplied != settings.metrics_token:
+        # compare_digest: the token is a secret, so a byte-by-byte early exit is
+        # not acceptable even on an internal route.
+        if not hmac.compare_digest(supplied.strip(), settings.metrics_token.strip()):
             raise HTTPException(status_code=401, detail="Invalid metrics token")
 
-    extra: list[str] = []
-    try:
-        async with SessionLocal() as db:
-            rows = (await db.execute(
-                text("SELECT status, count(*) FROM documents GROUP BY status")
-            )).all()
-            for status_name, count in rows:
-                extra.append(f'recto_documents_by_status{{status="{status_name}"}} {int(count)}')
-            pending = await db.scalar(text("SELECT count(*) FROM storage_gc"))
-            extra.append(f"recto_storage_gc_pending {int(pending or 0)}")
-            stale = await db.scalar(
-                text(
-                    "SELECT count(*) FROM documents WHERE processing_token IS NOT NULL "
-                    "AND processing_started_at < now() - (:stale * interval '1 second')"
-                ),
-                {"stale": settings.document_processing_stale_seconds},
-            )
-            extra.append(f"recto_documents_stale_processing {int(stale or 0)}")
-    except Exception:
-        metrics.inc("recto_metrics_collection_errors_total")
-
-    redis_client = shared_redis()
-    if redis_client is not None:
-        try:
-            depth = await redis_client.zcard("arq:queue")
-            extra.append(f"recto_ingest_queue_depth {int(depth)}")
-        except Exception:
-            pass
-        state, age = await _worker_status(redis_client)
-        extra.append(
-            f'recto_worker_heartbeat{{state="{state}"}} {1 if state == "ok" else 0}'
-        )
-        if age is not None:
-            extra.append(f"recto_worker_heartbeat_age_seconds {age:g}")
-
+    # Cached and deadline-bounded: a scrape storm cannot become a query storm, and
+    # an unavailable database or Redis degrades the output instead of the endpoint.
+    extra = await ops_snapshot.operational_lines()
     return PlainTextResponse(metrics.render(extra), media_type="text/plain; version=0.0.4")
