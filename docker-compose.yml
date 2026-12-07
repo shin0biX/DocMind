@@ -33,7 +33,10 @@ services:
     logging: *logging
 
   minio:
-    image: minio/minio:latest
+    # Only needed when STORAGE_BACKEND=s3. Opt-in so a local-storage deployment
+    # does not depend on a registry that publishes this image.
+    profiles: ["s3"]
+    image: ${MINIO_IMAGE:-minio/minio:latest}
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:

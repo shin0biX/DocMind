@@ -99,6 +99,7 @@ def wait_ready(client: httpx.Client, headers: dict, doc_id: str, timeout: float)
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default=API)
+    parser.add_argument("--ca", default=None, help="CA bundle to verify the TLS endpoint")
     parser.add_argument("--limit", type=int, default=5, help="questions per document")
     parser.add_argument("--timeout", type=float, default=300.0, help="ingest timeout per document")
     parser.add_argument("--out", default=str(REPO_ROOT / "evals" / "reports" / "m8-api-e2e.json"))
@@ -121,7 +122,7 @@ def main() -> int:
     }
 
     email = f"m8-e2e-{uuid.uuid4().hex[:10]}@example.com"
-    with httpx.Client(base_url=args.base, timeout=120.0) as client:
+    with httpx.Client(base_url=args.base, timeout=120.0, verify=args.ca or True) as client:
         health = client.get("/healthz")
         report["checks"]["liveness"] = health.status_code == 200
         ready = client.get("/readyz")

@@ -1,0 +1,19 @@
+[Unit]
+Description=Recto nightly backup (PostgreSQL + object volume)
+Documentation=https://github.com/recto/recto/blob/main/docs/m10-backup-automation.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Rendered by scripts/install_backup_schedule.sh; secrets stay in EnvironmentFile.
+EnvironmentFile=/etc/recto/backup.env
+ExecStart=/usr/bin/env bash __SCRIPT__
+User=recto
+Group=recto
+# A failed run must stay visible: the unit enters failed state and the operator
+# sees it in `systemctl --failed` / the status file next to the backups.
+TimeoutStartSec=1800
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

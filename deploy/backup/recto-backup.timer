@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the Recto backup nightly
+
+[Timer]
+# 03:00 local time; Persistent catches up a missed run after downtime.
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
