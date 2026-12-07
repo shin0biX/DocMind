@@ -1,10 +1,35 @@
 from __future__ import annotations
 
+import re as _re
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Provider model identifiers: letters/digits, then a bounded set of separators.
+# This rejects empty values, whitespace and accidental prompt text, while leaving
+# provider-specific forms (`claude-3-5-sonnet-20241022`, `meta-llama/Llama-3.1-8B`,
+# `models/gemini-1.5-pro`) valid. It is a syntax check, not a catalogue.
+_MODEL_RE = _re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,127}$")
+_URL_FIELDS = (
+    "openai_base_url",
+    "ollama_base_url",
+    "opencode_base_url",
+    "anthropic_base_url",
+    "groq_base_url",
+    "s3_endpoint_url",
+)
+# Only used to catch a dimension that would break the pgvector column. Unknown
+# models are accepted as-is, so adding a provider model never needs a code change.
+_KNOWN_EMBEDDING_DIMS = {
+    "text-embedding-3-small": 1536,
+    "text-embedding-3-large": 3072,
+    "text-embedding-ada-002": 1536,
+    "text-embedding-004": 768,
+    "gemini-embedding-001": 3072,
+}
 
 
 class Settings(BaseSettings):
@@ -132,6 +157,9 @@ class Settings(BaseSettings):
     user_daily_cost_cap_usd: float = 2.00
     guest_daily_cost_cap_usd: float = 0.25
     rate_limit_per_min: int = 300
+    # Key management is rare and mutates credentials, so it is throttled per
+    # account on a longer window than ordinary API traffic.
+    api_key_management_per_min: int = 20
     # Addresses whose X-Forwarded-For header is believed (the reverse proxy). A
     # deployment behind nginx must list the proxy network here or every client
     # shares one rate-limit bucket keyed by the proxy address.
@@ -141,10 +169,19 @@ class Settings(BaseSettings):
     # it is reachable from an untrusted network.
     metrics_enabled: bool = True
     metrics_token: str | None = None
+    # Gauges come from the database and Redis; cache them so a scrape storm cannot
+    # turn into a query storm, and bound one collection so it cannot hang.
+    metrics_cache_seconds: int = 10
+    metrics_collection_timeout_seconds: float = 2.0
 
     # A document processing run holds a database lease. A second delivery exits
     # immediately; a lease older than this is considered abandoned and retakeable.
     document_processing_stale_seconds: int = 900
+    # A live run refreshes a Redis key; a lease with no heartbeat and no recent
+    # activity belongs to a killed job, so its arq retry may take over at once.
+    document_run_heartbeat_seconds: int = 15
+    document_run_heartbeat_ttl_seconds: int = 45
+    document_run_heartbeat_grace_seconds: int = 30
     worker_heartbeat_ttl_seconds: int = 120
 
     jwt_secret: str = Field(..., min_length=32)
@@ -178,6 +215,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_llm_credentials(self) -> Settings:
+        # A whitespace-only secret is a missing secret, not a credential.
+        for field in (
+            "openai_api_key",
+            "anthropic_api_key",
+            "groq_api_key",
+            "gemini_api_key",
+            "opencode_api_key",
+        ):
+            value = getattr(self, field)
+            if value is not None and not str(value).strip():
+                setattr(self, field, None)
         if self.llm_provider == "groq" and not self.groq_api_key:
             raise ValueError("GROQ_API_KEY is required when LLM_PROVIDER=groq")
         if self.llm_provider == "openai" and not self.openai_api_key:
@@ -188,6 +236,115 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_API_KEY is required when LLM_PROVIDER=anthropic")
         if (self.llm_provider == "gemini" or self.embedding_provider == "gemini") and not self.gemini_api_key:
             raise ValueError("GEMINI_API_KEY is required when using gemini provider")
+        return self
+
+    @model_validator(mode="after")
+    def _check_metrics_token(self) -> Settings:
+        if self.metrics_token is not None:
+            token = self.metrics_token.strip()
+            if not token:
+                raise ValueError(
+                    "METRICS_TOKEN must not be empty or whitespace; unset it to disable "
+                    "the token gate, or set a real secret"
+                )
+            if len(token) < 16:
+                raise ValueError("METRICS_TOKEN must be at least 16 characters")
+            self.metrics_token = token
+        if self.metrics_cache_seconds < 1:
+            raise ValueError("METRICS_CACHE_SECONDS must be at least 1")
+        if self.metrics_collection_timeout_seconds <= 0:
+            raise ValueError("METRICS_COLLECTION_TIMEOUT_SECONDS must be positive")
+        return self
+
+    @model_validator(mode="after")
+    def _check_provider_configuration(self) -> Settings:
+        """Fail at boot on a configuration that could only fail on first use.
+
+        No network request is made: a valid identifier that the provider does not
+        serve is a runtime condition, not a configuration error. Credentials are
+        checked for presence only, never logged.
+        """
+        def require_model(field: str) -> str:
+            value = str(getattr(self, field) or "").strip()
+            if not value:
+                raise ValueError(f"{field.upper()} must be a non-empty model identifier")
+            if not _MODEL_RE.match(value):
+                raise ValueError(
+                    f"{field.upper()} is not a valid model identifier "
+                    "(letters, digits and . _ : / @ + - only)"
+                )
+            setattr(self, field, value)
+            return value
+
+        if not 8 <= self.embedding_dim <= 8192:
+            raise ValueError("EMBEDDING_DIM must be between 8 and 8192")
+
+        primary_models: list[str] = []
+        if self.llm_provider == "fake":
+            # The fake provider ignores model names entirely; model names may
+            # still be set (and are then validated) to keep configs portable.
+            for field in ("llm_model_chat", "llm_model_fast"):
+                if str(getattr(self, field) or "").strip():
+                    primary_models.append(require_model(field))
+        else:
+            primary_models.append(require_model("llm_model_chat"))
+            primary_models.append(require_model("llm_model_fast"))
+
+        if self.embedding_provider == "fake":
+            if str(self.embedding_model or "").strip():
+                require_model("embedding_model")
+        else:
+            embedding_model = require_model("embedding_model")
+            expected_dim = _KNOWN_EMBEDDING_DIMS.get(embedding_model.lower())
+            if expected_dim is not None and self.embedding_dim != expected_dim:
+                raise ValueError(
+                    f"EMBEDDING_DIM={self.embedding_dim} does not match {embedding_model} "
+                    f"({expected_dim}); the pgvector column is fixed at the configured size"
+                )
+
+        if self.reranker == "local":
+            require_model("rerank_model")
+        if self.vision_model:
+            require_model("vision_model")
+
+        fallbacks = [m.strip() for m in (self.llm_fallback_models or "").split(",") if m.strip()]
+        if len(fallbacks) != len(set(fallbacks)):
+            raise ValueError("LLM_FALLBACK_MODELS contains duplicate entries")
+        for model in fallbacks:
+            if not _MODEL_RE.match(model):
+                raise ValueError(f"LLM_FALLBACK_MODELS entry {model!r} is not a valid model identifier")
+            if model in primary_models:
+                raise ValueError(f"LLM_FALLBACK_MODELS repeats the primary model {model!r}")
+
+        for field in (
+            "llm_timeout_seconds",
+            "llm_first_token_seconds",
+            "llm_idle_seconds",
+            "verify_timeout_seconds",
+            "decompose_timeout_seconds",
+            "parse_timeout_seconds",
+            "preview_timeout_seconds",
+            "metrics_collection_timeout_seconds",
+        ):
+            if float(getattr(self, field)) <= 0:
+                raise ValueError(f"{field.upper()} must be positive")
+
+        for field in _URL_FIELDS:
+            raw = getattr(self, field)
+            if raw is None:
+                continue
+            value = str(raw).strip()
+            if not value:
+                raise ValueError(f"{field.upper()} must be an http(s) URL with a host when set")
+            parsed = urlparse(value)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError(f"{field.upper()} must be an http(s) URL with a host")
+            setattr(self, field, value.rstrip("/"))
+
+        for field in ("openai_api_key", "anthropic_api_key", "groq_api_key", "gemini_api_key", "opencode_api_key"):
+            value = getattr(self, field)
+            if value is not None and not str(value).strip():
+                setattr(self, field, None)
         return self
 
 
