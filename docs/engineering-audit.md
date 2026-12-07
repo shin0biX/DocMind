@@ -285,3 +285,23 @@ Full detail: [m8-independent-code-review.md](m8-independent-code-review.md), [m9
 | G-1 | Medium | Queued background job could spend a provider call for an expired guest | fixed — expiry checked before and during the job |
 | P-1 | Low | Empty/whitespace model names and bad URLs survived until first use | fixed — provider configuration validators |
 | T-1 | Low | Login returns before argon2 verification for an unknown email (timing signal) | accepted — identical body, rate-limited; documented in `m9-security-review.md` |
+
+---
+
+## M10 operational findings (2026-12-07)
+
+Found by running the Compose stack, not by reading code.
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| L-4 | High | nginx resolved `api` once at start; recreating the API container (every upgrade) returned 502 until a manual reload | fixed — Docker resolver `127.0.0.11 valid=10s` + variable `proxy_pass`; verified by rebuild/recreate with no reload |
+| L-5 | High | A SIGKILLed worker left the document `parsing` forever: arq never retries an orphaned job and the DB lease stayed held | fixed — `reap_stale_ingests` cron + startup sweep with heartbeat detection and per-minute dedupe; 5 regression tests; live kill test recovered in ≤120 s with no duplicate chunks |
+| L-6 | Medium | Backup archived `/data` instead of `/data/storage`, so objects restored one level too deep and `GET /documents/{id}/file` returned 404 on restored data | fixed — archive `-C /data/storage .`; restored file is byte-identical (sha256) to the original |
+| L-7 | Medium | Restore failed while an old drill container held a connection (`database is being accessed by other users`) | fixed — terminate sessions of the isolated target only, before DROP/CREATE |
+| L-8 | Low | `manifest.json` included its own checksum, so verification always failed against it | fixed — manifest excluded from the artefact list |
+| L-9 | Low | Backup preflight aborts exited 1 without writing failure status, leaving only a stale `last-success.json` | fixed — `fail()` writes `last-failure.json` too |
+| R-09 | Medium | `api_keys.last_used_at` written on every authenticated request | fixed — conditional, DB-clocked, monotonic UPDATE at most once per `API_KEY_LAST_USED_INTERVAL_SECONDS` (default 60); 7 tests |
+
+R-18 (production readiness) moves from `blocked` to **conditionally closed**:
+deployment, TLS, workflow and restore are evidenced; off-host backup remains
+open. No Critical or High finding is unresolved without explicit acceptance.

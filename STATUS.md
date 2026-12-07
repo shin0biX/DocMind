@@ -1,6 +1,8 @@
 # Recto — Project Status (What's Done & What's Left)
 
-_Snapshot as of 2026-12-07 · synced through M8 (`docs/m8-production-audit.md`, `docs/m8-reliability-report.md`) on `main`_
+_Snapshot as of 2026-12-07 · synced through M10 (`docs/m10-deployment-preflight.md`, `docs/m10-compose-verification.md`, `docs/m10-restore-drill.md`) on `main`_
+
+**M10 verdict: Conditionally Ready.** The Compose stack was executed (5 services healthy, migrations `0011`, worker heartbeat), TLS/cookies/CSRF were verified through nginx with a local CA, the full workflow ran (15 questions, citation validity 100%, abstention 100%, median 19.1 s), a killed-worker ingest recovers automatically, and a backup was restored into an isolated instance with byte-identical files and working citations. Backup scheduling is installed and a scheduled run is evidenced. **Off-host copy is not installed** (no destination/credentials) and the browser file-picker upload / OCR / public CA chain remain untested. Backend suite: **366 passed, 1 skipped**; frontend `tsc`/`eslint`/**17 Vitest**/`vite build` clean; `make eval-gate` exit 0.
 
 ---
 

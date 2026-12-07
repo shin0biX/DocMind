@@ -1,24 +1,26 @@
 # Recto — Production Readiness
 
-Status after M8. `done` = verified by running; `partial` = implemented and exercised locally but not on the target infrastructure; `missing` = not implemented; `blocked` = needs an environment this machine does not have.
+Status after **M10** (2026-12-07). `done` = verified by running; `partial` = implemented and exercised locally but not on the target infrastructure; `missing` = not implemented; `blocked` = needs an environment this machine does not have.
 
-Full detail: [M8 production audit](m8-production-audit.md), [reliability report](m8-reliability-report.md), [security report](m8-security-report.md), [API-mode report](m8-api-e2e-report.md), [operations runbook](m8-operations-runbook.md), [backup/restore](m8-backup-restore.md), [provider resilience](m8-cost-and-provider-resilience.md).
+M10 detail: [preflight](m10-deployment-preflight.md), [Compose verification](m10-compose-verification.md), [TLS/proxy](m10-tls-proxy-verification.md), [production workflow](m10-production-workflow.md), [browser](m10-browser-verification.md), [backup automation](m10-backup-automation.md), [restore drill](m10-restore-drill.md), [API-key activity](m10-api-key-activity.md), [operations runbook](m10-operations-runbook.md). Earlier: [M8 production audit](m8-production-audit.md), [reliability report](m8-reliability-report.md), [security report](m8-security-report.md), [API-mode report](m8-api-e2e-report.md), [backup/restore](m8-backup-restore.md), [provider resilience](m8-cost-and-provider-resilience.md).
+
+**Verdict: Conditionally Ready.** Deployment, TLS, the full workflow and a verified restore are now demonstrated on a real Compose stack. Scheduled off-host backups are **not** installed (no destination/credentials), so the 24 h RPO is not met; OCR and the browser file picker remain untested.
 
 ## Deployment
 
 | Item | Status | Notes |
 |---|---|---|
-| `docker compose up` (api, worker, web, postgres, redis, minio) | **blocked** | Docker is not installed on this machine; the stack runs as local Postgres + Redis + uvicorn + arq + Vite |
+| `docker compose up` (api, worker, web, postgres, redis, minio) | **done** (minio behind the `s3` profile) | Colima Docker 29.5.2 + Compose 5.8.1; 5 services all healthy, `alembic_version=0011` (`docs/m10-compose-verification.md`) |
 | Compose configuration reviewed | done | restart policies, `init`, `no-new-privileges`, mem/cpu limits, log rotation, `stop_grace_period`, worker health check, AOF Redis, trusted-proxy ranges |
-| Container health checks | partial | defined (`/readyz` for api, heartbeat for worker); never executed in containers |
-| Migration ordering on boot | partial | `alembic upgrade head` wired; single-replica invariant documented |
-| TLS termination / reverse proxy | partial | nginx config with security headers and SSE-friendly proxying; never tested with certificates |
+| Container health checks | done | `/healthz`, `/readyz` (postgres/redis/storage/worker) observed healthy, `degraded` with Redis down, 503 with Postgres down |
+| Migration ordering on boot | done | `alembic upgrade head` ran in-container; `0011` current; no-op on a restored same-version database |
+| TLS termination / reverse proxy | done (local CA) | HTTPS 200 with CA verification, HTTP→HTTPS 301, cookies `Secure`/`HttpOnly`, CSRF rotation and origin rejection verified through nginx (`docs/m10-tls-proxy-verification.md`); public CA chain untested |
 | Secrets management | partial | env-only, fail-fast validation; no vault integration |
-| Graceful shutdown | partial | uvicorn handles signals; worker grace period 330 s; not exercised in containers |
-| CORS / CSP / security headers | done | enforced in config and nginx template; file-serving CSP asserted by tests |
-| Persistent volumes | partial | compose declares them; restore path tested locally, not in containers |
+| Graceful shutdown | done | Compose SIGTERM handled; worker restart/crash recovery observed, stale ingests reaped |
+| CORS / CSP / security headers | done | enforced in config and nginx; `/metrics` 404 on the public proxy; self-signed cert `Strict-Transport-Security` present |
+| Persistent volumes | done | uploads survive restarts; backup archive + isolated restore reproduced byte-identical files |
 
-**Blocker statement:** production readiness cannot be claimed for the Compose path until it is executed on a Docker host with a TLS certificate and a restored backup.
+**Blocker statement (remaining):** production readiness still needs an off-host backup destination; everything else in the Compose path has been executed.
 
 ## Backups and recovery
 
@@ -80,9 +82,9 @@ Full detail: [M8 production audit](m8-production-audit.md), [reliability report]
 
 ## Launch checklist
 
-1. Bring the Compose stack up on a Docker host; exercise health, migrations, TLS, worker restart and a full ingest → ask → export flow. *(blocked here)*
-2. Install the nightly backup timer and run one drill on a fresh host. *(drill done locally; schedule missing)*
-3. Configure a bucket snapshot policy if `STORAGE_BACKEND=s3`. *(missing)*
-4. Wire error tracking and scrape `/metrics` with the suggested alert rules. *(missing)*
-5. Set `METRICS_TOKEN`, `COOKIE_SECURE=true`, `TRUSTED_PROXY_CIDRS`, and confirm `/readyz` reports `worker: ok`. *(documented)*
-6. Ship M9 configuration hardening (`R-09`, `R-13`, `R-14`, CSRF on refresh).
+1. ~~Bring the Compose stack up on a Docker host; exercise health, migrations, TLS, worker restart and a full ingest → ask → export flow.~~ **done in M10.**
+2. ~~Install the nightly backup timer and run one drill.~~ Timer installed and drill done; **off-host copy still missing** — provision `BACKUP_REMOTE`, set `BACKUP_REQUIRE_OFFSITE=1`, prove a remote download against `manifest.json`.
+3. Configure a bucket snapshot policy if `STORAGE_BACKEND=s3`. *(missing; MinIO image unavailable from this host)*
+4. Wire error tracking and scrape `/metrics` with the suggested alert rules; add a backup-age alert (> 26 h) on `last-success.json`. *(missing)*
+5. Set `METRICS_TOKEN`, `COOKIE_SECURE=true`, `TRUSTED_PROXY_CIDRS` in production, and confirm `/readyz` reports `worker: ok`. *(documented and exercised)*
+6. ~~Ship M9 configuration hardening (`R-09`, `R-13`, `R-14`, CSRF on refresh).~~ **done (`R-09` closed in M10).**

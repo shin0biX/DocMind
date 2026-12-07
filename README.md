@@ -45,6 +45,32 @@ make up        # docker compose up -d --build
 - API: http://localhost:8000 (`/healthz`, `/readyz`)
 - Web: http://localhost:5173
 
+### Deploying the stack
+
+M10 ran this path end to end on Docker 29.5 + Compose 5.8 and recorded the evidence in [docs/m10-compose-verification.md](docs/m10-compose-verification.md).
+
+```bash
+cp .env.example .env            # set JWT_SECRET, provider keys, COOKIE_SECURE=true in production
+make up                         # docker compose up -d --build
+docker compose ps               # all services healthy
+curl -fsS localhost:8000/readyz # status ready, worker ok
+```
+
+**TLS**: terminate at the bundled nginx (`frontend/nginx.conf`) or your own proxy. Cookies are `Secure` when `COOKIE_SECURE=true`; refresh/logout require a CSRF token from the `csrf_token` cookie in `X-CSRF-Token`. Set `CORS_ORIGINS` to the exact public origin(s) — production refuses a wildcard. Verified locally with a self-signed CA: [docs/m10-tls-proxy-verification.md](docs/m10-tls-proxy-verification.md).
+
+**Backups** (nightly, encrypted, verified by a real restore):
+
+```bash
+BACKUP_DIR=/srv/recto/backups BACKUP_KEY_FILE=/etc/recto/backup.key \
+  scripts/backup_deploy.sh                       # pg_dump + object volume + sha256 manifest
+BACKUP_DIR=... BACKUP_KEY_FILE=... scripts/install_backup_schedule.sh  # launchd (macOS) or systemd timer (Linux)
+scripts/restore_deploy.sh <backup-dir> recto_restore /srv/restored-storage
+```
+
+Set `BACKUP_REMOTE=<rclone remote:path>` and `BACKUP_REQUIRE_OFFSITE=1` once an off-host destination exists — the run then fails if the copy does not happen. Until that destination is configured, there is no off-host copy and the 24 h RPO is not met.
+
+**Operations**: [docs/m10-operations-runbook.md](docs/m10-operations-runbook.md) covers startup/shutdown, upgrade, migration, worker recovery, storage reconciliation, secret rotation and incident response. Scrape `/metrics` on the API port (nginx returns 404 for it on the public site).
+
 ### Scanned and handwritten pages
 
 Pages with almost no text layer are rendered to images and transcribed by the configured vision model, so handwriting, stamps and photographed notes become searchable text. Only the pages that need it are sent, so digital PDFs cost nothing extra.

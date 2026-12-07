@@ -137,3 +137,19 @@ Full detail: [m8-production-audit.md](m8-production-audit.md), [m8-reliability-r
 ## Estimated effort
 
 M2 ≈ 3–4 days; M3 ≈ 3 days; M4 ≈ 2 days; M5 ≈ 1–2 days; M6 ≈ 2 days; M7 ≈ 4–5 days (mostly dataset authoring); M8 ≈ 2–3 days once a Docker host exists; M9 ≈ 1 day.
+
+---
+
+## M10 — Deployment verification and operational closure ✅ done (conditionally)
+
+| Finding | Work | Status |
+|---|---|---|
+| R-18 | Execute the Compose stack, TLS, full workflow, browser path | **done** — all evidenced in `docs/m10-*.md` |
+| R-09 | Throttle API-key `last_used_at` writes | **done** — 60 s interval, DB-clocked conditional update, 7 tests |
+| L-4 | nginx stale upstream after API recreate | **done** — Docker resolver + variable proxy_pass |
+| L-5 | Orphaned ingest after worker SIGKILL | **done** — stale-ingest reaper + startup sweep, 5 tests, live recovery verified |
+| L-6…L-9 | Backup/restore defects found by the drill | **done** — archive root, session termination, manifest self-hash, failure status |
+
+Remaining: off-host backup destination (owner/infra action), S3 object path,
+OCR in containers, browser file-picker upload, alerting on `/metrics` and
+backup age.
