@@ -18,10 +18,26 @@ function setAccessToken(token: string): void {
   }
 }
 
+// The refresh cookie is httpOnly, so the readable half of the double-submit pair
+// is this cookie. The server compares the header against the cookie it issued.
+function csrfToken(): string | null {
+  try {
+    if (typeof document === 'undefined') return null;
+    const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Refresh with the httpOnly refresh cookie so the same user (and their documents)
 // survive access-token expiry. Only fall back to a brand-new guest with no session.
 async function refreshGuestToken(): Promise<string> {
-  const refreshed = await fetch('/api/v1/auth/refresh', { method: 'POST' });
+  const csrf = csrfToken();
+  const refreshed = await fetch('/api/v1/auth/refresh', {
+    method: 'POST',
+    headers: csrf ? { 'X-CSRF-Token': csrf } : {},
+  });
   if (refreshed.ok) {
     const data = await refreshed.json() as { access_token: string };
     setAccessToken(data.access_token);
@@ -50,11 +66,13 @@ async function readErrorMessage(res: Response): Promise<string> {
 export async function api<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
   const token = getAccessToken();
   const isFormData = init?.body instanceof FormData;
+  const csrf = csrfToken();
   const res = await fetch(`/api/v1${path}`, {
     ...init,
     headers: {
       ...(init?.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
       ...init?.headers,
     },
   });
