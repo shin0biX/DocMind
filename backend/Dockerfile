@@ -11,9 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app
 
-COPY pyproject.toml ./
+COPY pyproject.toml uv.lock ./
 RUN pip install --no-cache-dir uv \
-    && uv export --no-dev --no-emit-project -o /tmp/req.txt \
+    && uv export --frozen --no-dev --no-emit-project -o /tmp/req.txt \
     && uv pip install --system --no-cache -r /tmp/req.txt \
     && rm -f /tmp/req.txt
 
