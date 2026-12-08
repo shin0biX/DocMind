@@ -62,12 +62,19 @@ curl -fsS localhost:8000/readyz # status ready, worker ok
 
 ```bash
 BACKUP_DIR=/srv/recto/backups BACKUP_KEY_FILE=/etc/recto/backup.key \
-  scripts/backup_deploy.sh                       # pg_dump + object volume + sha256 manifest
-BACKUP_DIR=... BACKUP_KEY_FILE=... scripts/install_backup_schedule.sh  # launchd (macOS) or systemd timer (Linux)
-scripts/restore_deploy.sh <backup-dir> recto_restore /srv/restored-storage
+BACKUP_S3_URI=s3://<bucket>/<prefix> BACKUP_S3_ENDPOINT_URL=https://… \
+BACKUP_S3_ACCESS_KEY=… BACKUP_S3_SECRET_KEY=… BACKUP_REQUIRE_OFFSITE=1 \
+  scripts/backup_deploy.sh                       # pg_dump + object volume + per-object sha256 + encrypted copy
+
+BACKUP_DIR=... BACKUP_KEY_FILE=... MONITOR=1 \
+  scripts/install_backup_schedule.sh             # daily backup + 15-min alerts (launchd / systemd)
+
+# prove the copy is restorable, from the copy itself
+BACKUP_DIR=... BACKUP_KEY_FILE=... STAMP=recto-YYYYMMDD-HHMMSS \
+BACKUP_S3_URI=s3://<bucket>/<prefix> scripts/restore_verify.sh
 ```
 
-Set `BACKUP_REMOTE=<rclone remote:path>` and `BACKUP_REQUIRE_OFFSITE=1` once an off-host destination exists — the run then fails if the copy does not happen. Until that destination is configured, there is no off-host copy and the 24 h RPO is not met.
+Every run re-downloads the uploaded artefacts and compares SHA-256 before it reports success, and `BACKUP_REQUIRE_OFFSITE=1` makes a missing copy fail the run (exit `3`). Set `BACKUP_S3_OBJECT_LOCK=1` to require a bucket that can enforce immutability. `scripts/monitor_alerts.py` watches backup age, off-site coverage, restore verification, readiness, worker heartbeat, stuck leases and disk, writing `alerts.json` and exiting non-zero on a critical alert. The transport and restore path are verified (`docs/m11-backup-offsite.md`); a genuinely remote bucket is still required before the 24 h RPO is met.
 
 **Operations**: [docs/m10-operations-runbook.md](docs/m10-operations-runbook.md) covers startup/shutdown, upgrade, migration, worker recovery, storage reconciliation, secret rotation and incident response. Scrape `/metrics` on the API port (nginx returns 404 for it on the public site).
 

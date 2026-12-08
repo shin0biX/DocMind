@@ -1,10 +1,10 @@
 # Recto — Production Readiness
 
-Status after **M10** (2026-12-07). `done` = verified by running; `partial` = implemented and exercised locally but not on the target infrastructure; `missing` = not implemented; `blocked` = needs an environment this machine does not have.
+Status after **M11** (2026-12-08). `done` = verified by running; `partial` = implemented and exercised locally but not on the target infrastructure; `missing` = not implemented; `blocked` = needs an environment this machine does not have.
 
-M10 detail: [preflight](m10-deployment-preflight.md), [Compose verification](m10-compose-verification.md), [TLS/proxy](m10-tls-proxy-verification.md), [production workflow](m10-production-workflow.md), [browser](m10-browser-verification.md), [backup automation](m10-backup-automation.md), [restore drill](m10-restore-drill.md), [API-key activity](m10-api-key-activity.md), [operations runbook](m10-operations-runbook.md). Earlier: [M8 production audit](m8-production-audit.md), [reliability report](m8-reliability-report.md), [security report](m8-security-report.md), [API-mode report](m8-api-e2e-report.md), [backup/restore](m8-backup-restore.md), [provider resilience](m8-cost-and-provider-resilience.md).
+M11 detail: [off-host backup and restore verification](m11-backup-offsite.md), [alerting](m11-alerting.md). M10 detail: [preflight](m10-deployment-preflight.md), [Compose verification](m10-compose-verification.md), [TLS/proxy](m10-tls-proxy-verification.md), [production workflow](m10-production-workflow.md), [browser](m10-browser-verification.md), [backup automation](m10-backup-automation.md), [restore drill](m10-restore-drill.md), [API-key activity](m10-api-key-activity.md), [operations runbook](m10-operations-runbook.md). Earlier: [M8 production audit](m8-production-audit.md), [reliability report](m8-reliability-report.md), [security report](m8-security-report.md), [API-mode report](m8-api-e2e-report.md), [backup/restore](m8-backup-restore.md), [provider resilience](m8-cost-and-provider-resilience.md).
 
-**Verdict: Conditionally Ready.** Deployment, TLS, the full workflow and a verified restore are now demonstrated on a real Compose stack. Scheduled off-host backups are **not** installed (no destination/credentials), so the 24 h RPO is not met; OCR and the browser file picker remain untested.
+**Verdict: Conditionally Ready.** Deployment, TLS, the full workflow and a verified restore are demonstrated on a real Compose stack. M11 added S3-compatible off-host transport with read-back verification, per-object integrity records, a restore that is verified from the remote copy (download → isolated restore → API download → citation check → ingest), alerting for backup/restore/runtime failures, and measured recovery times. What is still missing is the destination itself: the S3-compatible endpoint used for every check runs on this host, so **survival of host loss has not been demonstrated** and the 24 h RPO is only met once `BACKUP_S3_URI`/credentials point at a genuinely remote bucket. OCR and the browser file picker also remain untested.
 
 ## Deployment
 
@@ -20,7 +20,7 @@ M10 detail: [preflight](m10-deployment-preflight.md), [Compose verification](m10
 | CORS / CSP / security headers | done | enforced in config and nginx; `/metrics` 404 on the public proxy; self-signed cert `Strict-Transport-Security` present |
 | Persistent volumes | done | uploads survive restarts; backup archive + isolated restore reproduced byte-identical files |
 
-**Blocker statement (remaining):** production readiness still needs an off-host backup destination; everything else in the Compose path has been executed.
+**Blocker statement (remaining):** production readiness still needs a genuinely off-host backup destination (bucket + credentials, ideally with object lock); everything else in the Compose path has been executed.
 
 ## Backups and recovery
 
@@ -30,9 +30,14 @@ M10 detail: [preflight](m10-deployment-preflight.md), [Compose verification](m10
 | Manifest with sizes and SHA-256 | done |
 | Restore script with live-DB refusal | done |
 | Restore drill into a scratch database | **done in M8** — row counts identical, vector query and authenticated API request succeeded (126 users / 70 documents / 222 chunks / 258 messages / 71 files) |
-| Scheduled execution (cron/timer) | **done in M10** — daily 03:00 `launchd` agent + `systemd` units in `deploy/backup/`; scheduled run evidenced (`docs/m10-backup-automation.md`; off-host upload still unconfigured) |
-| Documented RPO / RTO | done — RPO 24 h, RTO 1 h (`docs/m8-backup-restore.md`) |
-| S3/MinIO object backup | missing — operator responsibility, warned by the script |
+| Scheduled execution (cron/timer) | **done in M10** — daily 03:00 `launchd` agent + `systemd` units in `deploy/backup/`; scheduled run evidenced (`docs/m10-backup-automation.md`) |
+| Documented RPO / RTO | **measured in M11** — RPO 24 h (daily schedule), RTO 23 s to service-ready and 44 s to back up 1.2 GiB / 309 objects on this host (`docs/m11-backup-offsite.md`) |
+| Off-host copy over S3 API (`boto3`) | **done against a local S3-compatible endpoint** — upload, size re-read, download and SHA-256 read-back on every run; `BACKUP_REQUIRE_OFFSITE=1` makes a missing copy exit 3 |
+| Genuine remote bucket | **blocked** — no destination or credentials were available; every check used an endpoint on this host |
+| Bucket versioning / object lock | partial — versioning requested and reported; object lock unsupported by the endpoint, so `BACKUP_S3_OBJECT_LOCK=1` fails rather than pretending immutability |
+| Per-object integrity (`manifest.objects`) | done — SHA-256 for every stored file, compared on restore |
+| Restore verified from the remote copy | **done** — remote download, checksums, isolated Postgres/Redis/API/worker, API file download hash match, grounded answer with resolved citations, post-restore ingest |
+| Failure modes (missing credentials, unreachable endpoint, corrupted artefact, interrupted upload, offsite required but unset) | **done** — each returns a non-zero exit and refuses to claim success |
 
 ## Monitoring and diagnostics
 
@@ -50,7 +55,7 @@ M10 detail: [preflight](m10-deployment-preflight.md), [Compose verification](m10
 | Provider/model configuration validation | **done in M9** — boot-time syntax, credential, URL, timeout and embedding-dimension checks; no startup network calls |
 | Error tracking (Sentry or equivalent) | missing |
 | Cost dashboards | partial (ledger + `/usage`; no dashboard) |
-| Dashboards/alerts provisioned | missing — rules suggested in the runbook, not deployed |
+| Dashboards/alerts provisioned | **done in M11** — `scripts/monitor_alerts.py` scheduled every 15 min (launchd/systemd), `alerts.json` + exit code + optional webhook/textfile, Prometheus rules in `deploy/monitoring/`; induced failures verified (`docs/m11-alerting.md`). No dashboard. |
 
 ## Reliability
 

@@ -1,15 +1,15 @@
 # Recto — Project Status (What's Done & What's Left)
 
-_Snapshot as of 2026-12-08 · synced through M10 (`e08ff28`) on `main`_
+_Snapshot as of 2026-12-08 · synced through M11 on `main`_
 
-**M10 verdict: Conditionally Ready.** The Compose stack was executed (5 services healthy, migrations `0011`, worker heartbeat), TLS/cookies/CSRF were verified through nginx with a local CA, the full workflow ran (15 questions, citation validity 100%, abstention 100%, median 19.1 s), a killed-worker ingest recovers automatically (`reap_stale_ingests`), and an encrypted backup was restored into an isolated instance with byte-identical files and working citations. Daily scheduled backups are installed (`launchd` on macOS; `systemd` units in `deploy/backup/`) and a scheduled run is evidenced (`docs/m10-*.md`). **Off-host backup destination** (`BACKUP_REMOTE` / S3 credentials) and browser file-picker upload / container OCR / public CA validation remain open.
+**M11 verdict: Conditionally Ready.** M10's Compose/TLS/workflow/restore evidence stands, and M11 closed the *mechanics* of off-host protection: encrypted backups are copied to any S3-compatible endpoint with `boto3`, every run re-downloads the copy and compares SHA-256 per artefact, each backup records a SHA-256 for every stored object, and a restore is verified *from the remote copy* (remote download → isolated Postgres/Redis/API/worker → API file download hash match → grounded answer with resolved citations → post-restore ingest). Recovery was measured on a 1.2 GiB / 309-object dataset: 44 s to back up, 23 s to service-ready. Alerting is scheduled every 15 min and was exercised against induced failures. **What is still missing is a destination that is actually somewhere else:** the S3-compatible endpoint used for all of it runs on this host, so host-loss survival is unproven and the 24 h RPO is unmet until a real bucket and credentials are configured. Browser file-picker upload, container OCR and public CA validation also remain open.
 
 ---
 
 ## Current Verification & Runtime Snapshot
 
 - **Backend lint (`ruff check backend evals scripts`):** Clean (`All checks passed!`, verified in M10 `e08ff28` & M7)
-- **Backend tests (`PYTHONPATH=backend uv run pytest -q`):** **366 passed, 1 skipped** (`test_claim_evals.py:59` skipped unless `RECTO_LIVE_VERIFY_EVAL=1`; zero Postgres/Redis skips — includes M8 `+35`, M9 `+118`, and M10 `+12` stale-ingest/API-key tests)
+- **Backend tests (`PYTHONPATH=backend uv run pytest -q`):** **382 passed, 1 skipped** (`test_claim_evals.py:59` skipped unless `RECTO_LIVE_VERIFY_EVAL=1`; zero Postgres/Redis skips — includes M8 `+35`, M9 `+118`, and M10 `+12` stale-ingest/API-key tests)
 - **CI eval regression gate (`evals/run_evals.py --mode offline --gate --baseline-json evals/baseline-m7-offline.json`):** Passed (exit `0`, `0` regressions across 125 questions)
 - **Frontend checks (`cd frontend && npm exec tsc -- --noEmit && npm run lint && npm test -- --run && npm run build`):** Clean (`tsc`, `eslint`, **17 passed** Vitest, `vite build`)
 - **Compose & TLS smoke (`M10`, `docs/m10-compose-verification.md`, `docs/m10-tls-proxy-verification.md`):** 5 services healthy under Colima Docker 29.5.2 + Compose 5.8.1; nginx variable-resolved `api` proxy, HTTP→HTTPS 301, local CA HTTPS 200, CSRF rotation, and TLS SSE verified
@@ -48,18 +48,23 @@ _Snapshot as of 2026-12-08 · synced through M10 (`e08ff28`) on `main`_
 
 ---
 
-## Uncommitted / In-Progress Working-Tree Changes (Not Yet Verified or Documented as Complete)
+## M11 — Off-host transport, verified restores and alerting
 
-The following post-M10 scripts currently exist uncommitted in the working tree (`M11` off-host backup & alerting automation) and have **not yet been executed, tested, or documented as finished**:
-- `scripts/backup_deploy.sh` (modified: adds per-object SHA-256 `objects.json` inventory and `BACKUP_S3_URI` -> `scripts/backup_s3.py` hook)
-- `scripts/backup_s3.py` (S3-compatible `boto3` upload/verify/list/prune/status transport with versioning & Object Lock checks)
-- `scripts/restore_verify.sh` (isolated `recto-m11-restore` verification script producing `restore-verify.json`)
-- `scripts/monitor_alerts.py` (health/readiness/backup-age/restore-verify/worker/stuck-lease/storage-GC/disk/5xx alerting CLI)
+Detail: [off-host backup and restore](docs/m11-backup-offsite.md) · [alerting](docs/m11-alerting.md).
+
+- **Off-host transport (`scripts/backup_s3.py`, `boto3`):** `upload | verify | download | list | prune | status` against any S3-compatible endpoint; versioning requested and object-lock support reported (`BACKUP_S3_OBJECT_LOCK=1` fails when absent); exit `3` for unavailable remote or missing credentials, `1` for integrity failure. `BACKUP_REQUIRE_OFFSITE=1` makes a run without a copy fail instead of warning.
+- **Read-back on every run:** artefacts are downloaded again and compared to the manifest; the run only succeeds when the copy is readable. Bucket versioning was enabled and the copy verified (`OFFSITE_PROTECTION` recorded in `last-success.json`).
+- **Per-object integrity:** `manifest.objects` / `objects.json` record a SHA-256 for every file in the storage volume — 309 objects in the measured run — so a restore proves byte identity, not row counts.
+- **Remote restore verification (`scripts/restore_verify.sh`):** downloads the stamp from the bucket, verifies checksums, restores into an isolated network/volumes (`recto-restore-*`, port `58011`), waits for `ready` with a live worker, compares each extracted object, fetches a document through the API and hashes it, asks a question and resolves its citations, checks conversation persistence/export, then uploads and ingests a new file. Result: `ok: true`, 71 s including a 55.6 s answer, 8 s to ready.
+- **Measured RPO/RTO:** 1.2 GiB / 309 objects → 44 s backup, 15 s restore, 23 s to service-ready. RPO remains the 24 h schedule interval.
+- **Failure modes executed:** missing credentials, unreachable endpoint, offsite required without a destination, corrupted remote artefact, missing artefact — each exits non-zero and refuses to report success; no traceback dumps.
+- **Alerting (`scripts/monitor_alerts.py`):** 18 checks (backup fresh/failed/offsite, restore status, API reachability/readiness/worker, stuck leases, GC backlog, disk-free, 5xx deltas, DB reachability), `alerts.json`, non-zero exit on critical, optional webhook and Prometheus textfile; installed as a 900 s launchd agent and systemd timer; `deploy/monitoring/recto.rules.yml` for Prometheus hosts. Induced `api_unreachable`, `ingest_stuck`, `storage_gc_backlog`, `backup_stale`, `backup_offsite_missing`, `backup_failed`, `restore_failed` all fired.
+- **Tests:** `backend/tests/test_backup_tooling.py` (16 tests) pins URI parsing, checksums, alert decisions, counter deltas and disk thresholds; full backend suite **382 passed, 1 skipped**.
 
 ---
 
 ## What's Left
 
-1. **Off-host backup execution & verification (`M10` open gate / in-progress scripts above):** Configure real `BACKUP_S3_URI` / `BACKUP_REMOTE` credentials and run + test `backup_s3.py`, `restore_verify.sh`, and `monitor_alerts.py` against a real off-host target so the 24 h RPO and automated alerting are proven end to end.
+1. **Genuinely off-host destination (the one remaining readiness blocker):** point `BACKUP_S3_URI` + credentials at a bucket on different hardware (object lock a bonus) and let the scheduled job run; the transport, verification and restore path are already exercised, so this is configuration plus one observed scheduled success, not new code.
 2. **Container S3/MinIO, container OCR & public CA validation:** Exercise `STORAGE_BACKEND=s3` in Compose, OCR inside containers, and production CA certificates + hosted error tracking/dashboard scraping.
 3. **Post-M7 evaluation & browser E2E items:** Benchmark paid cloud embeddings (`OPENAI_API_KEY` / `GEMINI_API_KEY`, unset locally), add format-aware gating if enabling `CrossEncoder` (`RERANKER=local`) on tabular files, expand `125 -> >=200` eval Q if completing the draft `R-17` target, and re-run automated Playwright E2E incl. file-picker upload and mobile viewports.
