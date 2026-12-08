@@ -14,7 +14,9 @@ Derived from [the engineering audit](engineering-audit.md). Ordered by risk to t
 | M6 | Retrieval/abstention calibration & multi-part coverage | R-04b, R-05 | **done** | M2 (for scoring), eval set | M |
 | M7 | Evaluation rebuild | R-17 | **done** | M1, M2 | L |
 | M8 | Production readiness, reliability and operations | R-18, M8-01…M8-14 | **done locally; container path blocked** | infra | L |
-| M9 | Security and configuration hardening | R-09, R-13, R-14, L-1…G-1 | **done** (R-09 deferred) | — | S |
+| M9 | Security and configuration hardening | R-09, R-13, R-14, L-1…G-1 | **done** (`R-09` closed in M10) | — | S |
+| M10 | Deployment verification and operational closure | R-18, R-09, L-4…L-9 | **done** (off-host destination open) | M8, M9 | M |
+| M11 | Off-host backup transport, verified restores and alerting | R-18 off-host/alerting | **done against local S3** (genuine remote bucket pending) | M10 | M |
 
 ---
 
@@ -150,6 +152,13 @@ M2 ≈ 3–4 days; M3 ≈ 3 days; M4 ≈ 2 days; M5 ≈ 1–2 days; M6 ≈ 2 day
 | L-5 | Orphaned ingest after worker SIGKILL | **done** — stale-ingest reaper + startup sweep, 5 tests, live recovery verified |
 | L-6…L-9 | Backup/restore defects found by the drill | **done** — archive root, session termination, manifest self-hash, failure status |
 
-Remaining: off-host backup destination (owner/infra action), S3 object path,
-OCR in containers, browser file-picker upload, alerting on `/metrics` and
-backup age.
+Remaining: genuinely remote off-host bucket credentials (`BACKUP_S3_URI` on separate hardware), `STORAGE_BACKEND=s3` runtime path, OCR in containers, browser file-picker upload, and hosted error tracking.
+
+## M11 — Off-host backup transport, verified restores and alerting ✅ done locally (remote bucket pending)
+
+Full detail: [m11-backup-offsite.md](m11-backup-offsite.md), [m11-alerting.md](m11-alerting.md).
+
+- **S3-compatible transport & read-back (`scripts/backup_s3.py`):** `upload | verify | download | list | prune | status` over `boto3`; requests versioning, inspects object lock (`BACKUP_S3_OBJECT_LOCK=1` fails when absent), re-downloads and verifies SHA-256 on every run, and fails with exit `3` on missing destination/credentials while keeping the local copy.
+- **Per-object integrity & remote restore drill (`scripts/restore_verify.sh`):** `manifest.objects` / `objects.json` record SHA-256 for every file (`309` objects in the `1.2 GiB` run); restores from the bucket download into isolated containers (`pg`, `redis`, `api`, live `worker`), verify every extracted object hash, check an API download hash, resolve grounded citations (`71 s` end-to-end; `44 s` backup, `15 s` restore, `23 s` to service-ready), and ingest a new file.
+- **Alerting (`scripts/monitor_alerts.py`):** 18 checks across backup age/failures/offsite, restore status, `/readyz`, `/metrics`, stuck leases, GC backlog, APFS free-bytes disk, and delta 5xx rate, scheduled every 15 min (`launchd` / `systemd`) with optional webhook/textfile output and Prometheus rules (`deploy/monitoring/recto.rules.yml`); `16` new tests (`test_backup_tooling.py`; full suite `382 passed, 1 skipped`).
+- **Remaining:** configure a genuinely off-host bucket on separate hardware (all checks ran against `127.0.0.1:59111`).

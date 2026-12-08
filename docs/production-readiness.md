@@ -88,8 +88,8 @@ M11 detail: [off-host backup and restore verification](m11-backup-offsite.md), [
 ## Launch checklist
 
 1. ~~Bring the Compose stack up on a Docker host; exercise health, migrations, TLS, worker restart and a full ingest → ask → export flow.~~ **done in M10.**
-2. ~~Install the nightly backup timer and run one drill.~~ Timer installed and drill done; **off-host copy still missing** — provision `BACKUP_REMOTE`, set `BACKUP_REQUIRE_OFFSITE=1`, prove a remote download against `manifest.json`.
+2. ~~Install the nightly backup timer, S3 off-host transport (`scripts/backup_s3.py`) and remote restore verification (`scripts/restore_verify.sh`).~~ All verified against a local S3-compatible endpoint (`docs/m11-backup-offsite.md`); **genuine remote destination still missing** — configure `BACKUP_S3_URI` + credentials on separate hardware (`BACKUP_S3_OBJECT_LOCK=1` recommended) and observe one scheduled off-host run.
 3. Configure a bucket snapshot policy if `STORAGE_BACKEND=s3`. *(missing; MinIO image unavailable from this host)*
-4. Wire error tracking and scrape `/metrics` with the suggested alert rules; add a backup-age alert (> 26 h) on `last-success.json`. *(missing)*
+4. ~~Add automated backup-age, restore-verify, readiness, worker and disk alerts (`scripts/monitor_alerts.py`).~~ **done in M11 (`docs/m11-alerting.md`)**; hosted error tracking (Sentry-equivalent) and live Prometheus scraping (`deploy/monitoring/recto.rules.yml`) remain optional operator wiring.
 5. Set `METRICS_TOKEN`, `COOKIE_SECURE=true`, `TRUSTED_PROXY_CIDRS` in production, and confirm `/readyz` reports `worker: ok`. *(documented and exercised)*
 6. ~~Ship M9 configuration hardening (`R-09`, `R-13`, `R-14`, CSRF on refresh).~~ **done (`R-09` closed in M10).**

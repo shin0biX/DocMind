@@ -23,7 +23,7 @@ _Snapshot as of 2026-12-08 · synced through M11 on `main`_
 
 ---
 
-## What's Done (Core App + Remediation M1–M10)
+## What's Done (Core App + Remediation M1–M11)
 
 ### 1. Core Architecture, Auth & Multi-Tenancy (`M5` + `M9` + `M10`)
 - **FastAPI + Postgres + pgvector + Redis + `arq`:** Async SQLAlchemy 2, 11 Alembic migrations (`0001`–`0011`, incl. deferrable cascades, encrypted user model settings, collections, password reset, email verification, `storage_gc`, and document processing leases), `pgvector` HNSW cosine + Postgres `tsvector` GIN search, and trusted-proxy CIDR-aware Redis rate limiting.
