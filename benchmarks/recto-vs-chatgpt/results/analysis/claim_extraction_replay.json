@@ -1,0 +1,537 @@
+{
+  "arms": {
+    "shared_conversation": {
+      "totals": {
+        "legacy": {
+          "sentences": 546,
+          "fragments": 19
+        },
+        "new": {
+          "sentences": 478,
+          "fragments": 10
+        },
+        "recorded_claims": 537
+      },
+      "changed_questions": [
+        {
+          "id": "Q01",
+          "recorded_claims": 0,
+          "legacy": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          },
+          "new": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          }
+        },
+        {
+          "id": "Q05",
+          "recorded_claims": 6,
+          "legacy": {
+            "sentences": 6,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "Dividend."
+            ]
+          },
+          "new": {
+            "sentences": 6,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "Dividend."
+            ]
+          }
+        },
+        {
+          "id": "Q09",
+          "recorded_claims": 29,
+          "legacy": {
+            "sentences": 30,
+            "markerless": 6,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "**Reported source contradictions (as provided):**"
+            ]
+          },
+          "new": {
+            "sentences": 26,
+            "markerless": 2,
+            "fragments": 0,
+            "delta_vs_recorded_claims": -3,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q10",
+          "recorded_claims": 44,
+          "legacy": {
+            "sentences": 44,
+            "markerless": 18,
+            "fragments": 4,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "**[c1] Tarnwell share of FY2026 cost of sales (Kestrelvale Group)**",
+              "**[c2] Combined share of the two largest suppliers by FY2026 spend**",
+              "**Conflicting figures reported in sources (reported, not resolved; different items/measures)**"
+            ]
+          },
+          "new": {
+            "sentences": 26,
+            "markerless": 4,
+            "fragments": 4,
+            "delta_vs_recorded_claims": -18,
+            "fragment_examples": [
+              "**[c1] Tarnwell share of FY2026 cost of sales (Kestrelvale Group)**",
+              "**[c2] Combined share of the two largest suppliers by FY2026 spend**",
+              "**Conflicting figures reported in sources (reported, not resolved; different items/measures)**"
+            ]
+          }
+        },
+        {
+          "id": "Q11",
+          "recorded_claims": 43,
+          "legacy": {
+            "sentences": 43,
+            "markerless": 16,
+            "fragments": 3,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "(conflicting evidence)**",
+              "**[c2] Approval route and documents that record it**",
+              "**Reported source contradictions (reported, not resolved)**"
+            ]
+          },
+          "new": {
+            "sentences": 27,
+            "markerless": 4,
+            "fragments": 3,
+            "delta_vs_recorded_claims": -16,
+            "fragment_examples": [
+              "(conflicting evidence)**",
+              "**[c2] Approval route and documents that record it**",
+              "**Reported source contradictions (reported, not resolved)**"
+            ]
+          }
+        },
+        {
+          "id": "Q13",
+          "recorded_claims": 24,
+          "legacy": {
+            "sentences": 24,
+            "markerless": 6,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "Conflict reported (p.",
+              "7 vs p."
+            ]
+          },
+          "new": {
+            "sentences": 18,
+            "markerless": 0,
+            "fragments": 0,
+            "delta_vs_recorded_claims": -6,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q15",
+          "recorded_claims": 18,
+          "legacy": {
+            "sentences": 20,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 2,
+            "fragment_examples": [
+              "**[c1] Does the supplier spend workbook reconcile to the income statement?**",
+              "**[c2] Which supplier accounted for the largest share of FY2026 spend?**"
+            ]
+          },
+          "new": {
+            "sentences": 18,
+            "markerless": 0,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q19",
+          "recorded_claims": 26,
+          "legacy": {
+            "sentences": 28,
+            "markerless": 3,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 2,
+            "fragment_examples": [
+              "**[c1] Which competitive-tender threshold applied (new contract signed 12 March 2026, estimated annual value \u00a3200,000)?*",
+              "**[c2] Does the answer change for the 2023 Tarnwell agreement?**"
+            ]
+          },
+          "new": {
+            "sentences": 26,
+            "markerless": 1,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q26",
+          "recorded_claims": 8,
+          "legacy": {
+            "sentences": 9,
+            "markerless": 3,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "**Conflicting/related source positions (reported, not resolved):**"
+            ]
+          },
+          "new": {
+            "sentences": 8,
+            "markerless": 2,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q33",
+          "recorded_claims": 35,
+          "legacy": {
+            "sentences": 36,
+            "markerless": 6,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "**Conflicting figures/positions in sources (reported as stated):**"
+            ]
+          },
+          "new": {
+            "sentences": 35,
+            "markerless": 5,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q35",
+          "recorded_claims": 12,
+          "legacy": {
+            "sentences": 12,
+            "markerless": 2,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "Dividend."
+            ]
+          },
+          "new": {
+            "sentences": 12,
+            "markerless": 2,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "Dividend."
+            ]
+          }
+        }
+      ]
+    },
+    "fresh_conversation": {
+      "totals": {
+        "legacy": {
+          "sentences": 308,
+          "fragments": 18
+        },
+        "new": {
+          "sentences": 287,
+          "fragments": 9
+        },
+        "recorded_claims": 296
+      },
+      "changed_questions": [
+        {
+          "id": "Q01",
+          "recorded_claims": 0,
+          "legacy": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          },
+          "new": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          }
+        },
+        {
+          "id": "Q05",
+          "recorded_claims": 17,
+          "legacy": {
+            "sentences": 17,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "**[c1] Ordinary shares in issue**",
+              "**[c2] Interim dividend per share paid in 2026**"
+            ]
+          },
+          "new": {
+            "sentences": 17,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "**[c1] Ordinary shares in issue**",
+              "**[c2] Interim dividend per share paid in 2026**"
+            ]
+          }
+        },
+        {
+          "id": "Q06",
+          "recorded_claims": 22,
+          "legacy": {
+            "sentences": 22,
+            "markerless": 5,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "3-4, p."
+            ]
+          },
+          "new": {
+            "sentences": 10,
+            "markerless": 0,
+            "fragments": 0,
+            "delta_vs_recorded_claims": -12,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q07",
+          "recorded_claims": 11,
+          "legacy": {
+            "sentences": 13,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 2,
+            "fragment_examples": [
+              "**[c1] FY2026 gross margin (full year vs interim figures):**",
+              "**[c2] Basis-point movement vs FY2025:**"
+            ]
+          },
+          "new": {
+            "sentences": 11,
+            "markerless": 0,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q11",
+          "recorded_claims": 19,
+          "legacy": {
+            "sentences": 20,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "**c1 \u2014 Permitted to keep buying single-source in 2026?**",
+              "**c2 \u2014 Approval route and documents that record it**"
+            ]
+          },
+          "new": {
+            "sentences": 19,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "**c2 \u2014 Approval route and documents that record it**"
+            ]
+          }
+        },
+        {
+          "id": "Q12",
+          "recorded_claims": 0,
+          "legacy": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          },
+          "new": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          }
+        },
+        {
+          "id": "Q13",
+          "recorded_claims": 18,
+          "legacy": {
+            "sentences": 18,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "**[c1] Whether the 2026 variation deed cap satisfies policy (critical components)**",
+              "**[c2] Relevant clause and figure (by source)**"
+            ]
+          },
+          "new": {
+            "sentences": 18,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": [
+              "**[c1] Whether the 2026 variation deed cap satisfies policy (critical components)**",
+              "**[c2] Relevant clause and figure (by source)**"
+            ]
+          }
+        },
+        {
+          "id": "Q16",
+          "recorded_claims": 12,
+          "legacy": {
+            "sentences": 14,
+            "markerless": 2,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 2,
+            "fragment_examples": [
+              "**[c1] Which figure applies, from what date?**",
+              "**[c2] Which document governs?**"
+            ]
+          },
+          "new": {
+            "sentences": 12,
+            "markerless": 0,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q18",
+          "recorded_claims": 0,
+          "legacy": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          },
+          "new": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          }
+        },
+        {
+          "id": "Q19",
+          "recorded_claims": 23,
+          "legacy": {
+            "sentences": 25,
+            "markerless": 3,
+            "fragments": 2,
+            "delta_vs_recorded_claims": 2,
+            "fragment_examples": [
+              "**[c1] Which competitive-tender threshold applied (new contract, 12 March 2026, \u00a3200,000)?**",
+              "**[c2] Does the answer change for the 2023 Tarnwell agreement?**"
+            ]
+          },
+          "new": {
+            "sentences": 23,
+            "markerless": 1,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q20",
+          "recorded_claims": 8,
+          "legacy": {
+            "sentences": 9,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "**Supporting/conflicting source positions (reported):**"
+            ]
+          },
+          "new": {
+            "sentences": 8,
+            "markerless": 0,
+            "fragments": 0,
+            "delta_vs_recorded_claims": 0,
+            "fragment_examples": []
+          }
+        },
+        {
+          "id": "Q30",
+          "recorded_claims": 0,
+          "legacy": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          },
+          "new": {
+            "sentences": 1,
+            "markerless": 1,
+            "fragments": 1,
+            "delta_vs_recorded_claims": 1,
+            "fragment_examples": [
+              "NOT FOUND IN THIS DOCUMENT"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

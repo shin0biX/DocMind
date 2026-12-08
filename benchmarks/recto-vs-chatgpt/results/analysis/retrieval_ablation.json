@@ -1,0 +1,90 @@
+{
+  "corpus_chunks": 329,
+  "questions": 35,
+  "questions_with_gold": 35,
+  "questions_without_gold": [],
+  "notes": "",
+  "configs": [
+    {
+      "config": "hybrid_semantic_rerank",
+      "answerable_questions": 35,
+      "hit_at_5": 0.7429,
+      "hit_at_12": 0.8,
+      "mrr_at_12": 0.6,
+      "median_query_ms": 171.25,
+      "p95_query_ms": 181.01
+    },
+    {
+      "config": "lexical",
+      "answerable_questions": 35,
+      "hit_at_5": 0.6571,
+      "hit_at_12": 0.8857,
+      "mrr_at_12": 0.5674,
+      "median_query_ms": 3.54,
+      "p95_query_ms": 4.53
+    },
+    {
+      "config": "hybrid_semantic_lex2",
+      "answerable_questions": 35,
+      "hit_at_5": 0.7143,
+      "hit_at_12": 0.8286,
+      "mrr_at_12": 0.529,
+      "median_query_ms": 0.01,
+      "p95_query_ms": 0.01
+    },
+    {
+      "config": "hybrid_semantic",
+      "answerable_questions": 35,
+      "hit_at_5": 0.7143,
+      "hit_at_12": 0.8286,
+      "mrr_at_12": 0.5041,
+      "median_query_ms": 0.02,
+      "p95_query_ms": 0.02
+    },
+    {
+      "config": "hybrid_hash_lex2",
+      "answerable_questions": 35,
+      "hit_at_5": 0.7714,
+      "hit_at_12": 0.7714,
+      "mrr_at_12": 0.4824,
+      "median_query_ms": 0.01,
+      "p95_query_ms": 0.01
+    },
+    {
+      "config": "hybrid_hash",
+      "answerable_questions": 35,
+      "hit_at_5": 0.7143,
+      "hit_at_12": 0.7714,
+      "mrr_at_12": 0.4212,
+      "median_query_ms": 0.02,
+      "p95_query_ms": 0.02
+    },
+    {
+      "config": "semantic_vector",
+      "answerable_questions": 35,
+      "hit_at_5": 0.6,
+      "hit_at_12": 0.7714,
+      "mrr_at_12": 0.4208,
+      "median_query_ms": 5.78,
+      "p95_query_ms": 6.88
+    },
+    {
+      "config": "hash_vector",
+      "answerable_questions": 35,
+      "hit_at_5": 0.5429,
+      "hit_at_12": 0.6571,
+      "mrr_at_12": 0.3143,
+      "median_query_ms": 0.57,
+      "p95_query_ms": 0.86
+    },
+    {
+      "config": "hybrid_hash_mmr",
+      "answerable_questions": 35,
+      "hit_at_5": 0.3714,
+      "hit_at_12": 0.6571,
+      "mrr_at_12": 0.2523,
+      "median_query_ms": 0.72,
+      "p95_query_ms": 0.76
+    }
+  ]
+}
