@@ -1,0 +1,126 @@
+{
+  "dataset_version": "holdout-2026-12",
+  "generation_seed": 20261209,
+  "documents": [
+    "Ardenne_Foods_Annual_Report_2026.pdf",
+    "Northgate_Logistics_MSA_2026.docx",
+    "Ardenne_Trading_Workbook_FY2026.xlsx",
+    "Q3_FY2026_Board_Pack.pptx"
+  ],
+  "questions": [
+    {
+      "id": "H01",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "Who signed the FY2026 audit report for Ardenne Foods plc, and when did the board approve the financial statements?"
+    },
+    {
+      "id": "H02",
+      "category": "numerical",
+      "difficulty": "medium",
+      "question": "What was Ardenne Foods plc revenue in FY2026 and how much did it grow?"
+    },
+    {
+      "id": "H03",
+      "category": "numerical",
+      "difficulty": "medium",
+      "question": "Using the trading workbook, what operating profit and operating margin did the group report?"
+    },
+    {
+      "id": "H04",
+      "category": "multi_page",
+      "difficulty": "medium",
+      "question": "Which product segment produced the most revenue, and what were the other two segments?"
+    },
+    {
+      "id": "H05",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "How much capital expenditure did the group incur, and what was the largest project?"
+    },
+    {
+      "id": "H06",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "What was net debt at the year end and how did it compare with the prior year?"
+    },
+    {
+      "id": "H07",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "What was the average number of employees during the year?"
+    },
+    {
+      "id": "H08",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "What final dividend per share did the board propose?"
+    },
+    {
+      "id": "H09",
+      "category": "multi_document",
+      "difficulty": "medium",
+      "question": "What is the liability cap under the Northgate agreement and which law governs it?"
+    },
+    {
+      "id": "H10",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "How much notice is required to terminate the Northgate agreement for convenience?"
+    },
+    {
+      "id": "H11",
+      "category": "numerical",
+      "difficulty": "hard",
+      "question": "How are Northgate charges reviewed each year, and what limits the increase?"
+    },
+    {
+      "id": "H12",
+      "category": "contradiction_version",
+      "difficulty": "hard",
+      "question": "The board pack and the annual report give different warehouse lease liabilities. Which figure governs and why?"
+    },
+    {
+      "id": "H13",
+      "category": "table",
+      "difficulty": "hard",
+      "question": "What did the annualised Q3 revenue run-rate exclude, and how much did that business contribute?"
+    },
+    {
+      "id": "H14",
+      "category": "multi_document",
+      "difficulty": "medium",
+      "question": "Does the revenue in the trading workbook agree with the annual report, and what do the three segments add up to?"
+    },
+    {
+      "id": "H15",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "question": "What average price per tonne of cocoa did Ardenne Foods pay in FY2026?"
+    },
+    {
+      "id": "H16",
+      "category": "unanswerable",
+      "difficulty": "easy",
+      "question": "Who is the company secretary of Ardenne Foods plc?"
+    },
+    {
+      "id": "H17",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "question": "What interest margin over SONIA applies to the group term loan?"
+    },
+    {
+      "id": "H18",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "question": "How many people were employed at the Bristol depot at 31 December 2026?"
+    },
+    {
+      "id": "H19",
+      "category": "misleading_premise",
+      "difficulty": "hard",
+      "question": "Why did Ardenne Foods close its Leeds factory in FY2026?"
+    }
+  ]
+}

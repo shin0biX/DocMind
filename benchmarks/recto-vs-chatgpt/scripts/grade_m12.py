@@ -131,11 +131,11 @@ def guessed_numeric(answer: str) -> set[float]:
     return numbers(answer)
 
 
-def load_metrics() -> dict[tuple[str, str], dict]:
-    """Retrieval/verification telemetry per (arm, question) from the frozen run."""
+def load_metrics(directory: Path | None = None) -> dict[tuple[str, str], dict]:
+    """Retrieval/verification telemetry per (arm, question) from the run."""
     import csv
 
-    path = ANSWERS_PATH.parent / "metrics.csv"
+    path = (directory or ANSWERS_PATH.parent) / "metrics.csv"
     if not path.exists():
         return {}
     out: dict[tuple[str, str], dict] = {}
@@ -318,9 +318,10 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--answers", default=str(ANSWERS_PATH))
     parser.add_argument("--out", default=str(OUT_DIR))
+    parser.add_argument("--key", default=str(KEY_PATH))
     args = parser.parse_args()
 
-    key = json.loads(KEY_PATH.read_text())
+    key = json.loads(Path(args.key).read_text())
     answers = json.loads(Path(args.answers).read_text())
     key_by_id = {q["id"]: q for q in key["questions"]}
     out_dir = Path(args.out)
@@ -334,10 +335,14 @@ def main() -> int:
     }
 
     for arm in arms:
+        if arm not in answers:
+            continue
         records = answers[arm]["questions"]
-        metrics = load_metrics()
+        metrics = load_metrics(Path(args.answers).parent)
         rows = []
         for record in records:
+            if record.get("skipped"):
+                continue
             key_entry = key_by_id.get(record["question_id"])
             if key_entry is None:
                 continue
@@ -375,6 +380,8 @@ def main() -> int:
     (out_dir / "failure_matrix.md").write_text(render_markdown(report, key_by_id))
 
     for arm in arms:
+        if arm not in report["arms"]:
+            continue
         summary = report["arms"][arm]
         print(arm, json.dumps({
             "verdicts": summary["verdict_counts"],
