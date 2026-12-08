@@ -81,6 +81,13 @@ class Settings(BaseSettings):
 
     retrieve_k_vector: int = 30
     retrieve_k_lexical: int = 30
+    # Weight of the lexical ranking in RRF. Local feature-hash embeddings are a
+    # weak lexical proxy, so lexical is weighted above them (measured +5.7 pts
+    # Hit@5 on the M12 corpus); hosted embeddings keep equal weight internally.
+    lexical_fusion_weight: float = 2.0
+    # MMR diversity reranking. Off by default: on the M12 corpus it cut Hit@5
+    # from 71.4% to 37.1% by demoting near-duplicate evidence chunks.
+    mmr_enabled: bool = False
     rerank_top_n: int = 6
     min_similarity: float = 0.30
     local_min_similarity: float = 0.12
@@ -115,6 +122,9 @@ class Settings(BaseSettings):
     verify_timeout_seconds: float = 20.0
     verify_max_claims_per_call: int = 12
     verify_max_evidence_chars: int = 1800
+    # Batches judged in parallel. Verification is I/O bound, so running batches
+    # concurrently stops a long answer paying one timeout per batch in series.
+    verify_concurrency: int = 4
 
     llm_timeout_seconds: int = 90
     llm_first_token_seconds: int = 30

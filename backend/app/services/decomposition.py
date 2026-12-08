@@ -224,19 +224,29 @@ def _default_evidence_required(sub_q: str, kind: ComponentKind) -> str:
 
 
 def _extract_doc_hints(text: str, document_names: Sequence[str]) -> list[str]:
+    """Files a question names explicitly; never inferred from loose keyword overlap.
+
+    The earlier rule matched a file when all words of its stem appeared anywhere
+    in the question. "Which audit firm signed the FY2026 financial statements"
+    therefore matched ``Financial_Statements_FY2026.xlsx`` (on "financial",
+    "statements", "fy2026") and pinned retrieval to a workbook that cannot hold
+    the auditor's name. Only a literal file/stem/phrase reference narrows scope.
+    """
     if not document_names:
         return []
-    low = text.lower()
+    low = " ".join(text.lower().split())
     hits: list[str] = []
     for name in document_names:
-        stem = name.rsplit(".", 1)[0].lower()
         name_low = name.lower()
-        tokens = [t for t in re.split(r"[^a-z0-9]+", stem) if len(t) >= 2]
-        if name_low in low or (stem and len(stem) >= 3 and re.search(rf"\b{re.escape(stem)}\b", low)):
+        stem = name.rsplit(".", 1)[0].lower()
+        stem_words = re.sub(r"[_\-.]+", " ", stem).strip()
+        if name_low in low:
             hits.append(name)
             continue
-        # Handle versioned filenames such as "msa_v1.pdf" / "msa v2" when referenced clearly.
-        if len(tokens) >= 2 and all(re.search(rf"\b{re.escape(t)}\b", low) for t in tokens):
+        if len(stem) >= 4 and re.search(rf"\b{re.escape(stem)}\b", low):
+            hits.append(name)
+            continue
+        if len(stem_words) >= 4 and re.search(rf"\b{re.escape(stem_words)}\b", low):
             hits.append(name)
     return hits
 

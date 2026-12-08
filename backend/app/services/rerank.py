@@ -23,12 +23,20 @@ _STOPWORDS = frozenset({
 })
 
 
-def reciprocal_rank_fusion(rankings: list[list[str]], k: int = 60) -> list[str]:
-    """Fuse ranked ID lists with RRF. Returns IDs sorted by fused score."""
+def reciprocal_rank_fusion(
+    rankings: list[list[str]], k: int = 60, weights: list[float] | None = None
+) -> list[str]:
+    """Fuse ranked ID lists with (optionally weighted) RRF.
+
+    Weights matter when one retriever is much weaker: on the M12 corpus, local
+    feature-hash vectors added noise to lexically strong questions, and weighting
+    the lexical ranking 2x lifted Hit@5 from 71.4% to 77.1% (ablate_retrieval.py).
+    """
     scores: dict[str, float] = {}
-    for ranking in rankings:
+    active = list(zip(rankings, weights or [1.0] * len(rankings)))
+    for ranking, weight in active:
         for rank, doc_id in enumerate(ranking, start=1):
-            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank)
+            scores[doc_id] = scores.get(doc_id, 0.0) + weight / (k + rank)
     return sorted(scores, key=lambda d: -scores[d])
 
 

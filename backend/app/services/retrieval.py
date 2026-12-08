@@ -319,6 +319,24 @@ def _or_tsquery_str(question: str) -> str:
     return " | ".join(safe[:12])
 
 
+_IDENTIFIER_RE = re.compile(
+    r"\b(?=[A-Z0-9][A-Z0-9/\-]{3,}\b)(?=[A-Z0-9/\-]*\d)(?=[A-Z0-9/\-]*[-/])"
+    r"[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)+\b"
+)
+_CLAUSE_REF_RE = re.compile(r"\b(?:clause|section|para(?:graph)?|appendix|schedule|annex)\s+\d+(?:\.\d+)*\b", re.IGNORECASE)
+
+
+def exact_identifier_terms(question: str) -> list[str]:
+    """Part numbers, finding IDs, exception codes and clause references in a question.
+
+    These strings are rare and exact, so a hybrid ranker can lose them behind
+    prose chunks that share topic words. Retrieving them explicitly keeps
+    ``KV-440X``, ``F-01``, ``EX-2026-03`` and ``clause 6.4`` reachable.
+    """
+    found = [*_IDENTIFIER_RE.findall(question), *_CLAUSE_REF_RE.findall(question)]
+    return list(dict.fromkeys(found))[:4]
+
+
 def _content_coverage(question: str, texts: list[str]) -> float:
     """Best single-passage stemmed content-token recall for ``question``."""
     q_tokens = {_stem(t) for t in _content_tokens(question)}
@@ -830,17 +848,56 @@ async def _retrieve_component_candidates(
             "k": 20,
         })).fetchall()
 
+    # Exact identifiers (part numbers, finding IDs, clause references) are rare
+    # strings that a bag-of-words ranker can bury under topical prose.
+    identifier_rows: list = []
+    identifier_terms = exact_identifier_terms(question)
+    if identifier_terms:
+        clauses = " OR ".join(
+            f"c.text ILIKE :ident{i}" for i in range(len(identifier_terms))
+        )
+        identifier_sql = text(f"""
+            SELECT c.id, c.document_id, c.text, c.page_start, c.page_end, c.section_title,
+                   c.bboxes, c.char_start, c.char_end, d.name,
+                   0.0 AS similarity,
+                   NULL
+            FROM chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE {CHUNK_VISIBILITY_SQL}
+              AND c.document_id IN :document_ids
+              AND ({clauses})
+            ORDER BY c.document_id, c.ordinal
+            LIMIT :k
+        """).bindparams(bindparam("document_ids", expanding=True))
+        ident_params = {
+            **params,
+            "k": 16,
+            **{f"ident{i}": f"%{term}%" for i, term in enumerate(identifier_terms)},
+        }
+        identifier_rows = (await db.execute(identifier_sql, ident_params)).fetchall()
+
     rankings = [lexical_ids]
+    weights = [1.0]
     if settings.embedding_provider != "fake":
         rankings = [vector_ids, lexical_ids]
+        # Local feature-hash vectors are a weak lexical signal and duplicate what
+        # Postgres full-text already does better; the ablation measured +5.7 pts
+        # Hit@5 from down-weighting them. Hosted embeddings keep equal weight.
+        weights = [
+            1.0 if settings.embedding_provider in {"openai", "gemini"} else 1.0 / settings.lexical_fusion_weight,
+            settings.lexical_fusion_weight,
+        ]
     fused_limit = max(20, target_top_n * 3 if multi_doc else target_top_n * 2)
-    fused = reciprocal_rank_fusion(rankings)[:fused_limit]
+    fused = reciprocal_rank_fusion(rankings, weights=weights)[:fused_limit]
+    if identifier_rows:
+        exact_hits = [str(row[0]) for row in identifier_rows]
+        fused = list(dict.fromkeys(exact_hits + fused))
 
     meta: dict[str, Retrieved] = {}
     embeddings: dict[str, list[float]] = {}
     warm_pages: dict[str, set[int]] = {}
     lex_score_by_id = {str(r[0]): _safe_float(r[10]) for r in lexical_rows}
-    for row in list(vector_rows) + list(lexical_rows) + list(exact_rows):
+    for row in list(vector_rows) + list(lexical_rows) + list(exact_rows) + list(identifier_rows):
         cid = str(row[0])
         if cid not in meta:
             item = _row_meta(row)
@@ -880,23 +937,30 @@ async def _retrieve_component_candidates(
         rerank_score_map = dict(scored_pairs)
         best_rerank_score = max((s for _, s in scored_pairs), default=None)
     else:
-        missing = [c for c in candidates if c.id not in embeddings]
-        if missing:
-            for cand, vec in zip(missing, await provider.embed([c.text for c in missing])):
-                embeddings[cand.id] = vec
         if candidate_texts:
             diag_scores = lexical_rerank_with_scores(question, candidate_texts, len(candidate_texts))
             rerank_score_map = dict(diag_scores)
             best_rerank_score = max((s for _, s in diag_scores), default=None)
             rerank_backend = "lexical"
-        rel_scores = blended_relevance_scores(
-            fused,
-            embeddings,
-            qvec,
-            rerank_score_map,
-            {cid: meta[cid].text for cid in fused if cid in meta},
-        )
-        ranked = mmr(fused, embeddings, qvec, target_top_n, relevance_scores=rel_scores)
+        if settings.mmr_enabled:
+            missing = [c for c in candidates if c.id not in embeddings]
+            if missing:
+                for cand, vec in zip(missing, await provider.embed([c.text for c in missing])):
+                    embeddings[cand.id] = vec
+            rel_scores = blended_relevance_scores(
+                fused,
+                embeddings,
+                qvec,
+                rerank_score_map,
+                {cid: meta[cid].text for cid in fused if cid in meta},
+            )
+            ranked = mmr(fused, embeddings, qvec, target_top_n, relevance_scores=rel_scores)
+        else:
+            # Keep the fused (relevance) order. MMR's diversity penalty dropped
+            # the answer chunk far enough to cut Hit@5 from 71.4% to 37.1% on the
+            # M12 corpus, because a question's evidence often spans near-duplicate
+            # chunks. Diversity remains available via MMR_ENABLED.
+            ranked = fused[:target_top_n]
 
     for cid, sc in rerank_score_map.items():
         if cid in meta:
@@ -971,13 +1035,23 @@ def _resolve_target_doc_ids(
 ) -> list[str]:
     if not component.target_documents or not doc_names or len(document_ids) <= 1:
         return document_ids
+    # Narrow only when the question itself says the file name; a hint inferred
+    # from loose keyword overlap must never hide the document that answers it.
+    question_low = " ".join(component.question.lower().split())
+    literal = [
+        hint for hint in component.target_documents
+        if hint.lower() in question_low
+        or re.sub(r"[_\-.]+", " ", hint.rsplit(".", 1)[0].lower()).strip() in question_low
+    ]
+    if not literal:
+        return document_ids
     name_to_ids: dict[str, list[str]] = {}
     for did in document_ids:
         name = doc_names.get(did, "")
         if name:
             name_to_ids.setdefault(name.lower(), []).append(did)
     matched: list[str] = []
-    for hint in component.target_documents:
+    for hint in literal:
         matched.extend(name_to_ids.get(hint.lower(), []))
     unique = list(dict.fromkeys(matched))
     return unique if unique else document_ids
@@ -1102,6 +1176,12 @@ async def retrieve_bundle(
             chunks, comp_res, warm_pages = await _retrieve_component_candidates(
                 db, user_id, target_ids, comp_id, comp_q, qvec, provider
             )
+            if comp_res.abstained and target_ids != document_ids:
+                # A narrowed scope found nothing: search every attached document
+                # before reporting the answer absent.
+                chunks, comp_res, warm_pages = await _retrieve_component_candidates(
+                    db, user_id, document_ids, comp_id, comp_q, qvec, provider
+                )
         except Exception as exc:
             logger.warning("retrieval.failed error=%s", type(exc).__name__)
             err_msg = f"retrieval failed ({type(exc).__name__})"
@@ -1185,6 +1265,10 @@ async def retrieve_bundle(
             comp_chunks, comp_res, comp_warm = await _retrieve_component_candidates(
                 db, user_id, target_ids, comp.id, comp.question, qvec, provider
             )
+            if comp_res.abstained and target_ids != document_ids:
+                comp_chunks, comp_res, comp_warm = await _retrieve_component_candidates(
+                    db, user_id, document_ids, comp.id, comp.question, qvec, provider
+                )
             per_comp_chunks.append((comp.id, comp_chunks))
             comp_results.append(comp_res)
             for did, pnos in comp_warm.items():

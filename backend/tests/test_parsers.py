@@ -175,7 +175,9 @@ def test_xlsx_parsing_creates_markdown_tables(tmp_path):
     assert mime.endswith("spreadsheetml.sheet")
     pages = parse_document(str(path), mime)
     assert "## Sheet: Budget" in pages[0].text
-    assert "| Server | 1200 |" in pages[0].text
+    # Cells keep their A1 references so a citation can point at the exact cell.
+    assert "A2 Server" in pages[0].text
+    assert "B2 1200" in pages[0].text
 
 
 def test_markdown_csv_json_html_rtf_yaml_parsing(tmp_path):

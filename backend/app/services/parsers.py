@@ -341,11 +341,35 @@ def parse_pptx(path: str) -> list[PageText]:
     return pages or [PageText(page_no=1, text="")]
 
 
+def _cell_display(value, formula) -> str:
+    """One cell rendered as ``<reference> <value>`` markup.
+
+    A workbook cell can hold a formula, a cached result, or both. Keeping the
+    formula and its computed value means a derived figure stays quotable (the
+    value) while remaining explainable (the formula), and an uncached formula is
+    not silently read as an empty cell.
+    """
+    formula_text = str(formula).strip() if isinstance(formula, str) and formula.startswith("=") else ""
+    if value is None and not formula_text:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    rendered = "" if value is None else str(value)
+    if formula_text:
+        return f"{formula_text} → {rendered}" if rendered else formula_text
+    return rendered
+
+
 def parse_xlsx(path: str) -> list[PageText]:
     from app.services.sandbox import DocumentRejected
     from openpyxl import load_workbook
+    from openpyxl.utils import get_column_letter
 
+    # Two passes: cached values (data_only) and formulas. Without the formula
+    # pass, a workbook written programmatically reports every formula cell as
+    # None, so "operating profit" looked blank and no cell reference existed.
     wb = load_workbook(path, read_only=True, data_only=True)
+    wb_formula = load_workbook(path, read_only=True, data_only=False)
     blocks: list[str] = []
     try:
         if len(wb.worksheets) > settings.max_xlsx_sheets:
@@ -354,36 +378,60 @@ def parse_xlsx(path: str) -> list[PageText]:
                 f"Workbook has {len(wb.worksheets)} sheets; the limit is {settings.max_xlsx_sheets}",
             )
         total_cells = 0
-        for sheet in wb.worksheets:
+        for index, sheet in enumerate(wb.worksheets):
+            formula_sheet = (
+                wb_formula.worksheets[index]
+                if index < len(wb_formula.worksheets)
+                else None
+            )
             blocks.append(f"## Sheet: {sheet.title}")
+            value_rows = list(sheet.iter_rows())
+            formula_rows = list(formula_sheet.iter_rows()) if formula_sheet else []
+            if len(value_rows) > settings.max_xlsx_rows_per_sheet:
+                raise DocumentRejected(
+                    "xlsx_rows",
+                    f"Sheet '{sheet.title}' exceeds {settings.max_xlsx_rows_per_sheet} rows",
+                )
             rows: list[list[str]] = []
-            for row_no, row in enumerate(sheet.iter_rows(values_only=True), start=1):
-                if row_no > settings.max_xlsx_rows_per_sheet:
-                    raise DocumentRejected(
-                        "xlsx_rows",
-                        f"Sheet '{sheet.title}' exceeds {settings.max_xlsx_rows_per_sheet} rows",
+            for row_no, row in enumerate(value_rows, start=1):
+                formula_row = formula_rows[row_no - 1] if row_no - 1 < len(formula_rows) else ()
+                cells: list[str] = [str(row_no)]
+                for col_no, cell in enumerate(row, start=1):
+                    total_cells += 1
+                    if total_cells > settings.max_xlsx_cells:
+                        raise DocumentRejected(
+                            "xlsx_cells",
+                            f"Workbook exceeds {settings.max_xlsx_cells} cells",
+                        )
+                    formula_cell = (
+                        formula_row[col_no - 1]
+                        if col_no - 1 < len(formula_row)
+                        else None
                     )
-                total_cells += len(row)
-                if total_cells > settings.max_xlsx_cells:
-                    raise DocumentRejected(
-                        "xlsx_cells",
-                        f"Workbook exceeds {settings.max_xlsx_cells} cells",
+                    display = _cell_display(
+                        cell.value,
+                        getattr(formula_cell, "value", None),
                     )
-                rows.append(["" if cell is None else str(cell) for cell in row])
+                    if display:
+                        cells.append(f"{cell.coordinate} {display}")
+                    else:
+                        cells.append("")
+                rows.append(cells)
+
+            width = max((len(r) for r in rows), default=1)
+            header = ["Row"] + [get_column_letter(i) for i in range(1, width)]
+            padded = [r + [""] * (width - len(r)) for r in rows]
             # Split very tall spreadsheets into 50-row table chunks so chunks stay bounded.
-            non_empty = [r for r in rows if any(c.strip() for c in r)]
+            non_empty = [r for r in padded if any(c.strip() for c in r[1:])]
             if not non_empty:
                 continue
-            header, body = non_empty[0], non_empty[1:]
-            if not body:
-                blocks.append(_markdown_table([header]))
-                continue
-            for start in range(0, len(body), 50):
-                table_md = _markdown_table([header, *body[start:start + 50]])
+            for start in range(0, len(non_empty), 50):
+                table_md = _markdown_table([header, *non_empty[start:start + 50]])
                 if table_md:
                     blocks.append(table_md)
     finally:
         wb.close()
+        wb_formula.close()
     return virtual_pages("\n\n".join(blocks))
 
 
