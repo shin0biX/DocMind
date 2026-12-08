@@ -341,13 +341,14 @@ def parse_pptx(path: str) -> list[PageText]:
     return pages or [PageText(page_no=1, text="")]
 
 
-def _cell_display(value, formula) -> str:
+def _cell_display(value, formula, computed=None, unsupported: str = "") -> str:
     """One cell rendered as ``<reference> <value>`` markup.
 
     A workbook cell can hold a formula, a cached result, or both. Keeping the
-    formula and its computed value means a derived figure stays quotable (the
-    value) while remaining explainable (the formula), and an uncached formula is
-    not silently read as an empty cell.
+    formula and its value means a derived figure stays quotable (the value) while
+    remaining explainable (the formula). A formula the file never cached is
+    evaluated when the function is supported, and otherwise marked as uncomputed
+    rather than silently read as an empty cell.
     """
     formula_text = str(formula).strip() if isinstance(formula, str) and formula.startswith("=") else ""
     if value is None and not formula_text:
@@ -356,7 +357,12 @@ def _cell_display(value, formula) -> str:
         value = int(value)
     rendered = "" if value is None else str(value)
     if formula_text:
-        return f"{formula_text} → {rendered}" if rendered else formula_text
+        if rendered:
+            return f"{formula_text} → {rendered}"
+        if computed is not None:
+            return f"{formula_text} → {computed} (computed)"
+        reason = f" [{unsupported}]" if unsupported else " [uncomputed]"
+        return f"{formula_text}{reason}"
     return rendered
 
 
@@ -387,6 +393,21 @@ def parse_xlsx(path: str) -> list[PageText]:
             blocks.append(f"## Sheet: {sheet.title}")
             value_rows = list(sheet.iter_rows())
             formula_rows = list(formula_sheet.iter_rows()) if formula_sheet else []
+            from app.services.formula import evaluate_sheet
+
+            formulas = {
+                cell.coordinate: str(cell.value)
+                for row in formula_rows
+                for cell in row
+                if isinstance(cell.value, str) and cell.value.startswith("=")
+            }
+            cached = {
+                cell.coordinate: cell.value
+                for row in value_rows
+                for cell in row
+                if cell.value is not None
+            }
+            evaluation = evaluate_sheet(formulas, cached) if formulas else None
             if len(value_rows) > settings.max_xlsx_rows_per_sheet:
                 raise DocumentRejected(
                     "xlsx_rows",
@@ -408,9 +429,22 @@ def parse_xlsx(path: str) -> list[PageText]:
                         if col_no - 1 < len(formula_row)
                         else None
                     )
+                    formula_value = getattr(formula_cell, "value", None)
+                    # Read-only workbooks hand back EmptyCell for blank cells,
+                    # which has no coordinate; derive the reference instead.
+                    coordinate = f"{get_column_letter(col_no)}{row_no}"
+                    computed = None
+                    unsupported = ""
+                    if evaluation is not None and cell.value is None:
+                        if coordinate in evaluation.values:
+                            computed = evaluation.values[coordinate]
+                        elif coordinate in evaluation.unsupported:
+                            unsupported = f"unsupported: {evaluation.unsupported[coordinate]}"
                     display = _cell_display(
                         cell.value,
-                        getattr(formula_cell, "value", None),
+                        formula_value,
+                        computed,
+                        unsupported,
                     )
                     if display:
                         cells.append(f"{cell.coordinate} {display}")

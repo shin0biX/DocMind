@@ -8,6 +8,29 @@ from app.providers.llm import get_fast_llm_provider
 from app.providers.llm.base import LLMProvider
 from app.services.chunking import count_tokens
 
+# Constraints a rewrite must never drop: quoted strings, identifiers, amounts,
+# percentages and dates. A follow-up rewrite that loses "£1.2m" or "KV-440X"
+# silently changes the question, so the original is kept instead.
+_CONSTRAINT_RE = re.compile(
+    r'["\u201c][^"\u201d]{3,}["\u201d]'
+    r"|\b[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)+\b"
+    r"|\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b"
+    r"|[£$\u20ac]\s?\d[\d,.]*\s?(?:m|bn|k|million|billion)?"
+    r"|\b\d[\d,]*(?:\.\d+)?\s?%"
+    r"|\b(?:19|20)\d{2}\b",
+    re.IGNORECASE,
+)
+
+
+def _constraints(text: str) -> list[str]:
+    return [re.sub(r"\s+", " ", m.group(0)).strip().lower() for m in _CONSTRAINT_RE.finditer(text)]
+
+
+def preserves_constraints(original: str, rewritten: str) -> bool:
+    """True when the rewrite kept every number, amount, identifier and quote."""
+    low = re.sub(r"\s+", " ", rewritten).lower()
+    return all(item in low for item in _constraints(original))
+
 # A turn only needs rewriting when it depends on the previous turn. Rewriting a
 # standalone question costs a fast-model round trip (15-26 s on a free model)
 # and can replace precise wording with a vaguer paraphrase.
@@ -41,7 +64,9 @@ def needs_rewrite(question: str, history: list[dict] | None) -> bool:
 SYSTEM_PROMPT = (
     "You rewrite conversational follow-up questions into clear, standalone search queries. "
     "Use the recent conversation turns only to resolve pronouns, references, and omitted subjects. "
-    "Return ONLY the rewritten question as plain text — no quotes, no markdown fences, and no commentary. "
+    "Keep every number, date, amount, identifier and quoted phrase exactly as written; never replace "
+    "a specific value with a general word. Return ONLY the rewritten question as plain text — no "
+    "quotes, no markdown fences, and no commentary. "
     "If the question is already standalone, return it unchanged."
 )
 
@@ -58,6 +83,8 @@ def _clean_rewrite(raw: str, original: str) -> str:
         text = text[1:-1].strip()
     text = re.sub(r"\s+", " ", text).strip()
     if not text or len(text) > max(len(original) * 4, 400):
+        return original
+    if not preserves_constraints(original, text):
         return original
     return text
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -17,6 +18,7 @@ from app.services.rerank import (
     reciprocal_rank_fusion,
     rerank_candidates_with_scores,
 )
+from app.services.sufficiency import assess as assess_sufficiency
 from app.services.text_structure import is_answers_section
 from app.services.visibility import CHUNK_VISIBILITY_SQL
 from sqlalchemy import bindparam, text
@@ -64,6 +66,7 @@ class ComponentRetrievalResult:
     strict_lexical_hits: int = 0
     strong_lexical: bool = False
     content_coverage: float = 0.0
+    sufficiency: dict = field(default_factory=dict)
     contradictions: list[dict] = field(default_factory=list)
     chunk_ids: list[str] = field(default_factory=list)
     candidate_pages: list[int] = field(default_factory=list)
@@ -85,6 +88,7 @@ class ComponentRetrievalResult:
             "strict_lexical_hits": self.strict_lexical_hits,
             "strong_lexical": self.strong_lexical,
             "content_coverage": round(self.content_coverage, 4),
+            "sufficiency": dict(self.sufficiency),
             "contradictions": list(self.contradictions),
             "chunk_ids": list(self.chunk_ids),
             "candidate_pages": list(self.candidate_pages),
@@ -747,6 +751,45 @@ async def _sample_all_documents(
     return _sample_comprehensive_chunks(ordered_by_doc, token_counts, budget)
 
 
+_CORPUS_TEXT_CACHE: dict[tuple[str, ...], tuple[float, list[str]]] = {}
+_CORPUS_TEXT_TTL = 120.0
+
+
+async def _corpus_texts(
+    db: AsyncSession, user_id: str, document_ids: list[str]
+) -> list[str]:
+    """All chunk text of the target documents, cached briefly.
+
+    Sufficiency has to distinguish "this relation is nowhere in the documents"
+    from "retrieval picked weaker chunks" — only the whole document set can say
+    that. The corpus is immutable while a document is ready, so a short cache is
+    enough and keeps the extra query off the per-question hot path.
+    """
+    key = tuple(sorted(document_ids))
+    now = time.monotonic()
+    cached = _CORPUS_TEXT_CACHE.get(key)
+    if cached and now - cached[0] < _CORPUS_TEXT_TTL:
+        return cached[1]
+    rows = (
+        await db.execute(
+            text(
+                f"""
+                SELECT c.text FROM chunks c
+                JOIN documents d ON d.id = c.document_id
+                WHERE {CHUNK_VISIBILITY_SQL}
+                  AND c.document_id IN :document_ids
+                """
+            ).bindparams(bindparam("document_ids", expanding=True)),
+            {"uid": user_id, "document_ids": document_ids},
+        )
+    ).fetchall()
+    texts = [str(row[0]) for row in rows]
+    if len(_CORPUS_TEXT_CACHE) > 64:
+        _CORPUS_TEXT_CACHE.clear()
+    _CORPUS_TEXT_CACHE[key] = (now, texts)
+    return texts
+
+
 def _safe_float(value) -> float:
     try:
         num = float(value or 0.0)
@@ -1003,6 +1046,36 @@ async def _retrieve_component_candidates(
     by_id = {c.id: c for c in candidates}
     ordered_chunks = [by_id[cid] for cid in order if cid in by_id]
 
+    # Similarity and lexical scores said "this is about the subject". Whether the
+    # documents actually contain the relation that was asked for is a different
+    # question, answered from the text: named identifiers, absent concepts, and
+    # the coverage of the question by the evidence. Without this, an unanswerable
+    # question about a real supplier still retrieves five topical chunks and the
+    # model is asked a question the corpus never addresses.
+    if settings.evidence_sufficiency:
+        verdict = assess_sufficiency(
+            question,
+            [c.text for c in ordered_chunks],
+            corpus_texts=await _corpus_texts(db, user_id, document_ids),
+            min_coverage=settings.sufficiency_min_coverage,
+        )
+        if not verdict.sufficient:
+            return [], ComponentRetrievalResult(
+                component_id=component_id,
+                question=question,
+                abstained=True,
+                abstain_reason=verdict.reason or "insufficient evidence",
+                best_vector_score=best_similarity,
+                best_rerank_score=best_rerank_score,
+                rerank_backend=rerank_backend,
+                best_lexical_score=best_lexical_score,
+                strict_lexical_hits=len(strict_lex_ids),
+                strong_lexical=strong_lexical,
+                content_coverage=cov,
+                sufficiency=verdict.as_dict(),
+                candidate_pages=all_cand_pages,
+            ), warm_sorted
+
     conflicts = detect_source_contradictions(ordered_chunks, question)
     # Keep conflicting partner chunks in front if detected.
     if conflicts:
@@ -1023,6 +1096,7 @@ async def _retrieve_component_candidates(
         content_coverage=cov,
         contradictions=conflicts,
         chunk_ids=[c.id for c in ordered_chunks],
+        sufficiency=verdict.as_dict() if settings.evidence_sufficiency else {},
         candidate_pages=all_cand_pages,
     )
     return ordered_chunks, res, warm_sorted

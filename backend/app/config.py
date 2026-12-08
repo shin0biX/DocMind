@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     # MMR diversity reranking. Off by default: on the M12 corpus it cut Hit@5
     # from 71.4% to 37.1% by demoting near-duplicate evidence chunks.
     mmr_enabled: bool = False
+    # Judge whether the evidence can answer the question, not only whether it is
+    # on topic. Disable to restore score-only abstention.
+    evidence_sufficiency: bool = True
+    sufficiency_min_coverage: float = 0.35
     rerank_top_n: int = 6
     min_similarity: float = 0.30
     local_min_similarity: float = 0.12
