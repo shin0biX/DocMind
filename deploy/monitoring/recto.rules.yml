@@ -1,0 +1,57 @@
+# Prometheus rules for Recto. Optional: scripts/monitor_alerts.py covers hosts
+# without Prometheus. These assume:
+#   - node_exporter with --collector.textfile.directory pointing at the monitor's
+#     MONITOR_TEXTFILE_DIR (it writes recto_backup.prom),
+#   - an API scrape job exposing /metrics with METRICS_TOKEN as a bearer token.
+groups:
+  - name: recto-backup
+    rules:
+      - alert: RectoBackupStale
+        expr: time() - recto_backup_last_success_timestamp_seconds > 26 * 3600
+        for: 30m
+        labels: {severity: critical}
+        annotations:
+          summary: "Recto backup is older than 26 hours"
+          runbook: docs/m11-backup-offsite.md#failed-or-stale-backups
+
+      - alert: RectoBackupNotOffsite
+        expr: recto_backup_offsite_ok == 0
+        for: 1h
+        labels: {severity: critical}
+        annotations:
+          summary: "Latest Recto backup was not copied off-host"
+          runbook: docs/m11-backup-offsite.md#off-site-enforcement
+
+  - name: recto-runtime
+    rules:
+      - alert: RectoApiDown
+        expr: up{job="recto-api"} == 0
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Recto API is not scrapeable"
+
+      - alert: RectoErrorRateHigh
+        expr: |
+          sum(rate(recto_http_requests_total{status="5xx"}[10m]))
+            /
+          clamp_min(sum(rate(recto_http_requests_total[10m])), 0.001) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than 5% of API requests are 5xx"
+
+      - alert: RectoWorkerStalled
+        expr: time() - recto_worker_heartbeat_timestamp_seconds > 180
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Ingest worker heartbeat is stale"
+          runbook: docs/m11-operational-recovery.md#worker
+
+      - alert: RectoIngestStuck
+        expr: recto_documents_processing_stale > 0
+        for: 15m
+        labels: {severity: critical}
+        annotations:
+          summary: "A document has held a processing lease beyond the reaper window"

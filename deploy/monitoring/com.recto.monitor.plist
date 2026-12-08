@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rendered by scripts/install_backup_schedule.sh. Runs the health and
+     backup-age checks every 15 minutes; a non-zero exit marks the job failed
+     in launchd and the details land in alerts.json + the log below. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.recto.monitor</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>__SCRIPT__</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>BACKUP_DIR</key>
+    <string>__BACKUP_DIR__</string>
+    <key>MONITOR_API_BASE</key>
+    <string>http://127.0.0.1:58000</string>
+    <key>MONITOR_REQUIRE_OFFSITE</key>
+    <string>1</string>
+    <key>MONITOR_TEXTFILE_DIR</key>
+    <string>__BACKUP_DIR__/prom</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>900</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__BACKUP_DIR__/monitor.log</string>
+  <key>StandardErrorPath</key>
+  <string>__BACKUP_DIR__/monitor.err.log</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+</dict>
+</plist>

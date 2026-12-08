@@ -119,6 +119,31 @@ counts() {
 counts > "$TMP/counts.json"
 log "counts: $(cat "$TMP/counts.json")"
 
+# Per-object hashes let a restore on another host prove it reproduced the
+# documents, not merely that a tar extracted without error.
+docker run --rm \
+  -v "$STORAGE_VOLUME":/data:ro \
+  --entrypoint sh "$VOLUME_IMAGE" \
+  -c 'cd /data/storage 2>/dev/null && find . -type f -print0 | xargs -0 -r sha256sum || true' \
+  > "$TMP/object-hashes.txt"
+python3 - "$TMP/object-hashes.txt" "$TMP/objects.json" <<'PY'
+import json, sys
+src, dst = sys.argv[1:3]
+items = []
+for line in open(src, encoding="utf-8", errors="replace"):
+    line = line.rstrip("\n")
+    if not line.strip():
+        continue
+    digest, _, path = line.partition("  ")
+    key = path.lstrip("./")
+    if not key or len(digest) != 64:
+        continue
+    items.append({"key": key, "sha256": digest})
+json.dump(items, open(dst, "w"), indent=2)
+print(f"{len(items)} object hash(es) recorded")
+PY
+log "$(python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))), "object hashes")' "$TMP/objects.json")"
+
 # --- encryption at rest -------------------------------------------------------
 encrypt() {
   openssl enc -aes-256-cbc -salt -pbkdf2 -iter 200000 \
@@ -144,6 +169,7 @@ sha() {
   echo "  \"generated_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\","
   echo "  \"encrypted\": $([ "${BACKUP_NO_ENCRYPT:-0}" = "1" ] && echo false || echo true),"
   echo "  \"counts\": $(cat "$TMP/counts.json"),"
+  echo "  \"objects\": $(cat "$TMP/objects.json"),"
   echo "  \"artifacts\": ["
   first=1
   for f in "$TMP"/*; do
@@ -165,7 +191,23 @@ log "wrote $OUT"
 
 # --- off-host copy -----------------------------------------------------------
 OFFSITE="none"
-if [ -n "${BACKUP_REMOTE:-}" ]; then
+# S3-compatible transport (boto3, already a backend dependency). This is the
+# supported off-host path when rclone is not installed; R2/B2/MinIO/Storj all
+# speak it. Credentials are read from BACKUP_S3_* env vars only.
+if [ -n "${BACKUP_S3_URI:-}" ]; then
+  PY="python3"
+  python3 -c 'import boto3' 2>/dev/null || PY="uv run python"
+  if OUTS3="$(PYTHONPATH=backend $PY scripts/backup_s3.py upload "$OUT" --uri "$BACKUP_S3_URI" --keep "$KEEP" 2>&1)"; then
+    printf '%s\n' "$OUTS3" | sed 's/^/  /'
+    OFFSITE="$(printf '%s\n' "$OUTS3" | sed -n 's/^OFFSITE_URI=//p')"
+    log "off-host copy uploaded: $OFFSITE"
+  else
+    printf '%s\n' "$OUTS3" | sed 's/^/  /' >&2
+    fail "off-host S3 copy failed"
+    [ "${BACKUP_REQUIRE_OFFSITE:-0}" = "1" ] && { write_status 0 "offsite S3 copy failed"; exit 3; }
+  fi
+fi
+if [ "$OFFSITE" = "none" ] && [ -n "${BACKUP_REMOTE:-}" ]; then
   if command -v rclone >/dev/null; then
     if rclone copy "$OUT" "$BACKUP_REMOTE/$(basename "$OUT")" --checksum --immutable; then
       if rclone check "$OUT" "$BACKUP_REMOTE/$(basename "$OUT")" --one-way >/dev/null; then
@@ -183,9 +225,25 @@ if [ -n "${BACKUP_REMOTE:-}" ]; then
     fail "BACKUP_REMOTE is set but rclone is not installed"
     [ "${BACKUP_REQUIRE_OFFSITE:-0}" = "1" ] && { write_status 0 "rclone missing"; exit 3; }
   fi
-else
-  [ "${BACKUP_REQUIRE_OFFSITE:-0}" = "1" ] && { fail "BACKUP_REQUIRE_OFFSITE=1 but BACKUP_REMOTE is unset"; write_status 0 "no offsite destination"; exit 3; }
-  log "WARNING: no off-host destination configured (BACKUP_REMOTE unset); this copy is on the same host"
+elif [ "$OFFSITE" = "none" ]; then
+  [ "${BACKUP_REQUIRE_OFFSITE:-0}" = "1" ] && { fail "BACKUP_REQUIRE_OFFSITE=1 but BACKUP_S3_URI/BACKUP_REMOTE is unset"; write_status 0 "no offsite destination"; exit 3; }
+  log "WARNING: no off-host destination configured; this copy is on the same host"
+fi
+
+# A copy that cannot be read back is not a backup. Verify the remote artefacts
+# against the local manifest on every run (cheap at this size, and it turns a
+# silent corruption into a failed run).
+if [ "$OFFSITE" != "none" ] && [ "${OFFSITE#s3://}" != "$OFFSITE" ]; then
+  PY="python3"
+  python3 -c 'import boto3' 2>/dev/null || PY="uv run python"
+  if ! PYTHONPATH=backend $PY scripts/backup_s3.py verify "$OUT" --uri "$BACKUP_S3_URI" >/tmp/recto-offsite-verify.log 2>&1; then
+    sed 's/^/  /' /tmp/recto-offsite-verify.log >&2
+    fail "off-host verification failed (remote copy unreadable or corrupt)"
+    OFFSITE="$OFFSITE (unverified)"
+    [ "${BACKUP_REQUIRE_OFFSITE:-0}" = "1" ] && { write_status 0 "offsite verify failed"; exit 3; }
+  else
+    log "off-host verification passed (download + sha256)"
+  fi
 fi
 
 # --- retention ---------------------------------------------------------------

@@ -14,7 +14,16 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/.recto-backups}"
 BACKUP_KEEP="${BACKUP_KEEP:-7}"
 BACKUP_KEY_FILE="${BACKUP_KEY_FILE:-}"
-PYTHON="${PYTHON:-$(command -v python3 || true)}"
+# Prefer the project interpreter: the monitor needs 3.9-compatible syntax but a
+# deployment host's `python3` may lack other stdlib behaviour, and the backup
+# hooks import boto3 from the project venv.
+if [ -z "${PYTHON:-}" ]; then
+  if [ -x "$REPO_DIR/.venv/bin/python" ]; then
+    PYTHON="$REPO_DIR/.venv/bin/python"
+  else
+    PYTHON="$(command -v python3 || true)"
+  fi
+fi
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
@@ -37,6 +46,7 @@ for placeholder, value in {
     "__BACKUP_DIR__": backup_dir,
     "__BACKUP_KEEP__": keep,
     "__KEY_FILE__": key,
+    "__PYTHON__": sys.executable,
 }.items():
     text = text.replace(placeholder, value)
 open(dst, "w").write(text)
@@ -54,6 +64,14 @@ case "$(uname -s)" in
     target="$HOME/Library/LaunchAgents/com.recto.backup.plist"
     mkdir -p "$(dirname "$target")"
     render "$REPO_DIR/deploy/backup/com.recto.backup.plist" "$target" "$stage/backup_deploy.sh"
+    if [ "${MONITOR:-0}" = "1" ]; then
+      install -m 0755 "$REPO_DIR/scripts/monitor_alerts.py" "$stage/monitor_alerts.py"
+      monitor_target="$HOME/Library/LaunchAgents/com.recto.monitor.plist"
+      render "$REPO_DIR/deploy/monitoring/com.recto.monitor.plist" "$monitor_target" "$stage/monitor_alerts.py"
+      launchctl unload "$monitor_target" 2>/dev/null || true
+      launchctl load "$monitor_target"
+      log "installed launchd monitor: $monitor_target (every 900s)"
+    fi
     launchctl unload "$target" 2>/dev/null || true
     launchctl load "$target"
     log "installed launchd agent: $target (daily 03:00, logs in $BACKUP_DIR)"
@@ -66,6 +84,23 @@ case "$(uname -s)" in
     install -m 0755 "$REPO_DIR/scripts/backup_deploy.sh" "$stage/backup_deploy.sh"
     log "staged backup script: $stage/backup_deploy.sh"
     render "$REPO_DIR/deploy/backup/recto-backup.service" /etc/systemd/system/recto-backup.service "$stage/backup_deploy.sh"
+    if [ "${MONITOR:-0}" = "1" ]; then
+      install -m 0755 "$REPO_DIR/scripts/monitor_alerts.py" "$stage/monitor_alerts.py"
+      render "$REPO_DIR/deploy/monitoring/recto-monitor.service" /etc/systemd/system/recto-monitor.service "$stage/monitor_alerts.py"
+      install -m 0644 "$REPO_DIR/deploy/monitoring/recto-monitor.timer" /etc/systemd/system/recto-monitor.timer
+      if [ ! -f /etc/recto/monitor.env ]; then
+        umask 077
+        cat > /etc/recto/monitor.env <<EOF
+BACKUP_DIR=$BACKUP_DIR
+MONITOR_API_BASE=http://127.0.0.1:8000
+MONITOR_REQUIRE_OFFSITE=1
+# ALERT_WEBHOOK_URL=
+EOF
+      fi
+      systemctl daemon-reload
+      systemctl enable --now recto-monitor.timer
+      log "installed systemd monitor timer: recto-monitor.timer (every 15min)"
+    fi
     install -m 0644 "$REPO_DIR/deploy/backup/recto-backup.timer" /etc/systemd/system/recto-backup.timer
     mkdir -p /etc/recto
     if [ ! -f /etc/recto/backup.env ]; then

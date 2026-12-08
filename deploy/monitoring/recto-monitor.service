@@ -1,0 +1,14 @@
+[Unit]
+Description=Recto health and backup-age alerts
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/recto/monitor.env
+# Non-zero exit leaves the unit failed, which `systemctl --failed` and any
+# standard systemd alerting will pick up; alerts.json holds the detail.
+ExecStart=__PYTHON__ __SCRIPT__
+User=recto
+Group=recto
+Nice=10
