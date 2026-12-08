@@ -46,7 +46,7 @@ Asking an LLM about a 40-page contract or a 200-page report gives you plausible 
 - **History drawer** for past conversations (no permanent sidebar).
 - **API drawer** with ready-to-copy `curl` commands for upload, streaming chat and extraction.
 - **Settings** panel: light/dark/system theme, provider and model choice (open a per-user encrypted API key), live model discovery, separate chat / fast / vision-OCR models.
-- **Accounts**: email + password (argon2), JWT access token in memory plus an httpOnly refresh cookie, guest sessions that expire in 24 hours, email verification, password reset, and full account export / deletion. **API keys** are hashed at rest and shown once.
+- **Accounts**: email + password (argon2), JWT access token in memory plus an httpOnly refresh cookie protected by double-submit CSRF + Origin checks on refresh/logout, guest sessions that expire in 24 hours (with access-token & background job expiry checks), email verification, password reset, and full account export / deletion. **API keys** (`rc_…`, legacy `dm_…` accepted) are SHA-256 hashed at rest, management-throttled, and shown once.
 
 ---
 
@@ -91,7 +91,7 @@ Streaming uses SSE over POST with events for status, page heat, sources, tokens,
 
 **Chunking** is structure-aware: ~500 tokens with 50 overlap, split on paragraph then sentence boundaries (never mid-sentence), tables kept whole, headings promoted to section titles, and every chunk stores page range, character offsets and normalised bounding boxes. Embedding input carries a contextual header (`document name > section title`).
 
-**Data model:** users, api_keys, documents, doc_pages, chunks, conversations, conversation_documents, messages, extractions, summaries, collections, question_banks, question_bank_items, user_model_settings, storage_gc, usage_ledger — all UUID-keyed, all cascading on delete, one Alembic migration per milestone (ten so far).
+**Data model:** users, api_keys, documents, doc_pages, chunks, conversations, conversation_documents, messages, extractions, summaries, collections, question_banks, question_bank_items, user_model_settings, storage_gc, usage_ledger — all UUID-keyed, all cascading on delete, one Alembic migration per milestone (eleven so far, including `0011` per-document processing leases).
 
 ### Cost control
 Every LLM and embedding call is metered into `usage_ledger` and priced from `prices.json`; unknown models show a dash instead of a fake number. Daily caps (`USER_DAILY_COST_CAP_USD`, `GUEST_DAILY_COST_CAP_USD`) are checked before spending, and a breach returns `429 budget_exceeded`.
@@ -146,6 +146,6 @@ Local development without Docker runs the API, the arq worker and the Vite dev s
 
 ## 9. Known gaps
 
-- The production Docker/TLS path (`make up`) has not been validated on this machine — Docker is not installed locally, so the stack is exercised with local Postgres, Redis and Vite.
-- `scripts/repair_chunk_pages.py` exists for historical chunk page ranges; the canonical eval baseline is the offline run, because live providers are noisy.
-- Backups are manual (`make backup`); no cron or timer is installed.
+- **Off-host backups & S3 runtime path:** the Docker Compose stack, TLS termination, worker crash recovery (`reap_stale_ingests`), scheduled backups (`launchd`/`systemd`), and isolated restore drills were all verified in M10 (`docs/m10-*.md`), **but** off-host backup destinations, `STORAGE_BACKEND=s3` object backups, and container OCR still need live environment validation (S3/alerting scripts exist uncommitted in `scripts/` awaiting execution).
+- **Commercial cloud embeddings & CrossEncoder tabular calibration:** `OPENAI_API_KEY` and `GEMINI_API_KEY` remain unset locally (`MIN_SIMILARITY=0.30` cloud dense retrieval is unbenchmarked), and `RERANKER=local` (`ms-marco-MiniLM-L-6-v2`) exhibits negative logits on short key-value/XLSX tables (`docs/m7-evaluation-hardening.md`).
+- **Browser file-picker upload & Playwright E2E:** M10 ran a live browser pass and API-mode TLS suite, while full Playwright E2E (`frontend/e2e`) has not yet been re-run post-M6/M10.

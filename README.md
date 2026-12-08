@@ -28,7 +28,7 @@ flowchart LR
   WK --> P
 ```
 
-- **API**: FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic.
+- **API**: FastAPI, Pydantic v2, SQLAlchemy 2 async, Alembic (`0001`–`0011` incl. `storage_gc` and processing leases), token-gated `/metrics` + `/readyz` worker heartbeat.
 - **Database**: Postgres 16 + pgvector (HNSW cosine) + full-text search (tsvector/GIN).
 - **Jobs**: Redis + arq worker (state machine, retries, idempotent).
 - **Parsing**: PyMuPDF, pdfplumber, python-docx, python-pptx, openpyxl, olefile, tiktoken, optional vision/Tesseract OCR.
@@ -228,7 +228,7 @@ curl -L http://localhost:8000/api/v1/conversations/<CONV_ID>/export?format=pdf \
 
 Open **SETTINGS** from the Library or Workbench header (or `⌘K`) to choose **Light / Dark / System** theme (stored in `dm_theme`, or use the quick header toggle), switch between **OpenCode Go**, **Google Gemini**, **OpenAI**, **Anthropic Claude**, **Groq**, **Ollama**, or **Fake**, supply or change a per-user encrypted API key, fetch live models (`POST /api/v1/models/discover`), and configure separate **Chat**, **Fast**, and **Vision OCR** models cleanly (`GET/PUT/DELETE /api/v1/models/settings`).
 
-All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Auth uses a JWT access token (15 min, in memory) + refresh httpOnly cookie; API keys use `X-API-Key` and are hashed at rest.
+All routes are under `/api/v1`; errors use `{"error": {"code", "message"}}`. Auth uses a JWT access token (15 min, in memory) + refresh httpOnly cookie (CSRF-protected on refresh/logout); API keys (`rc_…`, legacy `dm_…` accepted) use `X-API-Key` and are SHA-256 hashed at rest.
 
 ## Security notes
 
@@ -259,4 +259,4 @@ Latest M7 benchmarks ([docs/m7-evaluation-hardening.md](docs/m7-evaluation-harde
 
 ## Status
 
-See [PROGRESS.md](PROGRESS.md) for milestone status and [DECISIONS.md](DECISIONS.md) for recorded implementation choices.
+See [PROGRESS.md](PROGRESS.md) for milestone status, [STATUS.md](STATUS.md) for the consolidated M1–M10 done/left snapshot, [docs/m10-operations-runbook.md](docs/m10-operations-runbook.md) for production operations, and [DECISIONS.md](DECISIONS.md) for recorded implementation choices.

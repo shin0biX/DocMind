@@ -1,5 +1,7 @@
 # Recto — Evaluation Report
 
+> **Historical M1/M2 snapshot:** Superseded by the M7 evaluation rebuild (`125` multi-format questions, `76` labelled claims, real `CrossEncoder` benchmark, `60`-Q live run, and CI regression gate) in [docs/m7-evaluation-hardening.md](m7-evaluation-hardening.md) and `evals/reports/m7-*.md`.
+
 ## 1. Current baseline (offline: `local` embeddings + `fake` LLM)
 
 From `evals/report.md` (30 questions, 3 synthetic documents, 9 unanswerable):

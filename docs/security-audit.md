@@ -48,7 +48,6 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 | `Secure` cookie in production | configurable (`COOKIE_SECURE`) | `_cookie_secure()` |
 | `SameSite` | `Lax` | `set_cookie` / `delete_cookie` |
 | Refresh rotation + reuse detection | `session_version` claim validated on refresh; incremented on logout/password change | `auth.py:274,307` |
-| CSRF | no token; `SameSite=Lax` + CORS allow-list + JSON-only bodies | mitigates, not eliminated |
 | Password reset | single-use token, TTL `PASSWORD_RESET_TTL_MINUTES` | `auth.py` |
 | Email verification | TTL `EMAIL_VERIFY_TTL_MINUTES` | `auth.py` |
 | Deleted account token invalidation | explicit user existence check per request | `deps.py` |
@@ -56,9 +55,9 @@ Every request resolves a `user_id` in `deps.get_current_user` (JWT bearer, `X-AP
 | Guest expiry before background provider calls | worker checks the session before a queued job spends money (M9) | `worker.py`, `test_m9_background.py` |
 | CSRF on cookie-authenticated mutations | double-submit `csrf_token` + Origin allow-list on refresh/logout (M9) | `routers/auth.py`, `test_m9_csrf.py` |
 | Metrics access control | constant-time token compare, boot-time token rules, proxy 404 (M9) | `main.py`, `config.py`, `test_m9_metrics.py` |
-| API keys | SHA-256 at rest, shown once, revocable | `api_keys.py` |
+| API keys | `rc_` prefix (legacy `dm_` accepted), SHA-256 at rest, management-throttled (`M9`), 60 s monotonic `last_used_at` (`M10`), revocable | `api_keys.py`, `deps.py` |
 
-**Findings:** no CSRF token on `POST /auth/refresh` (low, mitigated by Lax + CORS); API keys still use the legacy `dm_` prefix (R-13); `last_used_at` write-per-request (R-09).
+**Findings:** M9 closed `POST /auth/refresh` & `/logout` CSRF (`csrf_token` + `Origin` allow-list), `R-13` (`rc_` key prefix + management throttle), and boot-time provider checks; M10 closed `R-09` (60 s interval monotonic `last_used_at` writes). Remaining timing note `T-1` (argon2 short-circuit on unknown login email) is documented/accepted in `docs/m9-security-review.md`.
 
 ## 5. Automated security testing — coverage matrix
 

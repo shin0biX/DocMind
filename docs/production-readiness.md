@@ -30,7 +30,7 @@ M10 detail: [preflight](m10-deployment-preflight.md), [Compose verification](m10
 | Manifest with sizes and SHA-256 | done |
 | Restore script with live-DB refusal | done |
 | Restore drill into a scratch database | **done in M8** — row counts identical, vector query and authenticated API request succeeded (126 users / 70 documents / 222 chunks / 258 messages / 71 files) |
-| Scheduled execution (cron/timer) | missing |
+| Scheduled execution (cron/timer) | **done in M10** — daily 03:00 `launchd` agent + `systemd` units in `deploy/backup/`; scheduled run evidenced (`docs/m10-backup-automation.md`; off-host upload still unconfigured) |
 | Documented RPO / RTO | done — RPO 24 h, RTO 1 h (`docs/m8-backup-restore.md`) |
 | S3/MinIO object backup | missing — operator responsibility, warned by the script |
 
