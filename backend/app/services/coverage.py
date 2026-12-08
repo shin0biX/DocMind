@@ -317,10 +317,24 @@ def evaluate_coverage(
                 answered = False
                 reason = (res.abstain_reason if res and res.abstain_reason else "No relevant evidence in sources")
         elif any(c.status == "error" for c in f_checks):
-            status = "verification_failed"
-            answered = True
+            # A verifier timeout is infrastructure, not evidence. When other
+            # claims in the same component were verified, keep their support and
+            # report the unanswered remainder as partial; only a component with
+            # no verified claim at all is verification_failed.
             err_check = next(c for c in f_checks if c.status == "error")
-            reason = err_check.reason or "verification failed"
+            verified = [c for c in f_checks if c.status in {"supported", "partial"}]
+            if verified:
+                status = "partial"
+                answered = True
+                reason = (
+                    f"{len(verified)} claim(s) verified; "
+                    f"{sum(1 for c in f_checks if c.status == 'error')} unverified: "
+                    f"{err_check.reason or 'verification failed'}"
+                )
+            else:
+                status = "verification_failed"
+                answered = True
+                reason = err_check.reason or "verification failed"
         elif a_checks and not f_checks:
             status = "not_answerable"
             answered = False

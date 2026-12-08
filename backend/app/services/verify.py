@@ -23,6 +23,8 @@ contradictory passages that word overlap cannot.
 
 from __future__ import annotations
 
+import ast
+import operator
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -70,12 +72,15 @@ class ClaimCheck:
     token_coverage: float = 0.0
     missing_atoms: list[str] = field(default_factory=list)
     reason: str = ""
-    source: Literal["lexical", "entailment", "none"] = "lexical"
+    source: Literal["lexical", "entailment", "none", "quotation", "arithmetic"] = "lexical"
     # The cited text is kept for the entailment pass but never sent to clients.
     # Parts stay separate so the verifier can budget each cited chunk instead of
     # truncating the concatenation (which used to drop support near a chunk end).
     evidence: str = field(default="", repr=False)
     evidence_parts: list[str] = field(default_factory=list, repr=False)
+    # True when a deterministic check (verbatim quotation or arithmetic over
+    # cited operands) already settled the claim, so no model call is spent.
+    decided_deterministically: bool = False
 
     @property
     def supported(self) -> bool:
@@ -184,6 +189,163 @@ def _dates_present(claim_text: str, evidence: str) -> list[str]:
     return missing
 
 
+_SCALE = {"k": 1e3, "m": 1e6, "mm": 1e6, "bn": 1e9, "b": 1e9}
+_QUOTED_RE = re.compile(r"[\"“]([^\"”\n]{20,600})[\"”]")
+_MATH_ALLOWED = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Add, ast.Sub,
+                 ast.Mult, ast.Div, ast.USub, ast.UAdd, ast.Pow)
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+        ast.Div: operator.truediv, ast.Pow: operator.pow,
+        ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+def _normalise_for_match(text: str) -> str:
+    """Lower-case, punctuation-free form used for verbatim quotation matching."""
+    return re.sub(r"[^a-z0-9% ]+", " ", _normalise(text)).strip()
+
+
+def _quotation_support(claim_text: str, evidence: str) -> bool:
+    """True when a quoted span in the claim appears verbatim in the cited text.
+
+    A quotation copied from the page is entailed by that page; asking a model to
+    re-decide it only adds latency and false rejections.
+    """
+    evidence_norm = _normalise_for_match(evidence)
+    if not evidence_norm:
+        return False
+    for match in _QUOTED_RE.finditer(claim_text):
+        quote = _normalise_for_match(match.group(1))
+        words = quote.split()
+        if len(words) < 6:
+            continue
+        if quote in evidence_norm:
+            return True
+        # Tolerate a dropped ellipsis or a reflowed line break by checking an
+        # 8-word window of the quotation.
+        for start in range(max(1, len(words) - 8) + 1):
+            window = " ".join(words[start:start + 8])
+            if len(window) > 20 and window in evidence_norm:
+                return True
+    return False
+
+
+def _numeric_operand(token: str) -> float | None:
+    token = token.strip().replace(",", "").replace("£", "").replace("$", "").replace("€", "")
+    if not token:
+        return None
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(k|mm|m|bn|b)?", token, re.IGNORECASE)
+    if not match:
+        return None
+    value = float(match.group(1))
+    return value * _SCALE.get((match.group(2) or "").lower(), 1.0)
+
+
+def _sanitize_expression(text: str) -> str | None:
+    cleaned = (
+        text.replace("−", "-")
+        .replace("–", "-")
+        .replace("×", "*")
+        .replace("÷", "/")
+        .replace("£", "")
+        .replace("$", "")
+        .replace("€", "")
+        .replace(",", "")
+    )
+    # "1.2m" / "150k" cannot be evaluated by Python, so expand the unit suffix.
+    def expand(match: re.Match[str]) -> str:
+        value = float(match.group(1)) * _SCALE.get(match.group(2).lower(), 1.0)
+        return repr(value)
+
+    cleaned = re.sub(r"(\d+(?:\.\d+)?)\s*(k|mm|m|bn|b)\b", expand, cleaned, flags=re.IGNORECASE)
+    # Pence: "3.10p" is 0.031 pounds.
+    cleaned = re.sub(r"(\d+(?:\.\d+)?)\s*p\b", lambda m: repr(float(m.group(1)) / 100), cleaned)
+    if not re.fullmatch(r"[\d.\s+\-*/()]+", cleaned):
+        return None
+    return cleaned.strip() or None
+
+
+def _safe_eval(expression: str) -> float | None:
+    """Evaluate a numeric expression built only from arithmetic nodes."""
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return None
+    for node in ast.walk(tree):
+        if not isinstance(node, _MATH_ALLOWED):
+            return None
+    try:
+        return float(eval(compile(tree, "<verify>", "eval"), {"__builtins__": {}}, {}))
+    except Exception:
+        return None
+
+
+# Constants that appear in a formula itself rather than in the source: a
+# percentage base, days in a year, months in a year, unit conversions.
+_FORMULA_CONSTANTS = {1.0, 12.0, 100.0, 365.0, 366.0, 1000.0, 1e6}
+
+
+def _operands_grounded(expression: str, evidence: str) -> bool:
+    """Every operand of the derivation must appear in the cited text.
+
+    Requiring only *one* grounded operand let an invented input slip through
+    (50000 / 102880 × 365) because the denominator was in the page. All
+    non-constant operands must be grounded, so invented inputs never pass.
+    """
+    evidence_values: set[float] = set()
+    for raw in _numbers(evidence):
+        try:
+            evidence_values.add(round(float(raw), 6))
+        except ValueError:
+            continue
+    evidence_scaled = set(evidence_values)
+    for value in evidence_values:
+        for scale in (1e-3, 1e-6, 1e3, 1e6):
+            evidence_scaled.add(round(value * scale, 6))
+    operands = [round(float(raw), 6) for raw in re.findall(r"\d+(?:\.\d+)?", expression)]
+    if not operands:
+        return False
+    ungrounded = [
+        value for value in operands
+        if value not in _FORMULA_CONSTANTS and value not in evidence_scaled
+    ]
+    return not ungrounded
+
+
+def _arithmetic_support(claim_text: str, evidence: str) -> bool:
+    """True when the claim states an equation that holds over cited operands.
+
+    Derived figures (a growth rate, inventory days, a rebate) legitimately do not
+    appear in the source; rejecting them because the *result* is absent punishes
+    arithmetic the documents do support. The check requires both that the
+    expression evaluates to the stated result and that at least one operand is
+    present in the cited text, so invented inputs never pass.
+    """
+    for match in re.finditer(r"([\d(][^=\n]{0,160}?)\s*(?:=|equals|is)\s*([£$€]?\s*\d[\d,.]*\s*(?:%|p|k|m|bn)?)", claim_text):
+        left, right = match.group(1), match.group(2)
+        expression = _sanitize_expression(left)
+        if not expression or not re.search(r"[+\-*/]", expression):
+            continue
+        if len(re.findall(r"\d", expression)) < 2:
+            continue
+        computed = _safe_eval(expression)
+        if computed is None:
+            continue
+        stated_text = right.strip()
+        stated = _numeric_operand(stated_text.rstrip("%p"))
+        if stated is None:
+            continue
+        candidates = [stated]
+        if stated_text.rstrip().endswith("%"):
+            candidates.append(stated / 100)
+        if stated_text.rstrip().endswith("p"):
+            candidates.append(stated / 100)
+        tolerance = max(abs(computed) * 0.01, 0.011)
+        if not any(abs(computed - candidate) <= tolerance for candidate in candidates):
+            continue
+        if _operands_grounded(expression, evidence):
+            return True
+    return False
+
+
 def verify_claim(
     claim: str,
     evidence: str,
@@ -218,6 +380,21 @@ def verify_claim(
             missing_atoms.append(atom)
     missing_dates = _dates_present(claim_text, evidence_text)
     missing_atoms.extend(f"date:{d}" for d in missing_dates)
+
+    # Deterministic checks first: a verbatim quotation or an equation that holds
+    # over grounded operands is settled without a model call.
+    if _quotation_support(claim_text, evidence_text):
+        return ClaimCheck(
+            text=claim, status="supported", markers=resolved,
+            token_coverage=1.0, source="quotation", reason="verbatim quotation in cited source",
+            evidence=evidence, decided_deterministically=True,
+        )
+    if _arithmetic_support(claim_text, evidence_text):
+        return ClaimCheck(
+            text=claim, status="supported", markers=resolved,
+            token_coverage=1.0, source="arithmetic", reason="derived figure follows from cited operands",
+            evidence=evidence, decided_deterministically=True,
+        )
 
     token_coverage = _coverage(_content_tokens(claim_text), evidence_text)
 

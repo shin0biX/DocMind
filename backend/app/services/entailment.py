@@ -12,6 +12,7 @@ claim yields ``error`` for that claim, which is never counted as supported.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -95,7 +96,10 @@ def candidates(checks: Sequence[ClaimCheck]) -> list[ClaimCheck]:
     states a number or amount the cited text does not contain is a conclusive
     mismatch — the model must not be able to overrule it.
     """
-    return [c for c in checks if c.markers and c.evidence and not c.conclusive_mismatch]
+    return [
+        c for c in checks
+        if c.markers and c.evidence and not c.conclusive_mismatch and not c.decided_deterministically
+    ]
 
 
 def _claim_terms(text: str) -> set[str]:
@@ -225,16 +229,25 @@ async def _judge_batch(
     prompt_tokens = sum(count_tokens(message["content"]) for message in messages)
     run.calls += 1
     run.prompt_tokens += prompt_tokens
-    try:
-        raw = await wait_for(
-            provider.complete_json(messages, schema={"type": "object"}, temperature=0),
-            settings.verify_timeout_seconds,
-        )
-    except TimeoutError:
-        return _fail_batch(batch, f"verification timed out after {settings.verify_timeout_seconds:.0f}s")
-    except Exception as exc:  # provider outage, auth, rate limit, network
-        logger.warning("verify.call_failed error=%s claims=%d", type(exc).__name__, len(batch))
-        return _fail_batch(batch, f"verification failed ({type(exc).__name__})")
+    raw = None
+    last_error: str = ""
+    # One retry: a free or busy provider times out intermittently, and a single
+    # slow batch used to mark every claim in it as an infrastructure failure.
+    for _attempt in range(2):
+        try:
+            raw = await wait_for(
+                provider.complete_json(messages, schema={"type": "object"}, temperature=0),
+                settings.verify_timeout_seconds,
+            )
+            break
+        except TimeoutError:
+            last_error = f"verification timed out after {settings.verify_timeout_seconds:.0f}s"
+            continue
+        except Exception as exc:  # provider outage, auth, rate limit, network
+            logger.warning("verify.call_failed error=%s claims=%d", type(exc).__name__, len(batch))
+            return _fail_batch(batch, f"verification failed ({type(exc).__name__})")
+    if raw is None:
+        return _fail_batch(batch, last_error)
 
     run.completion_tokens += count_tokens(json.dumps(raw))
     try:
@@ -297,14 +310,31 @@ async def apply_entailment(
         unique.setdefault(key, []).append(check)
 
     size = max(1, settings.verify_max_claims_per_call)
-    for start in range(0, len(unique), size):
-        chunk = list(unique.values())[start:start + size]
+    clusters = list(unique.values())
+    batches: list[list[tuple[int, ClaimCheck]]] = []
+    batch_clusters: list[list[list[ClaimCheck]]] = []
+    for start in range(0, len(clusters), size):
+        chunk = clusters[start:start + size]
         batch: list[tuple[int, ClaimCheck]] = []
         for cluster in chunk:
             batch.append((len(batch) + 1, cluster[0]))
-        failures = await _judge_batch(batch, provider, run)
+        batches.append(batch)
+        batch_clusters.append(chunk)
+
+    # Verification is I/O bound: running batches sequentially made a 25-claim
+    # answer pay two timeouts back to back. Bounded concurrency keeps the same
+    # fail-closed verdicts while cutting wall latency to roughly one timeout.
+    concurrency = max(1, min(int(settings.verify_concurrency), len(batches) or 1))
+    semaphore = asyncio.Semaphore(concurrency)
+
+    async def run_batch(batch: list[tuple[int, ClaimCheck]]) -> int:
+        async with semaphore:
+            return await _judge_batch(batch, provider, run)
+
+    results = await asyncio.gather(*(run_batch(batch) for batch in batches))
+    for batch, cluster_group, failures in zip(batches, batch_clusters, results):
         run.failures += failures
-        for (item_id, judged), cluster in zip(batch, chunk):
+        for (_item_id, judged), cluster in zip(batch, cluster_group):
             for duplicate in cluster[1:]:
                 duplicate.status = judged.status
                 duplicate.source = judged.source

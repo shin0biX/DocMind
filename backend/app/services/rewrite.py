@@ -8,6 +8,36 @@ from app.providers.llm import get_fast_llm_provider
 from app.providers.llm.base import LLMProvider
 from app.services.chunking import count_tokens
 
+# A turn only needs rewriting when it depends on the previous turn. Rewriting a
+# standalone question costs a fast-model round trip (15-26 s on a free model)
+# and can replace precise wording with a vaguer paraphrase.
+_FOLLOWUP_START_RE = re.compile(
+    r"^\s*(?:and|also|plus|then|so|what\s+about|how\s+about|why|what\s+else|"
+    r"which\s+of\s+(?:these|those|them)|how\s+many\s+of\s+(?:these|those|them))\b",
+    re.IGNORECASE,
+)
+_ANAPHOR_START_RE = re.compile(
+    r"^\s*(?:it|its|this|that|these|those|they|them|their|he|she|his|her|"
+    r"the\s+former|the\s+latter|the\s+same|the\s+above)\b",
+    re.IGNORECASE,
+)
+_BARE_FOLLOWUP_RE = re.compile(
+    r"^\s*(?:why|how|really|source|more|details?|elaborate)\s*\??\s*$", re.IGNORECASE
+)
+
+
+def needs_rewrite(question: str, history: list[dict] | None) -> bool:
+    """True only when the question is clearly a follow-up that needs history."""
+    if not history:
+        return False
+    text = " ".join(question.split())
+    if _BARE_FOLLOWUP_RE.match(text):
+        return True
+    if _FOLLOWUP_START_RE.match(text) or _ANAPHOR_START_RE.match(text):
+        return True
+    return len(text.split()) <= 4
+
+
 SYSTEM_PROMPT = (
     "You rewrite conversational follow-up questions into clear, standalone search queries. "
     "Use the recent conversation turns only to resolve pronouns, references, and omitted subjects. "

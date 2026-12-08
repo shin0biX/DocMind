@@ -7,8 +7,14 @@ from dataclasses import dataclass
 MARKER_RE = re.compile(r"\[(\d+)\]")
 # A fragment that could still become a marker, e.g. "[", "[1", "[12".
 _PARTIAL_MARKER_RE = re.compile(r"\[\d{0,3}")
+# Dots that never end a sentence: titles, references ("p. 18", "cl. 5.1"),
+# initials ("P. Raghunathan"), month abbreviations, and numbered list markers.
 _ABBR_DOT_RE = re.compile(
-    r"\b(?:vs|No|Inc|Ltd|Corp|Co|Sec|Art|Para|Cl|Fig|Dr|Mr|Ms|Mrs|e\.g|i\.e|etc)\.",
+    r"\b(?:vs|No|Nos|Inc|Ltd|Corp|Co|Sec|Art|Arts|Para|Cl|Cls|Fig|Figs|Dr|Mr|Ms|Mrs|Prof|"
+    r"St|Ave|Vol|Ch|p|pp|approx|Dept|e\.g|i\.e|etc)\.(?=\s|$)"
+    r"|\b[A-Z]\.(?=\s+(?:[A-Z0-9]|de|van|von))"
+    r"|\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)"
+    r"|(?<=\n)[ \t]*\d{1,2}\.(?=\s+[A-Z])",
     re.IGNORECASE,
 )
 _STRUCTURAL_HEADER_RE = re.compile(
@@ -65,8 +71,33 @@ def split_sentences(answer: str) -> list[str]:
             cleaned = cleaned[leading.end():].strip()
             if not re.search(r"[A-Za-z0-9]", MARKER_RE.sub("", cleaned)):
                 continue
+        # A lower-case fragment continues the previous clause: it is a quotation
+        # breaking on an abbreviation this list does not know, or the tail of a
+        # list item. Keeping it with its sentence preserves the citation.
+        if sentences and not MARKER_RE.search(cleaned) and cleaned[:1].islower():
+            sentences[-1] = f"{sentences[-1]} {cleaned}".strip()
+            continue
         sentences.append(cleaned)
-    return sentences
+
+    # A numbered list label ("3. Dividend.") is a heading, not a claim. Merging
+    # it forward keeps it out of the grounding denominator while preserving the
+    # words it introduced.
+    merged: list[str] = []
+    carry = ""
+    for sentence in sentences:
+        if carry:
+            sentence = f"{carry} {sentence}".strip()
+            carry = ""
+        if (
+            not MARKER_RE.search(sentence)
+            and re.fullmatch(r"(?:\d{1,2}[.)]|[-*•])\s+[A-Za-z][\w /&-]{0,40}\.", sentence.strip())
+        ):
+            carry = sentence.strip()
+            continue
+        merged.append(sentence)
+    if carry:
+        merged.append(carry)
+    return merged
 
 
 def grounding(answer: str, valid_markers: set[int]) -> tuple[int, int]:
