@@ -159,7 +159,8 @@ export default function Ask({
   const [question, setQuestion] = useState('');
   const [showDocs, setShowDocs] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(true);
-  const isAbstain = answer.trim().toUpperCase() === 'NOT FOUND IN THIS DOCUMENT';
+  const proseAbstain = /^(not stated|not disclosed|not specified|not found|no mention|cannot be determined)/i.test(headline.trim());
+  const isAbstain = answer.trim().toUpperCase() === 'NOT FOUND IN THIS DOCUMENT' || proseAbstain;
   const isPipelineFailed =
     answerStatus === 'failed' && components.length > 0 && components.every((c) => c.status === 'failed');
   const multiSelected = selectedDocIds.length > 1;

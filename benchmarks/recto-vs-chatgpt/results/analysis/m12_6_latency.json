@@ -1,0 +1,51 @@
+{
+ "ttft_ms": {
+  "median": 25625.9,
+  "p95": 44259.5,
+  "n": 70
+ },
+ "pre_generation_ms": {
+  "median": 97.5,
+  "p95": 128.7,
+  "n": 70
+ },
+ "decompose_ms": {
+  "median": 0.0,
+  "p95": 0.2,
+  "n": 70
+ },
+ "rewrite_ms": {
+  "median": 0.0,
+  "p95": 0.0,
+  "n": 70
+ },
+ "retrieval_ms": {
+  "median": 58.9,
+  "p95": 95.0,
+  "n": 70
+ },
+ "generation_ms": {
+  "median": 668.5,
+  "p95": 3853.0,
+  "n": 70
+ },
+ "verification_ms": {
+  "median": 14.6,
+  "p95": 10161.9,
+  "n": 70
+ },
+ "total_wall_ms": {
+  "median": 28278.9,
+  "p95": 50888.1,
+  "n": 70
+ },
+ "server_total_ms": {
+  "median": 28261.0,
+  "p95": 50865,
+  "n": 70
+ },
+ "ttft_minus_pre_generation": {
+  "median": 25542.1,
+  "p95": 44146.5
+ }
+}

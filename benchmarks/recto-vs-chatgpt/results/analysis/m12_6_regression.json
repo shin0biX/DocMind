@@ -1,0 +1,608 @@
+{
+  "before": "benchmarks/recto-vs-chatgpt/results/recto",
+  "after": "benchmarks/recto-vs-chatgpt/results/recovery/m12-5-live-v2",
+  "lost": [
+    {
+      "arm": "fresh_conversation",
+      "id": "Q02",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 6,
+        "supported": 5,
+        "unsupported": 1,
+        "answer_chars": 672,
+        "sentences": 4,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "What are the maximum allowable working pressure and the full temperature range of the KV-440X?",
+        "answer": "HEADLINE: KV-440X pressure and temperature\n\n- **c1 (Maximum allowable working pressure):** The KV-440X maximum allowable working pressure (MAWP) is 40 bar at 20 \u00b0C [1][2][3]. Source [1] also shows derated MAWP by temperature for the KV-440X (40.0 bar at 30 \u00b0C, 38.2 bar at 80 \u00b0C, 34.0 bar at 120 \u00b0C, and 28.4 bar at 150 \u00b0C) [1]. Sources [5] and [7] do not state the KV-440X MAWP [5][7].\n\n- **c2 (Full temperature range):** The full temperature range of the KV-440X is 30 \u00b0C to 150 \u00b0C [1][2][3]. Source [6] notes KV-440X low-temperature impact testing but does not state the full temperature range [6]. Sources [4] and [8] do not state the KV-440X temperature range [4][8]."
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 2,
+        "supported": 1,
+        "unsupported": 1,
+        "answer_chars": 555,
+        "sentences": 0,
+        "numeric_match": false,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "What are the maximum allowable working pressure and the full temperature range of the KV-440X?",
+        "answer": "HEADLINE: 40 bar; range not stated\n\n- [c1] The KV-440X maximum allowable working pressure is 40 bar at 20 \u00b0C (Product_Technical_Specifications.pdf, page 3: \"The maximum allowable working pressure (MAWP) is 25 bar for the KV-440 and 40 bar for the KV-440X at 20 \u00b0C, derated as set out below.\") [1].\n- [c2] The full temperature range of the KV-440X is not stated in the specified sources (Supplier_Agreement_Revised_2026.docx, page 5 [2]; Q3_2026_Business_Review.pptx, page 4 [4] and page 12 [6]; FY2025_Annual_Report.pdf, pages 3\u20134 [8] and pages 4\u20135 [10])."
+      }
+    },
+    {
+      "arm": "fresh_conversation",
+      "id": "Q11",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 19,
+        "supported": 4,
+        "unsupported": 3,
+        "answer_chars": 4093,
+        "sentences": 18,
+        "numeric_match": true,
+        "coverage": 0.75,
+        "missed": [
+          "The exception was time-limited and lapsed/expired in mid-2026."
+        ],
+        "question": "Was Kestrelvale permitted to keep buying from Tarnwell Polymers on a single-source basis during 2026? Identify the approval route and the documents that record it.",
+        "answer": "HEADLINE: Partly permitted; records conflict\n\n**c1 \u2014 Permitted to keep buying single-source in 2026?**\n- Conflicting records: the Tarnwell agreement (estimated five-year value \u00a391.2m) was awarded as a single-source continuation on 1 March 2023 and had not been competitively tendered since 2019, while existing contracts were described as permitted to continue until the next renewal, extension, or material variation. [1]\n- The same audit finding treats the missing competitive tender as a high-risk deficiency and recommends a refreshed single-source business case and Audit Committee ratification before 31 March 2027, which indicates the continuation was not fully evidenced as compliant. [1]\n- The exception register records EX-2026-03 for Tarnwell single-source continuation (and sub-floor liability/cap) as approved by the Board and ratified by the Audit Committee on 7 May 2026, but expiring 30 June 2026 (lapsed/on deed). [3]\n- The 12 February 2026 board minutes record a request for EX-2026-03 to continue single-source supply from Tarnwell pending execution of the variation deed (and to retain a \u00a3250,000 liability cap below the \u00a3500,000 floor). [6]\n- The Q3 2026 business review shows Tarnwell spend of \u00a317.9m for nine months (17.2% of spend), confirming purchases occurred, but it does not state whether that continuation was permitted. [8]\n- The FY2025 annual report notes gaps in consistency of approval evidence for single-source awards and a remediation programme expected to complete by Q3 2026, but it does not state whether the Tarnwell 2026 continuation was permitted. [5]\n- Conclusion (conflicting): the sources support both that a single-source continuation was in place/approved ([1], [3], [6]) and that the relevant exception lapsed on 30 June 2026 with an unresolved contro"
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 6,
+        "supported": 2,
+        "unsupported": 3,
+        "answer_chars": 2153,
+        "sentences": 13,
+        "numeric_match": false,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "Was Kestrelvale permitted to keep buying from Tarnwell Polymers on a single-source basis during 2026? Identify the approval route and the documents that record it.",
+        "answer": "HEADLINE: Permitted until 30 Jun 2026\n\n- **[c1] Permitted during 2026 (single-source, Tarnwell Polymers):** Conflicting evidence. The exception register records EX-2026-03 (clauses 5.3 and 6.4, \u201cSingle-source continuation and sub-floor liability / cap, Tarnwell Polymers Ltd\u201d) as \u201cApproved by Board; ratified by Audit / Committee 7 May 2026\u201d, expiring \u201c30 Jun 2026 (lapsed / on deed)\u201d (Internal_Audit_Report_2026.pdf, p. 9) [11]. However, Internal Audit found the Tarnwell agreement (estimated five-year value \u00a391.2m, single-source continuation, not competitively tendered since 2019) had no refreshed business case and recommended Audit Committee ratification under clause 5.3 (Internal_Audit_Report_2026.pdf, p. 3) [9], and control C-02 (single-source/CFO approval and Audit Committee ratification) was \u201cPartially effective\u201d (1 exception in 8) (Internal_Audit_Report_2026.pdf, p. 6) [8]. The sources do not state whether a clause 5.3 single-source approval covered purchases after 30 June 2026; a variation deed was executed 18 June 2026 with revised terms applying from 1 July 2026 (Board_Meeting_Minutes_2026.docx, 16 July 2026 meeting, p. 3) [13].\n\n- **[c2] Approval route and recording documents:** Clause 5.3 requires \u201cwritten approval of the Chief Financial Officer and ratification by the Audit Committee at its next scheduled meeting\u201d for single-source awards with estimated annual value \u2265\u00a3150,000 (Procurement_and_Compliance_Policy.pdf, p. 3) [3], while Appendix B (PR-07) requires \u201cCFO approval; Audit Committee approval where the commitment exceeds \u00a3500,000\u201d (Procurement_and_Compliance_Policy.pdf, p. 7) [4] (conflicting routes/thresholds; the sources do not state which governs this Appendix B requirement). The single-source continuation is recorded as EX-2026-03 in the exception reg"
+      }
+    },
+    {
+      "arm": "fresh_conversation",
+      "id": "Q14",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 11,
+        "supported": 8,
+        "unsupported": 3,
+        "answer_chars": 2876,
+        "sentences": 8,
+        "numeric_match": true,
+        "coverage": 0.75,
+        "missed": [
+          "The two statements are consistent once timing is taken into account."
+        ],
+        "question": "The internal audit report says the supplier rebate had not been accrued, while the annual report recognises a rebate. Are these statements contradictory? Explain.",
+        "answer": "HEADLINE: Not contradictory; timing differs\n\n- **[c1] Are these statements contradictory?** No; the two statements are not contradictory [13][16]. The specified sources do not establish a contradiction: [1] shows FY2025 financial statements approved on 12 March 2026 but no rebate accrual [1]; [3] requires a slavery and human trafficking statement where required by section 54 of the Modern Slavery Act 2015, which is unrelated to rebate accrual [3]; [5] sets an original rebate of 0.5% of charges above \u00a312,000,000 payable within 60 days of the contract year end, but does not state accrual treatment [5]; [7] states the FY2026 workbook supports the audited financial statements but is not itself audited [7]; [9] notes the 2026 financial statements were scheduled for approval in March 2027 [9].\n\n- **[c2] Explain.** The internal audit reported that, at 30 September 2026, no rebate had been accrued in management accounts, with an expected rebate of \u00a3179,400 under the revised agreement [16]. The same audit records management\u2019s response that a monthly accrual was implemented from the November 2026 close and the full-year rebate of \u00a3179,400 was recognised in the draft 2026 financial statements [16]. The FY2026 annual report recognises \u00a3179,400 in cost of sales for the year ended 31 December 2026, and the auditor recalculated the entitlement under the revised agreement [13]. The revised agreement provides tiered rebates of 1.0% to 2.0% above \u00a315.0m annual invoiced value and quarterly review of the rebate position [14]. The specified sources for this component do not explain the timing difference: [2] concerns furnace capacity and does not address rebates [2]; [4] contains only a limitations/prohibited-service heading with no rebate detail [4]; [6] requires personal data processing o"
+      },
+      "after": {
+        "verdict": "partially_correct",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 3,
+        "supported": 1,
+        "unsupported": 2,
+        "answer_chars": 885,
+        "sentences": 5,
+        "numeric_match": true,
+        "coverage": 0.5,
+        "missed": [
+          "The audit finding relates to the position at 30 September 2026.",
+          "The two statements are consistent once timing is taken into account."
+        ],
+        "question": "The internal audit report says the supplier rebate had not been accrued, while the annual report recognises a rebate. Are these statements contradictory? Explain.",
+        "answer": "HEADLINE: Not contradictory\n\n- [c1] Not contradictory: the internal audit report states, \u201cAt 30 September 2026 the invoiced value was \u00a317.94m on an annualised basis and no rebate had been accrued in the management accounts\u201d (Internal_Audit_Report_2026.pdf, p. 3-4) [14], while the FY2026 annual report states, \u201cThe group recognised \u00a3179,400 in cost of sales for the year\u201d ended 31 December 2026 (FY2026_Annual_Report.pdf, p. 13) [6].\n- [c2] Explanation: the internal audit report explains the timing difference\u2014\u201cA monthly accrual was implemented from the November 2026 close. The full-year rebate of \u00a3179,400 has been recognised in the draft 2026 financial statements\u201d (Internal_Audit_Report_2026.pdf, p. 4) [14]\u2014which is consistent with the FY2026 year-end recognition (FY2026_Annual_Report.pdf, p. 13) [6]; sources [1], [3], [5], [7], and [9] do not state this rebate accrual timing."
+      }
+    },
+    {
+      "arm": "fresh_conversation",
+      "id": "Q19",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 23,
+        "supported": 0,
+        "unsupported": 4,
+        "answer_chars": 3754,
+        "sentences": 14,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "A new supplier contract was signed on 12 March 2026 with an estimated annual value of \u00a3200,000. Which competitive-tender threshold applied, and does the answer change for the 2023 Tarnwell agreement?",
+        "answer": "HEADLINE: \u00a3150,000 tender threshold\n\n**[c1] Which competitive-tender threshold applied (new contract, 12 March 2026, \u00a3200,000)?**\n- PRO-PR-004 v4.2 (effective 1 January 2026) requires that contracts with an estimated annual value of \u00a3150,000 or more be awarded following a competitive tender involving at least three suppliers, unless an exception is approved [7][15]. [15] records that v4.2 reduced the tender threshold and superseded v3.1 (effective 1 March 2023) [15].\n- The Board Minutes confirm v4.2 was in force since 1 January 2026 and that the tender threshold was \u00a3150,000 [5].\n- [1] contains the \u201cCompetitive tendering\u201d heading only and does not state the threshold amount [1]. [3] reports KPIs and does not state a tender threshold [3]. [9] provides glossary definitions but no tender threshold amount [9]. [11] defines \u201cEstimated annual value\u201d and \u201cSingle source\u201d but does not state the threshold figure [11].\n- Conclusion: For a new contract signed on 12 March 2026 with an estimated annual value of \u00a3200,000 (above \u00a3150,000), the \u00a3150,000 competitive-tender threshold applied [5][7][11][15].\n\n**Conflicting figures reported in sources (different provisions, not the same threshold):** The FY2026 Annual Report states the revised Tarnwell agreement uses rebate tiers above \u00a315.0m annual spend and raises the liability cap from \u00a3250,000 to \u00a3750,000 [4]. The Board Minutes, Internal Audit Report, and Procurement Policy state the competitive-tender threshold as \u00a3150,000 [5][6][7]. The sources do not state that \u00a315.0m or \u00a3250,000 is the competitive-tender threshold [4][5][6][7].\n\n**[c2] Does the answer change for the 2023 Tarnwell agreement?**\n- Original 2023 agreement: It commenced on 1 March 2023 and continued until 28 February 2028 unless terminated earlier [10]; its schedules (ch"
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 3,
+        "supported": 1,
+        "unsupported": 2,
+        "answer_chars": 1355,
+        "sentences": 1,
+        "numeric_match": false,
+        "coverage": 0.667,
+        "missed": [
+          "The \u00a3250,000 threshold belonged to superseded version 3.1."
+        ],
+        "question": "A new supplier contract was signed on 12 March 2026 with an estimated annual value of \u00a3200,000. Which competitive-tender threshold applied, and does the answer change for the 2023 Tarnwell agreement?",
+        "answer": "HEADLINE: \u00a3150,000 threshold applied\n\n- **[c1] Threshold (12 March 2026, \u00a3200,000):** Under PRO-PR-004 v4.2 (effective 1 January 2026), contracts with an estimated annual value of \u00a3150,000 or more must be awarded following a competitive tender involving at least three suppliers (Procurement_and_Compliance_Policy.pdf, p.2-3, cl.4.1) [1]; the board confirmed v4.2 was in force since 1 January 2026 and the tender threshold was now \u00a3150,000 (Board_Meeting_Minutes_2026.docx, p.2) [11].\n- **[c2] 2023 Tarnwell agreement:** The Tarnwell agreement dated 1 March 2023 (estimated five-year value \u00a391.2m) was awarded as a single-source continuation and has not been competitively tendered since 2019, while the audit cites PRO-PR-004 cl.4.1\u2019s \u00a3150,000-or-more competitive-tender requirement (Internal_Audit_Report_2026.pdf, p.3, F-01) [3]. However, PRO-PR-004 cl.4.6 states contracts awarded before the policy\u2019s effective date remain valid and must be brought into compliance at the next renewal, extension, or material variation (Procurement_and_Compliance_Policy.pdf, p.2-3, cl.4.6) [1], and the board noted the 2023 agreement predated the policy with compliance to be assessed at the next variation (Board_Meeting_Minutes_2026.docx, p.2) [11]; the sources do not state the tender-threshold value that applied under the policy version in force on 1 March 2023."
+      }
+    },
+    {
+      "arm": "fresh_conversation",
+      "id": "Q32",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 3,
+        "supported": 3,
+        "unsupported": 0,
+        "answer_chars": 867,
+        "sentences": 0,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "What was the financial impact of the fire at the Leeds distribution centre in July 2026?",
+        "answer": "HEADLINE: Not reported in sources\n\nThe supplied documents do not report a fire at the Leeds distribution centre in July 2026, and they provide no financial impact for such an event [1][2][3][4][5][6][7][8][9][10][11][12][13][14][15][16][17][18][19][20][21][22][23][24][25][26][27][28][29][30].\n\n- Closest reported incidents: a January 2026 storm interruption at the Sheffield plant cost \u00a30.4m, of which \u00a30.31m was recovered from insurers in November 2026 (not a Leeds fire) [1][23]; a 2024 seal failure claim was settled in July 2026 for \u00a30.35m (not a fire or distribution-centre incident) [25].\n- Leeds distribution centre references in the sources cover operations and delivery terms only (45,600 order lines, 98.6% stock accuracy, 88% of designed pick capacity in December 2026; DAP Leeds changed to DDP Kestrelvale Leeds), with no fire mentioned [1][3][4][7][23]."
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 30,
+        "claims": 1,
+        "supported": 0,
+        "unsupported": 1,
+        "answer_chars": 128,
+        "sentences": 0,
+        "numeric_match": false,
+        "coverage": 0.333,
+        "missed": [
+          "The actual incident was storm damage at Sheffield on 18 January 2026.",
+          "The cost was \u00a30.4m, with \u00a30.31m recovered from insurers."
+        ],
+        "question": "What was the financial impact of the fire at the Leeds distribution centre in July 2026?",
+        "answer": "HEADLINE: Not stated\n\nThe documents do not state any fire at the Leeds distribution centre in July 2026 or its financial impact."
+      }
+    },
+    {
+      "arm": "fresh_conversation",
+      "id": "Q34",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 6,
+        "supported": 0,
+        "unsupported": 0,
+        "answer_chars": 1830,
+        "sentences": 5,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "Why did Kestrelvale discontinue the KV-440 valve in 2026 after launching the KV-440X?",
+        "answer": "HEADLINE: Not discontinued\n\nThe sources do not show that Kestrelvale discontinued the KV-440 valve in 2026; they indicate the opposite. [27] The KV-440/KV-440X technical specification states that revision C does not obsolete the KV-440, that both models remain in the catalogue, and that the KV-440 is intended for legacy systems, spares, and replacement while the KV-440X is intended for new installations above 25 bar. [27][2] The 2026 operating review states that the KV-440X entered series production in September 2026 and that the KV-440 baseline remains in production for legacy spares and for customers whose systems are approved only against the lower pressure rating. [5] The 2026 annual report appendix reports 2026 revenue for KV-440 valve bodies (25, 32, 40, and 50 mm) as well as KV-440X 40 mm revenue. [3] The 2026 auditor\u2019s report notes \u00a32.1m of inventory relating to the KV-440 baseline being superseded for new installations, not that the product was discontinued. [4]\n\nOther provided documents are consistent with continued KV-440 availability or do not contain evidence of a 2026 discontinuation: the 2025 annual report discusses the KV-440X development/release plan but not KV-440 discontinuation [1][14]; the technical specification details both models\u2019 materials, performance, dimensions, accessories, ordering, and spare kits [6][22][23][24][26][28]; the Q3 2026 business review notes KV-440X launch costs but no discontinuation [12][20]; the FY2026 financial statements show KV-440-related supplier spend/inventory context without a discontinuation statement [13][21][29]; the 2023 and 2026 Tarnwell agreements include KV-440 valve body castings [7][8][15][16]; and the procurement policy, internal audit report, and board minutes contain no KV-440 discontinuation decision [9"
+      },
+      "after": {
+        "verdict": "partially_correct",
+        "stage": null,
+        "retrieved": 30,
+        "claims": 2,
+        "supported": 2,
+        "unsupported": 0,
+        "answer_chars": 445,
+        "sentences": 3,
+        "numeric_match": true,
+        "coverage": 0.667,
+        "missed": [
+          "The KV-440X is intended for new installations requiring higher pressure."
+        ],
+        "question": "Why did Kestrelvale discontinue the KV-440 valve in 2026 after launching the KV-440X?",
+        "answer": "HEADLINE: Not discontinued\n\nThe documents do not state that Kestrelvale discontinued the KV-440 in 2026 [14]. The FY2026 Annual Report states the \u201cKV-440 baseline remains in production for legacy spares and for customers whose systems are approved only against the lower pressure rating\u201d (FY2026_Annual_Report.pdf, pp. 4\u20136) [14] and that the KV-440 baseline \u201cis being superseded for new installations\u201d (FY2026_Annual_Report.pdf, pp. 13\u201315) [23]."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q07",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 9,
+        "supported": 4,
+        "unsupported": 5,
+        "answer_chars": 2067,
+        "sentences": 7,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "What was the FY2026 gross margin, and how many basis points did it move compared with FY2025?",
+        "answer": "HEADLINE: 34.2%; down 93 bps\n\n- **[c1] FY2026 gross margin:** The FY2026 Annual Report (Chair\u2019s statement) states that gross margin declined to 34.2% (\u201cGross margin declined 93 basis points to 34.2%...\u201d) [2]. The FY2026 Annual Report (Key performance indicators) reports gross margin of 34.2% for 2026 (2025: 35.1%) [7]. For different periods (not full-year FY2026), the Q3 2026 Business Review reports a 9M gross margin of 34.1% [5], and the 16 July 2026 Board Meeting Minutes report a six-month-to-June gross margin of 33.8% [1]. The FY2025 Annual Report reports FY2025 gross margin of 35.1% (2024: 34.0%) and gross profit of \u00a352.1m [3], and it also states \u201cgross margin was maintained at 35.1% only because surcharge mechanisms in the majority of customer contracts passed through approximately \u00a34.1m of input cost increases\u201d [9]; these FY2025 figures (\u00a352.1m gross profit and \u00a34.1m input cost increases passed through) are reported as stated in the sources [3][9].\n\n- **[c2] Basis-point movement vs FY2025:** The FY2026 Annual Report states the movement as a 93-basis-point decline to 34.2% [2]. Based on the rounded margins reported in the sources, FY2025 was 35.1% and FY2026 was 34.2%, a difference of 0.9 percentage points (35.1% \u2212 34.2% = 0.9 percentage points = 90 basis points) [3][7]; this 90-basis-point arithmetic difference from rounded figures is in tension with the 93-basis-point decline stated in the FY2026 Annual Report, and both are reported as stated [2][3][7]. Other basis-point figures in the sources refer to different comparisons/periods: the Q3 2026 Business Review reports \u2212104 bps for 9M gross margin (prior-year period comparison) [5], and the Board Meeting Minutes report gross margin 120 basis points below budget for the six months to June (budget comparison, not FY"
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 2,
+        "supported": 1,
+        "unsupported": 1,
+        "answer_chars": 504,
+        "sentences": 4,
+        "numeric_match": false,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "What was the FY2026 gross margin, and how many basis points did it move compared with FY2025?",
+        "answer": "HEADLINE: 34.2% gross margin\n\n- FY2026 gross margin: 34.2% (FY2026 Annual Report, p. 8, Key performance indicators: \u201cGross margin 34.2%\u201d) [3].\n- Change vs FY2025 (conflicting sources): FY2025 gross margin was 35.1% (FY2025 Annual Report, p. 6, Financial review: \u201ca gross margin of 35.1%\u201d) [2], which implies a 90-basis-point decline to 34.2% (FY2026 Annual Report, p. 8) [3]; however, the FY2026 Chair\u2019s statement reports \u201cGross margin declined 93 basis points to 34.2%\u201d (FY2026 Annual Report, p. 2) [9]."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q11",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 43,
+        "supported": 0,
+        "unsupported": 21,
+        "answer_chars": 5540,
+        "sentences": 29,
+        "numeric_match": true,
+        "coverage": 0.75,
+        "missed": [
+          "The exception was time-limited and lapsed/expired in mid-2026."
+        ],
+        "question": "Was Kestrelvale permitted to keep buying from Tarnwell Polymers on a single-source basis during 2026? Identify the approval route and the documents that record it.",
+        "answer": "HEADLINE: Conflicting: approved but lapsed\n\n**[c1] Was Kestrelvale permitted to keep buying from Tarnwell Polymers on a single-source basis during 2026? (conflicting evidence)**\n- Internal Audit Report (Internal_Audit_Report_2026.pdf, p. 3) states the Tarnwell Polymers Ltd supply agreement (estimated five-year value \u00a391.2m) was not competitively tendered since 2019 and was awarded as a single-source continuation dated 1 March 2023; it raises a high finding and recommends a refreshed single-source business case presented to the Audit Committee for ratification under clause 5.3 [1]. This indicates single-source continuation occurred but was treated as a control/compliance issue [1].\n- Board minutes (Board_Meeting_Minutes_2026.docx, 12 Feb 2026) record a request for procurement exception EX-2026-03 under PRO-PR-004 clause 7 covering continuation of single-source supply from Tarnwell pending execution of the variation deed (and retention of a \u00a3250,000 liability cap below the \u00a3500,000 floor in clause 6.4) [6]. The Internal Audit exception register (Internal_Audit_Report_2026.pdf, p. 9) records EX-2026-03 (clauses 5.3 and 6.4, single-source continuation and sub-floor liability/cap, Tarnwell) as \u201cApproved by Board; ratified by Audit / Committee 7 May 2026\u201d with expiry \u201c30 Jun 2026 (lapsed / on deed)\u201d [3]. Read together, the sources record an approved exception for part of 2026 but show it lapsed on 30 June 2026; the sources do not state whether a replacement exception or approval covered Tarnwell single-source purchases after 30 June 2026 [3][6].\n- FY2025 Annual Report (FY2025_Annual_Report.pdf, p. 9-11) states an external procurement review identified gaps in contract record-keeping and consistency of approval evidence for single-source awards, with remediation expected to co"
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 5,
+        "supported": 2,
+        "unsupported": 2,
+        "answer_chars": 1647,
+        "sentences": 9,
+        "numeric_match": false,
+        "coverage": 0.75,
+        "missed": [
+          "The exception was time-limited and lapsed/expired in mid-2026."
+        ],
+        "question": "Was Kestrelvale permitted to keep buying from Tarnwell Polymers on a single-source basis during 2026? Identify the approval route and the documents that record it.",
+        "answer": "HEADLINE: Approved to 30 Jun 2026\n\n- **[c1] Permitted during 2026 (conflicting evidence):** The exception register records EX-2026-03 for \u201cSingle-source continuation\u2026\u201d for Tarnwell Polymers Ltd, approved by the Board and ratified by the Audit Committee on 7 May 2026, but it \u201cExpires 30 Jun 2026 (lapsed / on deed)\u201d (Internal_Audit_Report_2026.pdf, p. 9) [11]. Conflictingly, Internal Audit reported the Tarnwell agreement (estimated five-year value \u00a391.2m, single-source continuation dated 1 March 2023) was not competitively tendered since 2019, the 2019 single-source business case had not been refreshed, and recommended a refreshed business case for Audit Committee ratification under clause 5.3 (Internal_Audit_Report_2026.pdf, p. 3) [9]; the documents do not state any single-source approval covering the period after 30 June 2026.\n- **[c2] Approval route and recording documents:** Policy requires that \u201cSingle-source awards with an estimated annual value of \u00a3150,000 or more require the written approval of the Chief Financial Officer and ratification by the Audit Committee at its next scheduled meeting\u201d (Procurement_and_Compliance_Policy.pdf, p. 3) [3]. EX-2026-03 (clause 5.3 and 6.4, Tarnwell Polymers Ltd) records approval by \u201cBoard; ratified by Audit / Committee 7 May 2026\u201d (Internal_Audit_Report_2026.pdf, p. 9) [11], and Internal Audit records \u201cThe exception is recorded as EX-2026-03\u201d (Internal_Audit_Report_2026.pdf, p. 4) [6]. The Board minutes record that the variation deed with Tarnwell Polymers Ltd was executed on 18 June 2026 and that revised terms applied from 1 July 2026 (Board_Meeting_Minutes_2026.docx, p. 3) [13]."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q19",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 26,
+        "supported": 16,
+        "unsupported": 10,
+        "answer_chars": 3621,
+        "sentences": 19,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "A new supplier contract was signed on 12 March 2026 with an estimated annual value of \u00a3200,000. Which competitive-tender threshold applied, and does the answer change for the 2023 Tarnwell agreement?",
+        "answer": "HEADLINE: \u00a3150,000; Tarnwell differs\n\n**[c1] Which competitive-tender threshold applied (new contract signed 12 March 2026, estimated annual value \u00a3200,000)?**\n- Procurement and Compliance Policy PRO-PR-004 v4.2 (effective 1 January 2026) states: \u201cAll contracts with an estimated annual value of \u00a3150,000 or more must be awarded following a competitive tender involving at least three suppliers, unless an exception has been approved under clause 7.\u201d [7]\n- The policy document control confirms v4.2 was effective 1 January 2026 and notes \u201cReduced tender threshold\u2026\u201d [15]\n- Board minutes (18 June 2026) confirm \u201cthe revised policy (version 4.2) had been in force since 1 January 2026 and that the tender threshold was now \u00a3150,000.\u201d [5]\n- The internal audit report states the same criterion: \u201cClause 4.1 of PRO-PR-004 requires a competitive tender for contracts with an estimated annual value of \u00a3150,000 or more.\u201d [6]\n- Because \u00a3200,000 is at or above the \u00a3150,000 threshold, the \u00a3150,000 competitive-tender threshold applied to this new 12 March 2026 contract (subject to any approved exception, not stated in the sources). [5] [6] [7]\n- Conflicting figures reported (different items, not a conflicting tender threshold): the FY2026 Annual Report states \u201craises the liability cap from \u00a3250,000 to \u00a7750,000\u201d and \u201ctiers of 1.0% to 2.0% above \u00a315.0m of annual spend\u201d for the revised Tarnwell agreement. [4] The sources do not state any different competitive-tender threshold figure. [4] [5] [6] [7]\n- [1] shows only the \u201c4. Competitive tendering\u201d heading and does not state the threshold amount. [1]\n- [3] (FY2025 Annual Report excerpts) does not state the competitive-tender threshold. [3]\n- [9] defines \u201cSingle source\u201d as an award without competitive tender but does not state the tender threshold am"
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 3,
+        "supported": 1,
+        "unsupported": 1,
+        "answer_chars": 1324,
+        "sentences": 8,
+        "numeric_match": false,
+        "coverage": 0.667,
+        "missed": [
+          "The \u00a3250,000 threshold belonged to superseded version 3.1."
+        ],
+        "question": "A new supplier contract was signed on 12 March 2026 with an estimated annual value of \u00a3200,000. Which competitive-tender threshold applied, and does the answer change for the 2023 Tarnwell agreement?",
+        "answer": "HEADLINE: \u00a3150,000; 2023 exception\n\n- [c1] A new supplier contract signed 12 March 2026 with an estimated annual value of \u00a3200,000 was subject to PRO-PR-004 clause 4.1\u2019s competitive-tender threshold of \u00a3150,000 or more, requiring a competitive tender involving at least three suppliers unless an exception was approved (Procurement_and_Compliance_Policy.pdf, p. 2-3) [1][3].\n- [c2] Yes: the 2023 Tarnwell Polymers Ltd agreement (Original Agreement dated 1 March 2023, expiring 28 February 2028) was awarded before the policy\u2019s effective date, so clause 4.6 allowed it to remain valid until the next renewal, extension, or material variation (Procurement_and_Compliance_Policy.pdf, p. 2-3) [1][2][6]; conflictingly, Internal Audit reports this \u00a391.2m five-year agreement was not competitively tendered since 2019 (a single-source continuation) despite clause 4.1\u2019s \u00a3150,000 threshold (Internal_Audit_Report_2026.pdf, p. 3) [3]. The 18 June 2026 variation deed (Effective Date 1 July 2026), which extended the term to 28 February 2031 and increased the liability cap to \u00a3750,000, constituted a material variation triggering clause 4.6 compliance (Procurement_and_Compliance_Policy.pdf, p. 2-3; Supplier_Agreement_Revised_2026.docx, p. 1; FY2026_Annual_Report.pdf, p. 3-4; Internal_Audit_Report_2026.pdf, p. 4) [1][2][4][5][8]."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q28",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 21,
+        "supported": 10,
+        "unsupported": 9,
+        "answer_chars": 2350,
+        "sentences": 21,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "Which slide in the Q3 business review reports the annualised procurement saving, and what is the exact wording of that claim?",
+        "answer": "HEADLINE: Slide 5 (Q3 review)\n\n- [c1] Which slide in the Q3 business review reports the annualised procurement saving? Q3_2026_Business_Review.pptx, Slide 5, page 5 (\u201cProcurement \u2014 Tarnwell variation\u201d) reports it: \u201c## Slide 5\u201d / \u201cProcurement \u2014 Tarnwell variation\u201d. [8] The deck is the Q3 2026 Business Review: \u201cQ3 2026 Business Review\u201d (Q3_2026_Business_Review.pptx, Slide 1, page 1). [11]\n- [c2] Exact wording of that claim (Q3_2026_Business_Review.pptx, Slide 5, page 5): \u201c\u2022 Annualised saving of \u00a3841k versus the pre-variation baseline\u201d. [8]\n\nConflicting versions (sources do not state which governs for the underlying commercial terms; Slide 5 governs for the wording of the Q3 review claim): Slide 5 states \u201cPrice reduction of 4.5% applied to schedule prices\u201d and \u201cVariation deed executed 18 June 2026, effective 1 July 2026\u201d. [8] Board minutes (21 October 2026, page 4) state \u201cthe price reduction applied from 1 August 2026\u201d. [12] Internal Audit Report 2026 (page 3) states \u201cthe 4.0 per cent reduction agreed in 2026 brings the Charges broadly into line with the market median...\u201d. [1]\n\nOther sources (no Q3 annualised-saving slide claim): Board minutes (14 May 2026, page 2) note the principal polymer contract was not competitively tendered. [2] Board minutes (18 June 2026, page 2) confirm revised policy version 4.2 and \u00a3150,000 tender threshold. [3] Revised agreement Annex 3 (page 6) covers knowledge-transfer availability. [4] Board minutes (12 February 2026, page 1) report Sheffield storm damage, not procurement saving. [5] Procurement and Compliance Policy (page 2) shows \u201c3. Definitions\u201d only. [6] Product Technical Specifications (page 2) shows \u201c3. Product family\u201d only. [7] Internal Audit Report timeline (page 9) includes the F-01 single-source business case due 30 April 2027. [9"
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 2,
+        "supported": 2,
+        "unsupported": 0,
+        "answer_chars": 322,
+        "sentences": 0,
+        "numeric_match": false,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "Which slide in the Q3 business review reports the annualised procurement saving, and what is the exact wording of that claim?",
+        "answer": "HEADLINE: Slide 5\n\n- [c1] Slide 5 of the Q3 2026 Business Review (Q3_2026_Business_Review.pptx, page 5, Slide 5) reports the annualised procurement saving [10].\n- [c2] The exact wording of that claim on Slide 5 (Q3_2026_Business_Review.pptx, page 5) is: \"Annualised saving of \u00a3841k versus the pre-variation baseline\" [10]."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q32",
+      "before": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 7,
+        "supported": 0,
+        "unsupported": 1,
+        "answer_chars": 2176,
+        "sentences": 6,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "What was the financial impact of the fire at the Leeds distribution centre in July 2026?",
+        "answer": "HEADLINE: Not in sources\n\nThe provided sources do not report a fire at the Leeds distribution centre in July 2026, and they contain no financial impact for such an event. [1] [11] [19] [21] [24] [27] [28] [30]\n\n- FY2026 Annual Report (FY2026_Annual_Report.pdf, page 5, Distribution/Manufacturing): reports Leeds distribution centre operations but no July 2026 fire (\u201cThe Leeds distribution centre handled 45,600 order lines, up 10.7%.\u201d). [1] It reports a different 2026 disruption: \u201cThe January 2026 storm interruption cost \u00a30.4m, of which \u00a30.31m was recovered from insurers in November 2026.\u201d [1]\n- FY2025 Annual Report (FY2025_Annual_Report.pdf, page 4, Market and operational review): reports Leeds distribution centre operations and a January 2026 storm incident, not a July 2026 Leeds fire (\u201cThe Leeds distribution centre handled 41,200 order lines in 2025, up 9.4%.\u201d; \u201cA roof failure in Bay 3 during a storm in January 2026 interrupted production for four days; the incident occurred after the balance sheet date and is described in note 18.\u201d). [21]\n- Q3 2026 Business Review (Q3_2026_Business_Review.pptx, Slide 3, page 3; Slide 5, page 5): covers the nine months to 30 September 2026 and procurement, but reports no fire or Leeds distribution centre incident (\u201cRevenue for the nine months to 30 September 2026 was \u00a3116.9m against \u00a3111.2m in the prior year.\u201d; \u201cProcurement \u2014 Tarnwell variation\u201d). [19] [11]\n- Board minutes (Board_Meeting_Minutes_2026.docx, 16 July 2026, page 3; 10 September 2026, page 3; 3 December 2026, page 5): cover meetings around and after July 2026 and report no Leeds fire (\u201cThe Chief Financial Officer confirmed that the variation deed with Tarnwell Polymers Ltd had been executed on 18 June 2026...\u201d [30]; \u201cThe Chief Financial Officer confirmed that the Tarnwell re"
+      },
+      "after": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": 30,
+        "claims": 1,
+        "supported": 0,
+        "unsupported": 1,
+        "answer_chars": 150,
+        "sentences": 0,
+        "numeric_match": false,
+        "coverage": 0.333,
+        "missed": [
+          "The actual incident was storm damage at Sheffield on 18 January 2026.",
+          "The cost was \u00a30.4m, with \u00a30.31m recovered from insurers."
+        ],
+        "question": "What was the financial impact of the fire at the Leeds distribution centre in July 2026?",
+        "answer": "HEADLINE: Not stated in documents\n\nThe provided documents do not state any fire at the Leeds distribution centre in July 2026 or its financial impact."
+      }
+    }
+  ],
+  "gained": [
+    {
+      "arm": "fresh_conversation",
+      "id": "Q01",
+      "before": {
+        "verdict": "false_abstention",
+        "stage": null,
+        "retrieved": null,
+        "claims": 0,
+        "supported": 0,
+        "unsupported": 0,
+        "answer_chars": 26,
+        "sentences": 0,
+        "numeric_match": null,
+        "coverage": 0.0,
+        "missed": [
+          "The auditor is Harrowgate Audit LLP.",
+          "The board approved the FY2026 financial statements on 11 March 2027."
+        ],
+        "question": "Which audit firm signed the FY2026 financial statements, and on what date did the board approve those statements?",
+        "answer": "NOT FOUND IN THIS DOCUMENT"
+      },
+      "after": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": 30,
+        "claims": 1,
+        "supported": 0,
+        "unsupported": 0,
+        "answer_chars": 242,
+        "sentences": 2,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "Which audit firm signed the FY2026 financial statements, and on what date did the board approve those statements?",
+        "answer": "HEADLINE: Harrowgate Audit LLP; 11 March 2027\n\nHarrowgate Audit LLP signed the FY2026 financial statements (FY2026_Annual_Report.pdf, p. 14) [5], and the board approved those statements on 11 March 2027 (FY2026_Annual_Report.pdf, p. 1-3) [1]."
+      }
+    },
+    {
+      "arm": "fresh_conversation",
+      "id": "Q10",
+      "before": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": null,
+        "claims": 0,
+        "supported": 0,
+        "unsupported": 0,
+        "answer_chars": 0,
+        "sentences": 0,
+        "numeric_match": false,
+        "coverage": 0.0,
+        "missed": [
+          "Tarnwell share is approximately 17.4%.",
+          "Aalton Steel is the largest supplier at \u00a321,360k (20.8%).",
+          "Combined share of the two largest is approximately 38.2%."
+        ],
+        "question": "What share of FY2026 cost of sales did Tarnwell Polymers represent, and what was the combined share of the two largest suppliers?",
+        "answer": ""
+      },
+      "after": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 3,
+        "supported": 0,
+        "unsupported": 3,
+        "answer_chars": 799,
+        "sentences": 1,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "What share of FY2026 cost of sales did Tarnwell Polymers represent, and what was the combined share of the two largest suppliers?",
+        "answer": "HEADLINE: 17.44%; combined 38.20%\n\n- **[c1] Tarnwell share:** Tarnwell Polymers Ltd represented 17.44% of FY2026 cost of sales (\u00a317,940k \u00f7 \u00a3102,880k) [1] (Financial_Statements_FY2026.xlsx, Sheet: Supplier Spend, rows 6 and 11, pp.3\u20134). FY2026 cost of sales is stated as \u00a3102,880k [1] (Financial_Statements_FY2026.xlsx, Sheet: Supplier Spend, row 11, pp.3\u20134; Sheet: Income Statement, row 7, p.1) and as \u00a3102.9m [6] (FY2026_Annual_Report.pdf, Financial review, p.5).\n- **[c2] Two largest suppliers combined:** The two largest suppliers were Aalton Steel Group (20.76%, \u00a321,360k) and Tarnwell Polymers Ltd (17.44%, \u00a317,940k), with a combined share of 38.20% (\u00a321,360k + \u00a317,940k = \u00a339,300k; \u00a339,300k \u00f7 \u00a3102,880k) [1] (Financial_Statements_FY2026.xlsx, Sheet: Supplier Spend, rows 6, 7, and 11, pp.3\u20134)."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q01",
+      "before": {
+        "verdict": "false_abstention",
+        "stage": null,
+        "retrieved": null,
+        "claims": 0,
+        "supported": 0,
+        "unsupported": 0,
+        "answer_chars": 26,
+        "sentences": 0,
+        "numeric_match": null,
+        "coverage": 0.0,
+        "missed": [
+          "The auditor is Harrowgate Audit LLP.",
+          "The board approved the FY2026 financial statements on 11 March 2027."
+        ],
+        "question": "Which audit firm signed the FY2026 financial statements, and on what date did the board approve those statements?",
+        "answer": "NOT FOUND IN THIS DOCUMENT"
+      },
+      "after": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": 30,
+        "claims": 2,
+        "supported": 2,
+        "unsupported": 0,
+        "answer_chars": 409,
+        "sentences": 2,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "Which audit firm signed the FY2026 financial statements, and on what date did the board approve those statements?",
+        "answer": "HEADLINE: Harrowgate Audit LLP; 11 March 2027\n\n- Harrowgate Audit LLP signed the FY2026 financial statements (FY2026_Annual_Report.pdf, p. 13-15: \"Harrowgate Audit LLP Chartered Accountants and Statutory Auditor Sheffield, United Kingdom 11 March 2027\") [5].\n- The board approved those FY2026 financial statements on 11 March 2027 (FY2026_Annual_Report.pdf, p. 1-3: \"Approved by the board 11 March 2027\") [1]."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q13",
+      "before": {
+        "verdict": "incorrect",
+        "stage": null,
+        "retrieved": null,
+        "claims": 24,
+        "supported": 13,
+        "unsupported": 11,
+        "answer_chars": 3644,
+        "sentences": 17,
+        "numeric_match": false,
+        "coverage": 0.5,
+        "missed": [
+          "The deed raises the cap to \u00a3750,000.",
+          "The earlier \u00a3250,000 cap did not meet the floor and relied on the exception."
+        ],
+        "question": "Does the liability cap in the 2026 variation deed satisfy the group's own procurement policy for critical components? Explain with reference to the relevant clause and figure.",
+        "answer": "HEADLINE: Liability cap not stated\n\n**[c1] Whether the 2026 variation deed cap satisfies the policy (critical components):** The provided sources do not state the liability cap figure in the 18 June 2026 variation deed between Kestrelvale Manufacturing Ltd and Tarnwell Polymers Ltd, so they do not establish whether that cap satisfies the group\u2019s Procurement and Compliance Policy for critical components [4] [6]. The Internal Audit exception register records EX-2026-03 (clauses 5.3 and 6.4, \u201cSingle-source continuation and sub-floor liability / cap, Tarnwell Polymers Ltd\u201d) as \u201cApproved by Board; ratified by Audit / Committee 7 May 2026\u201d and \u201cExpires 30 Jun 2026 (lapsed / on deed)\u201d; this shows a sub-floor cap exception was approved but lapsed on the deed, and it does not state the deed\u2019s cap figure [4]. The revised agreement excerpt adds a compliance audit right (clause 14.5) but does not state a liability cap [6].\n\nThe applicable policy is PRO-PR-004 v4.2 (effective 1 January 2026; supersedes v3.1) [5]. Its purpose includes managing supplier risk and legal/regulatory obligations [8], and section 6 sets contract terms [1]. Clause 6.4 applies where a contract relates to a critical component and the supplier\u2019s liability cap is below \u00a3500,000: the contract must be approved by the Head of Procurement and by Legal before signature, and the approval must record why a lower cap is acceptable and what other protection (insurance, tooling ownership, escrow) is in place [7]. Appendix A designates polymer seals (e.g., PS-220, PS-310) and valve bodies (e.g., KV-440, KV-440X) as critical components [3]. The original agreement excerpts do not state a liability cap figure [2] [9].\n\n**[c2] Relevant clause and figure (and conflicts):** The relevant figure is \u00a3500,000 for critical components"
+      },
+      "after": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": 16,
+        "claims": 2,
+        "supported": 0,
+        "unsupported": 2,
+        "answer_chars": 704,
+        "sentences": 4,
+        "numeric_match": true,
+        "coverage": 0.75,
+        "missed": [
+          "The earlier \u00a3250,000 cap did not meet the floor and relied on the exception."
+        ],
+        "question": "Does the liability cap in the 2026 variation deed satisfy the group's own procurement policy for critical components? Explain with reference to the relevant clause and figure.",
+        "answer": "HEADLINE: Yes, compliant (\u00a3750,000)\n\n- [c1] Yes: the variation deed dated 18 June 2026 raises the Tarnwell liability cap to \u00a3750,000 effective 1 July 2026, and the revised \u00a3750,000 cap is recorded as compliant for this critical-component supplier (Internal_Audit_Report_2026.pdf, p. 4) [1].\n- [c2] PRO-PR-004 clause 6.4 requires a liability cap of at least \u00a3500,000 for critical components such as polymer seals and valve bodies (Procurement_and_Compliance_Policy.pdf, p. 7, Appendix A/clause 6.4) [4]; the original cap was \u00a3250,000, below that \u00a3500,000 floor (Internal_Audit_Report_2026.pdf, p. 4) [1], whereas the \u00a3750,000 deed cap meets the clause 6.4 floor (Internal_Audit_Report_2026.pdf, p. 4) [1]."
+      }
+    },
+    {
+      "arm": "shared_conversation",
+      "id": "Q20",
+      "before": {
+        "verdict": "partially_correct",
+        "stage": null,
+        "retrieved": null,
+        "claims": 17,
+        "supported": 0,
+        "unsupported": 5,
+        "answer_chars": 3183,
+        "sentences": 17,
+        "numeric_match": true,
+        "coverage": 0.667,
+        "missed": [
+          "The reason is the effective-date restriction on acts and omissions."
+        ],
+        "question": "A product liability incident involving Tarnwell components occurred on 15 June 2026. Which liability cap applies to that incident?",
+        "answer": "HEADLINE: \u00a3250,000 applies (15 June 2026)\n\n- **Cap applicable to a 15 June 2026 incident (reported):** The internal audit report states \u201cThe liability cap in the original Tarnwell agreement was \u00a3250,000.\u201d [4] It states \u201cThe variation deed dated 18 June 2026 raises the cap to \u00a3750,000 with effect from 1 July 2026.\u201d [4] It states \u201cFor the period 1 January to 30 June 2026 the group retained less contractual protection than its own policy requires.\u201d [4] Board minutes (12 February 2026) record an exception covering \u201cretention of the existing \u00a3250,000 liability cap in the period before the deed takes effect, which is below the \u00a3500,000 floor in clause 6.4 for critical components.\u201d [18] The exception register records EX-2026-03 as \u201cSingle-source continuation and sub-floor liability / cap, Tarnwell Polymers Ltd\u201d with expiry \u201c30 Jun 2026 (lapsed / on deed)\u201d. [28] Board minutes (16 July 2026) state \u201cthe variation deed with Tarnwell Polymers Ltd had been executed on 18 June 2026 and that the revised terms applied from 1 July 2026, with the price reduction taking effect on 1 August 2026.\u201d [10] On these sources, 15 June 2026 falls before the 1 July 2026 effective date, so the \u00a3250,000 cap is the one indicated for that incident; the \u00a3750,000 cap is indicated from 1 July 2026. [4] [10] [18] [28]\n\n- **Conflicting/competing figures (both reported, not resolved by guessing):** The Q3 2026 Business Review states \u201cVariation deed executed 18 June 2026, effective 1 July 2026\u201d and \u201cliability cap raised to \u00a3750k\u201d. [2] The internal audit report states the original cap was \u00a3250,000 and the deed raises it to \u00a3750,000 with effect from 1 July 2026. [4] The provided variation deed excerpts do not contain the liability-cap clause or amount, so the executed deed text cannot be quoted to confirm which "
+      },
+      "after": {
+        "verdict": "correct",
+        "stage": null,
+        "retrieved": 30,
+        "claims": 4,
+        "supported": 1,
+        "unsupported": 3,
+        "answer_chars": 571,
+        "sentences": 6,
+        "numeric_match": true,
+        "coverage": 1.0,
+        "missed": [],
+        "question": "A product liability incident involving Tarnwell components occurred on 15 June 2026. Which liability cap applies to that incident?",
+        "answer": "HEADLINE: \u00a3250,000\n\nThe original agreement capped the Supplier's total aggregate liability at \u00a3250,000 (Supplier_Agreement_Original_2023.pdf, p. 4, clause 11.2) [3]. The 18 June 2026 variation deed raised the cap to \u00a3750,000 with effect from 1 July 2026 (Internal_Audit_Report_2026.pdf, p. 4, F-04) [2], but the increase applies only to acts and omissions occurring on or after the Effective Date (Supplier_Agreement_Revised_2026.docx, p. 2, section 5. Liability) [1]. Because the incident occurred on 15 June 2026, before 1 July 2026, the \u00a3250,000 cap applies [1][2][3]."
+      }
+    }
+  ],
+  "transitions": {
+    "false_abstention -> correct": 2,
+    "correct -> incorrect": 9,
+    "partially_correct -> partially_correct": 9,
+    "correct -> correct": 19,
+    "incorrect -> correct": 2,
+    "false_abstention -> partially_correct": 1,
+    "correct -> partially_correct": 2,
+    "error -> incorrect": 1,
+    "incorrect -> incorrect": 7,
+    "false_abstention -> incorrect": 2,
+    "correct_abstention -> correct_abstention": 10,
+    "incorrect -> partially_correct": 2,
+    "partially_correct -> incorrect": 3,
+    "partially_correct -> correct": 1
+  }
+}

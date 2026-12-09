@@ -189,6 +189,22 @@ def _dates_present(claim_text: str, evidence: str) -> list[str]:
     return missing
 
 
+# A sentence that says a fact is absent is not proven by the passage it cites: a
+# passage can never show that no passage anywhere says otherwise. These are
+# handled separately and are never accepted as "supported" from a single chunk.
+ABSENCE_RE = re.compile(
+    r"\b(?:do|does|did)\s+not\s+(?:state|disclose|provide|give|name|identify|record|"
+    r"mention|specify|contain|include|report|show)\b"
+    r"|\bnot\s+(?:stated|disclosed|provided|given|named|identified|recorded|specified)"
+    r"|\bno\s+(?:mention|reference|record|evidence|disclosure|statement)\b"
+    r"|\b(?:sources|documents)\s+(?:are|is)\s+silent\b",
+    re.IGNORECASE,
+)
+
+# Entity tokens strong enough to attribute a number: identifiers with digits
+# (KV-440X, EX-2026-03, PRO-PR-004, FY2026) and acronyms.
+STRONG_ENTITY_RE = re.compile(r"\b(?:[A-Za-z]{1,6}[-_]?\d[A-Za-z0-9-]*|[A-Z]{2,}[A-Za-z0-9]*)\b")
+
 _SCALE = {"k": 1e3, "m": 1e6, "mm": 1e6, "bn": 1e9, "b": 1e9}
 _QUOTED_RE = re.compile(r"[\"“]([^\"”\n]{20,600})[\"”]")
 _MATH_ALLOWED = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Add, ast.Sub,
@@ -201,6 +217,124 @@ _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
 def _normalise_for_match(text: str) -> str:
     """Lower-case, punctuation-free form used for verbatim quotation matching."""
     return re.sub(r"[^a-z0-9% ]+", " ", _normalise(text)).strip()
+
+
+def is_absence_claim(text: str) -> bool:
+    """True when the sentence asserts that a fact is not present in the documents."""
+    return bool(ABSENCE_RE.search(text))
+
+ABSTAIN_HEADLINE_RE = re.compile(
+    r"^\s*(?:not\s+(?:stated|disclosed|specified|contained|found|available|provided|"
+    r"given|named|identified|recorded|reported|mentioned)|no\s+\w+\s+(?:is\s+)?"
+    r"(?:stated|disclosed|specified|given|provided)|cannot\s+be\s+"
+    r"(?:determined|calculated|established))",
+    re.IGNORECASE,
+)
+
+
+def is_abstaining_answer(headline: str, answer: str) -> bool:
+    """True when the answer declines to answer in plain language.
+
+    The pipeline only set its abstention flag when retrieval found nothing, so an
+    answer that says "the documents do not state the engagement partner" was
+    served as a normal answer: the UI never showed NOT FOUND and the benchmark
+    counted it as an attempt. The text is the evidence here, so the flag follows
+    the text.
+    """
+    if ABSTAIN_HEADLINE_RE.search(headline or ""):
+        return True
+    # Only the opening line: an answer that gives some parts and says one part is
+    # missing is a partial answer, not an abstention.
+    for line in (answer or "").splitlines():
+        line = line.strip().lstrip("-*\u2022 ").strip()
+        if not line:
+            continue
+        return bool(ABSENCE_RE.search(line[:300]))
+    return False
+
+
+def _strong_entities(text: str) -> set[str]:
+    """Identifiers and acronyms specific enough to own a figure.
+
+    Short forms like "Q3" or "A1" are excluded: they name a location in the
+    document, not the party or asset a number belongs to, and a sentence can
+    legitimately cite a Q3 slide without repeating "Q3" in the quoted text.
+    """
+    out = set()
+    for match in STRONG_ENTITY_RE.finditer(text):
+        token = match.group(0)
+        if len(token) < 4:
+            continue
+        if not (any(ch.isdigit() for ch in token) or token.isupper()):
+            continue
+        out.add(token.lower())
+    return out
+
+
+GENERIC_NOUNS = {
+    "The", "This", "That", "An", "In", "On", "At", "By", "For", "From", "With",
+    "Under", "However", "If", "When", "While", "Both", "Each", "Every", "Any",
+    "All", "These", "Those", "Their", "Its", "Our", "Your", "Yes", "No", "Not",
+    "Total", "Table", "Figure", "Note", "Page", "Slide", "Sheet", "Clause",
+    "Section", "Appendix", "Policy", "Audit", "Committee", "Board", "Price",
+    "Supplier", "Revenue", "Margin", "Group", "Annual", "Business", "Review",
+    "Internal", "Financial", "Statements", "Report", "Agreement", "Deed",
+}
+
+
+def _proper_names(text: str) -> set[str]:
+    """Capitalised words that name something specific, ignoring sentence starts."""
+    out: set[str] = set()
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text):
+        words = re.findall(r"[A-Za-z][A-Za-z'-]*", sentence)
+        if len(words) < 2:
+            continue
+        for word in words[1:]:
+            if len(word) < 4 or not word[0].isupper() or word in GENERIC_NOUNS:
+                continue
+            out.add(word.lower())
+    return out
+
+
+def _entity_attribution(claim_original: str, claim_text: str, evidence: str) -> list[str]:
+    """Numbers whose cited sentence names none of the claim's identifiers.
+
+    A correct figure attached to the wrong party or contract is the classic way a
+    quotation check passes and the answer is still wrong: the page holds the
+    number, but for a different entity or an outdated version of the terms. The
+    check only fires when the claim names a strong identifier (KV-440X,
+    EX-2026-03, PRO-PR-004) that appears nowhere in the cited evidence at all.
+    """
+    # A filename or page reference is a location, not an entity that owns a figure.
+    claim_subject = re.sub(
+        r"\b[a-z0-9_.-]+\.(?:pdf|docx?|txt|xlsx|pptx)\b", " ", claim_original, flags=re.IGNORECASE
+    )
+    entities = _strong_entities(claim_subject)
+    # A money amount is the figure most often attached to the wrong party or to a
+    # superseded version, so a named subject counts as the owner of the amount.
+    if _money(claim_original):
+        entities |= _proper_names(claim_subject)
+    if not entities:
+        return []
+    # Thousands separators are dropped so "£179,400" can be found by the plain
+    # digits the numeric check produces.
+    evidence_lower = re.sub(r"(?<=\d),(?=\d{3}\b)", "", _normalise(evidence))
+    ungrounded = []
+    for number in _numbers(claim_text):
+        # A figure inside an identifier ("KV-440") is part of the name, not a value.
+        figure = re.compile(rf"(?<![\d.,]){re.escape(number)}(?![\d.,])")
+        if not figure.search(evidence_lower):
+            continue
+        # The sentence that holds the figure must also name what the claim says it
+        # is about. Otherwise the page proves a figure for something else. The
+        # match is on whole identifiers: "KV-440X" must not satisfy "KV-440".
+        patterns = [re.compile(rf"(?<![\w-]){re.escape(entity)}(?![\w-])") for entity in entities]
+        for part in re.split(r"(?<=[.!?])\s+|\n+", evidence_lower):
+            if figure.search(part) and any(pattern.search(part) for pattern in patterns):
+                break
+        else:
+            ungrounded.append(f"entity:{min(entities)}:{number}")
+    return ungrounded
 
 
 def _quotation_support(claim_text: str, evidence: str) -> bool:
@@ -256,6 +390,8 @@ def _sanitize_expression(text: str) -> str | None:
         return repr(value)
 
     cleaned = re.sub(r"(\d+(?:\.\d+)?)\s*(k|mm|m|bn|b)\b", expand, cleaned, flags=re.IGNORECASE)
+    # Models write multiplication as "x" as often as "*".
+    cleaned = re.sub(r"\s+x\s+", " * ", cleaned)
     # Pence: "3.10p" is 0.031 pounds.
     cleaned = re.sub(r"(\d+(?:\.\d+)?)\s*p\b", lambda m: repr(float(m.group(1)) / 100), cleaned)
     if not re.fullmatch(r"[\d.\s+\-*/()]+", cleaned):
@@ -372,6 +508,10 @@ def verify_claim(
     claim_text = re.sub(r"\bv\d+(?:\.\d+)?\b", " ", claim_text, flags=re.IGNORECASE)
     claim_text = re.sub(r"\(\s*(?:pages?|pp?\.?)\s*\d+(?:\s*[-–]\s*\d+)?\s*\)", " ", claim_text, flags=re.IGNORECASE)
     claim_text = re.sub(r"\s+", " ", claim_text).strip()
+    # The quotation and arithmetic checks need the words the model wrote, including
+    # the identifiers that were stripped above for the numeric check.
+    quote_text = re.sub(r"\[c\d+\]", " ", MARKER_RE.sub(" ", claim), flags=re.IGNORECASE)
+    quote_text = re.sub(r"\s+", " ", quote_text).strip()
     evidence_numbers = _numbers(evidence_text)
     missing_atoms: list[str] = []
     for atom in sorted(_atoms(claim_text)):
@@ -380,28 +520,85 @@ def verify_claim(
             missing_atoms.append(atom)
     missing_dates = _dates_present(claim_text, evidence_text)
     missing_atoms.extend(f"date:{d}" for d in missing_dates)
-
-    # Deterministic checks first: a verbatim quotation or an equation that holds
-    # over grounded operands is settled without a model call.
-    if _quotation_support(claim_text, evidence_text):
-        return ClaimCheck(
-            text=claim, status="supported", markers=resolved,
-            token_coverage=1.0, source="quotation", reason="verbatim quotation in cited source",
-            evidence=evidence, decided_deterministically=True,
-        )
-    if _arithmetic_support(claim_text, evidence_text):
-        return ClaimCheck(
-            text=claim, status="supported", markers=resolved,
-            token_coverage=1.0, source="arithmetic", reason="derived figure follows from cited operands",
-            evidence=evidence, decided_deterministically=True,
-        )
-
+    attribution_gaps = _entity_attribution(claim, claim_text, evidence_text)
     token_coverage = _coverage(_content_tokens(claim_text), evidence_text)
 
+    numeric_missing = [atom for atom in missing_atoms if atom.startswith(("num:", "money:"))]
+    arithmetic_ok = _arithmetic_support(quote_text, evidence_text)
+
+    # A derived figure is legitimate even though the page does not print it, but
+    # only when every operand is in the cited text and the rest of the sentence is
+    # grounded: correct arithmetic about the wrong subject proves nothing.
+    if numeric_missing and arithmetic_ok and token_coverage >= PARTIAL_TOKEN_COVERAGE:
+        return ClaimCheck(
+            text=claim, status="supported", markers=resolved,
+            token_coverage=round(token_coverage, 3), source="arithmetic",
+            reason="derived figure follows from cited operands",
+            evidence=evidence, decided_deterministically=True,
+        )
+
     # A missing figure is disqualifying: it is either wrong or unsupported by the
-    # page it cites, and both must not be shown as grounded.
+    # page it cites, and both must not be shown as grounded. This runs before the
+    # quotation shortcut so that a copied phrase cannot vouch for an invented one.
+    if numeric_missing:
+        return ClaimCheck(
+            text=claim, status="unsupported", markers=resolved,
+            token_coverage=round(token_coverage, 3), missing_atoms=missing_atoms,
+            reason="the cited text does not contain this figure", evidence=evidence,
+        )
+
+    # A passage can never establish that a fact is absent from the documents.
+    if is_absence_claim(claim_text):
+        return ClaimCheck(
+            text=claim, status="partial", markers=resolved,
+            token_coverage=round(token_coverage, 3), missing_atoms=missing_atoms,
+            reason="the cited passage cannot prove that a fact is absent",
+            evidence=evidence,
+        )
+
+    if attribution_gaps:
+        return ClaimCheck(
+            text=claim, status="partial", markers=resolved,
+            token_coverage=round(token_coverage, 3), missing_atoms=attribution_gaps,
+            reason="the figure is not attributed to this entity in the cited text",
+            evidence=evidence,
+        )
+
+    # Deterministic checks next: a verbatim quotation or an equation that holds
+    # over grounded operands is settled without a model call. A quotation only
+    # counts when the rest of the sentence is grounded too, because a copied phrase
+    # must not carry an unrelated assertion with it.
+    if _quotation_support(quote_text, evidence_text):
+        # The copied phrase is entailed; what must still be checked is the part of
+        # the sentence outside the quotation. A citation frame ("The report states:")
+        # is not an assertion, so it is dropped before the coverage test, and an
+        # unrelated assertion next to the quote still fails it.
+        outside = _QUOTED_RE.sub(" ", quote_text)
+        outside = re.sub(
+            r"^[^\n]*?\b(?:states|says|reports|records|notes|reads|writes|confirms|adds)\b\s*:?\s*",
+            " ",
+            outside,
+        )
+        outside_tokens = _content_tokens(outside)
+        outside_coverage = _coverage(outside_tokens, evidence_text) if outside_tokens else 1.0
+        if outside_coverage >= SUPPORTED_TOKEN_COVERAGE:
+            return ClaimCheck(
+                text=claim, status="supported", markers=resolved,
+                token_coverage=round(token_coverage, 3), source="quotation",
+                reason="verbatim quotation in cited source",
+                evidence=evidence, decided_deterministically=True,
+            )
+    if arithmetic_ok and token_coverage >= PARTIAL_TOKEN_COVERAGE:
+        return ClaimCheck(
+            text=claim, status="supported", markers=resolved,
+            token_coverage=round(token_coverage, 3), source="arithmetic",
+            reason="derived figure follows from cited operands",
+            evidence=evidence, decided_deterministically=True,
+        )
+
+    status: Verdict
     if missing_atoms:
-        status: Verdict = "unsupported" if any(a.startswith(("num:", "money:")) for a in missing_atoms) else "partial"
+        status = "partial"
     elif token_coverage >= SUPPORTED_TOKEN_COVERAGE:
         status = "supported"
     elif token_coverage >= PARTIAL_TOKEN_COVERAGE:

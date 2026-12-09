@@ -28,7 +28,7 @@ from app.services.budget import compute_cost
 from app.services.chunking import count_tokens
 from app.services.citations import MARKER_RE
 from app.services.model_config import active_fast_model
-from app.services.verify import ClaimCheck
+from app.services.verify import ClaimCheck, is_absence_claim
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,14 @@ def candidates(checks: Sequence[ClaimCheck]) -> list[ClaimCheck]:
     """
     return [
         c for c in checks
-        if c.markers and c.evidence and not c.conclusive_mismatch and not c.decided_deterministically
+        if c.markers
+        and c.evidence
+        and not c.conclusive_mismatch
+        and not c.decided_deterministically
+        # "The documents do not state X" is a claim about the whole corpus. A
+        # passage-level judge cannot confirm a negative confidently, and asking it
+        # to produced false support on every abstaining answer.
+        and not is_absence_claim(c.text)
     ]
 
 

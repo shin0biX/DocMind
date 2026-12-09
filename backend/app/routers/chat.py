@@ -42,7 +42,7 @@ from app.services.question_text import split_instructions, style_block
 from app.services.retrieval import Retrieved, is_comprehensive_query, retrieve_bundle
 from app.services.rewrite import needs_rewrite, rewrite_question
 from app.services.routing import can_answer_without_documents, route_question
-from app.services.verify import verify_claims
+from app.services.verify import is_abstaining_answer, verify_claims
 from app.services.visibility import get_visible_documents
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -56,12 +56,16 @@ SYSTEM_PROMPT = (
     "You answer questions using only the SOURCES provided.\n"
     "- Put a marker like [1] immediately after every factual claim, and cite only source numbers "
     "that exist in SOURCES; never invent a marker or write phrases like 'Source [1] (page X)'.\n"
-    "- Answer only what was asked, concisely: one to three short sentences, or one short bullet per "
-    "part of a multi-part question. Do not restate the question, do not summarise the documents, "
-    "and do not mention sources that do not answer it.\n"
+    "- Answer every part of the question and give every figure, date, name, clause or cell it asks "
+    "for; use one short bullet per part when there is more than one. Be brief, but never drop a "
+    "requested value to be shorter. Do not restate the question and do not summarise the documents.\n"
     "- State exact figures, dates, names, clause or cell references, and put the page, slide, sheet "
     "or clause reference in the same sentence as the fact.\n"
-    "- Cite the smallest set of sources that proves the answer; one is enough, two if they agree.\n"
+    "- Cite every source you actually rely on. If a value is not in the first passage, read the rest "
+    "of SOURCES before saying it is missing: the answer may be in another document or slide.\n"
+    "- If the question assumes something the sources do not contain, or state something the sources "
+    "contradict, say that in one sentence, then give the nearest fact the sources do support, with "
+    "its citation. Never stop at 'not stated' when a related fact is present.\n"
     "- If sources conflict, give both values and say which governs, citing each.\n"
     "- If the sources do not contain the answer, say plainly that the documents do not state it. "
     "Never guess, and never answer from general knowledge.\n"
@@ -749,6 +753,10 @@ async def chat(
         comp_dicts = [c.as_dict() for c in coverage.components]
         citations = await _enrich_citations(db, chunks, valid)
         headline, _body_text = parse_headline(answer)
+        # An answer that says the documents do not state the fact is an
+        # abstention even though retrieval found passages. Without this the UI
+        # renders it as a normal answer and the benchmark counts an attempt.
+        prose_absent = is_abstaining_answer(headline, answer)
         prompt_tokens = count_tokens(prompt) + count_tokens(active_sys_prompt)
         completion_tokens = count_tokens(answer)
         used_model = getattr(provider, "active_model", chat_model)
@@ -771,7 +779,8 @@ async def chat(
                 "cost_usd": decomposition.cost_usd,
             },
             "abstention": {
-                "abstained": False,
+                "abstained": prose_absent,
+                "prose": prose_absent,
                 "best_vector_score": round(bundle.best_vector_score, 4),
                 "best_rerank_score": bundle.best_rerank_score,
                 "rerank_backend": bundle.rerank_backend,
@@ -790,6 +799,7 @@ async def chat(
             "components": comp_dicts,
             "answer_status": coverage.answer_status,
             "fully_grounded": coverage.fully_grounded,
+            "abstained": prose_absent,
             "decomposition": decomposition.as_dict(),
             "contradictions": coverage.contradictions,
         })
@@ -804,6 +814,7 @@ async def chat(
                 "components": comp_dicts,
                 "answer_status": coverage.answer_status,
                 "fully_grounded": coverage.fully_grounded,
+                "abstained": prose_absent,
                 "decomposition": decomposition.as_dict(),
                 "contradictions": coverage.contradictions,
                 "verification": usage["verification"],
@@ -811,7 +822,7 @@ async def chat(
             heat,
             usage,
         )
-        yield sse("done", {"ok": True})
+        yield sse("done", {"ok": True, "abstained": prose_absent})
 
     return StreamingResponse(
         with_sse_heartbeats(stream(), request.is_disconnected),

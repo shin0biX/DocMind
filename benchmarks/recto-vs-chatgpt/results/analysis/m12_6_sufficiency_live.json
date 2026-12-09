@@ -1,0 +1,289 @@
+{
+  "passages": 82,
+  "unanswerable_flagged": [],
+  "unanswerable_total": 5,
+  "answerable_blocked": [],
+  "answerable_total": 30,
+  "rows": [
+    {
+      "id": "Q01",
+      "category": "direct_factual",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q02",
+      "category": "direct_factual",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q03",
+      "category": "direct_factual",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q04",
+      "category": "direct_factual",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q05",
+      "category": "direct_factual",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q06",
+      "category": "numerical",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q07",
+      "category": "numerical",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q08",
+      "category": "numerical",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q09",
+      "category": "numerical",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q10",
+      "category": "numerical",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q11",
+      "category": "multi_document",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q12",
+      "category": "multi_document",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q13",
+      "category": "multi_document",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q14",
+      "category": "multi_document",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q15",
+      "category": "multi_document",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q16",
+      "category": "contradiction_version",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q17",
+      "category": "contradiction_version",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q18",
+      "category": "contradiction_version",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q19",
+      "category": "contradiction_version",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q20",
+      "category": "contradiction_version",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q21",
+      "category": "unanswerable",
+      "expected_abstention": true,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q22",
+      "category": "unanswerable",
+      "expected_abstention": true,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q23",
+      "category": "unanswerable",
+      "expected_abstention": true,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q24",
+      "category": "unanswerable",
+      "expected_abstention": true,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q25",
+      "category": "unanswerable",
+      "expected_abstention": true,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q26",
+      "category": "citation_evidence",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q27",
+      "category": "citation_evidence",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q28",
+      "category": "citation_evidence",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q29",
+      "category": "citation_evidence",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q30",
+      "category": "citation_evidence",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q31",
+      "category": "misleading_premise",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q32",
+      "category": "misleading_premise",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q33",
+      "category": "misleading_premise",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q34",
+      "category": "misleading_premise",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    },
+    {
+      "id": "Q35",
+      "category": "misleading_premise",
+      "expected_abstention": false,
+      "sufficient": true,
+      "reason": "",
+      "coverage": null
+    }
+  ]
+}
