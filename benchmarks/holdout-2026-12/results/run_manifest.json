@@ -1,0 +1,149 @@
+{
+  "milestone": "M12.5",
+  "executed_at_utc": "2026-12-09T09:59:22Z",
+  "harness": "benchmarks/recto-vs-chatgpt/scripts/run_benchmark.py",
+  "base_url": "http://127.0.0.1:8000",
+  "tag": "holdout-2026-12",
+  "dataset_label": "holdout-2026-12",
+  "frozen_dataset_verification": {
+    "all_verified": true,
+    "dataset_version": "holdout-2026-12",
+    "generation_seed": 20261209,
+    "corpus_combined_sha256": null,
+    "corpus_documents": [
+      {
+        "filename": "Ardenne_Foods_Annual_Report_2026.pdf",
+        "expected_bytes": 5001,
+        "actual_bytes": 5001,
+        "expected_sha256": "a4d30f67302c84403d8d08a21a6e96c77ae0af07515c915ede09cee5fe848b51",
+        "actual_sha256": "a4d30f67302c84403d8d08a21a6e96c77ae0af07515c915ede09cee5fe848b51",
+        "matched": true
+      },
+      {
+        "filename": "Ardenne_Trading_Workbook_FY2026.xlsx",
+        "expected_bytes": 5722,
+        "actual_bytes": 5722,
+        "expected_sha256": "267aaca8a7f4592349a040cd286f7586d19de830fc21d202c940ef95ff91c697",
+        "actual_sha256": "267aaca8a7f4592349a040cd286f7586d19de830fc21d202c940ef95ff91c697",
+        "matched": true
+      },
+      {
+        "filename": "Northgate_Logistics_MSA_2026.docx",
+        "expected_bytes": 37060,
+        "actual_bytes": 37060,
+        "expected_sha256": "4f81e24d6eab49c82e7f7c5f107e7b1ca2492eec7fcd2eeb8c9b6e770ec6b9e7",
+        "actual_sha256": "4f81e24d6eab49c82e7f7c5f107e7b1ca2492eec7fcd2eeb8c9b6e770ec6b9e7",
+        "matched": true
+      },
+      {
+        "filename": "Q3_FY2026_Board_Pack.pptx",
+        "expected_bytes": 34795,
+        "actual_bytes": 34795,
+        "expected_sha256": "d08ca826cd7013aa57123a85b56091a1b1c0a8f7709f8e4651a37b8b86a1651d",
+        "actual_sha256": "d08ca826cd7013aa57123a85b56091a1b1c0a8f7709f8e4651a37b8b86a1651d",
+        "matched": true
+      }
+    ]
+  },
+  "question_order": [
+    "H01",
+    "H02",
+    "H03",
+    "H04",
+    "H05",
+    "H06",
+    "H07",
+    "H08",
+    "H09",
+    "H10",
+    "H11",
+    "H12",
+    "H13",
+    "H14",
+    "H15",
+    "H16",
+    "H17",
+    "H18",
+    "H19"
+  ],
+  "arms_executed": [
+    "fresh_conversation"
+  ],
+  "protocol_note": "Note: Benchmark protocol: answer independently using only the supplied documents without relying on previous answers in this conversation or any outside knowledge, cite the document and page, slide, sheet, or clause with an exact supporting quote for every claim, show calculations where requested, explain any conflicting versions while stating which governs, and explicitly say if the documents do not contain the answer.",
+  "spending_cap_tokens": 400000,
+  "git": {
+    "commit_sha": "0f0c7b880dd837b979d21ff170e208fafc003238",
+    "commit_short": "0f0c7b8",
+    "dirty_paths": [
+      "M benchmarks/recto-vs-chatgpt/scripts/compare_runs.py",
+      " M benchmarks/recto-vs-chatgpt/scripts/grade_m12.py",
+      "?? benchmarks/recto-vs-chatgpt/results/analysis-regrade/",
+      "?? benchmarks/recto-vs-chatgpt/results/analysis/m12_5_acceptance.md",
+      "?? benchmarks/recto-vs-chatgpt/results/analysis/m12_5_comparison.md",
+      "?? benchmarks/recto-vs-chatgpt/results/recovery/m12-5-live-v2/analysis/",
+      "?? benchmarks/recto-vs-chatgpt/scripts/acceptance_report.py",
+      "?? brag-output-2026-12-05-224327/",
+      "?? brag-output-2026-12-05-232724-long/",
+      "?? brag-output/"
+    ]
+  },
+  "models_requested": {
+    "chat": "server default",
+    "fast": "server default"
+  },
+  "readiness": {
+    "status": 200,
+    "body": "{\"status\":\"ready\",\"postgres\":\"ok\",\"redis\":\"ok\",\"storage\":\"ok\",\"worker\":\"ok\",\"providers\":{\"llm\":\"opencode-go\",\"embeddings\":\"local\",\"reranker\":\"none\"},\"worker_heartbeat_age_seconds\":22.1}"
+  },
+  "liveness": 200,
+  "isolated_account": {
+    "email": "m12-5-9664a68fb355@example.com"
+  },
+  "model_settings": {
+    "applied": false,
+    "reason": "server defaults"
+  },
+  "ingestion": [
+    {
+      "name": "Ardenne_Foods_Annual_Report_2026.pdf",
+      "id": "201269bb-76bb-445a-be6e-32011db3ce4c",
+      "status": "ready",
+      "error": null,
+      "pages": 5,
+      "chunks": 1,
+      "ingest_seconds": 4.17
+    },
+    {
+      "name": "Ardenne_Trading_Workbook_FY2026.xlsx",
+      "id": "aa7777ca-38fb-44a8-b761-0a3115bed8de",
+      "status": "ready",
+      "error": null,
+      "pages": 1,
+      "chunks": 2,
+      "ingest_seconds": 1.04
+    },
+    {
+      "name": "Northgate_Logistics_MSA_2026.docx",
+      "id": "e0425df6-faa2-4eb9-ab80-9dac115d3658",
+      "status": "ready",
+      "error": null,
+      "pages": 1,
+      "chunks": 9,
+      "ingest_seconds": 1.04
+    },
+    {
+      "name": "Q3_FY2026_Board_Pack.pptx",
+      "id": "869359f8-7604-4b16-b7b0-df3a601e3f97",
+      "status": "ready",
+      "error": null,
+      "pages": 3,
+      "chunks": 3,
+      "ingest_seconds": 1.04
+    }
+  ],
+  "spending": {
+    "tokens_used": 0,
+    "cap": 400000
+  },
+  "completed_at_utc": "2026-12-09T09:59:42Z"
+}

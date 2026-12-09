@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
 from app.services import sufficiency
-from app.services.formula import FormulaError, evaluate_sheet
+from app.services.formula import evaluate_sheet
 from app.services.parsers import parse_pptx, parse_xlsx
 from app.services.rewrite import _clean_rewrite, preserves_constraints
 
@@ -27,8 +26,10 @@ class TestSufficiency:
 
     def test_absent_attribute_relation_is_detected(self):
         corpus = [
-            "Kestrelvale procures steel from Aalton Steel Group under a supply "
-            "agreement. Volumes are reviewed quarterly."
+            (
+                "Kestrelvale procures steel from Aalton Steel Group under a supply "
+                "agreement. Volumes are reviewed quarterly."
+            )
         ]
         verdict = sufficiency.assess(
             "What average price per tonne did Kestrelvale pay Aalton Steel Group?",
@@ -40,8 +41,10 @@ class TestSufficiency:
 
     def test_verbs_and_paraphrases_do_not_trigger_abstention(self):
         corpus = [
-            "The Northern region accounted for the largest share of revenue and "
-            "the difference against plan was reconciled by finance."
+            (
+                "The Northern region accounted for the largest share of revenue and "
+                "the difference against plan was reconciled by finance."
+            )
         ]
         verdict = sufficiency.assess(
             "Which region accounted for the largest share, and what difference "

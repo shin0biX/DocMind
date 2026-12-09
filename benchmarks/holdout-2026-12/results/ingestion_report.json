@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Ardenne_Foods_Annual_Report_2026.pdf",
+    "id": "201269bb-76bb-445a-be6e-32011db3ce4c",
+    "status": "ready",
+    "error": null,
+    "pages": 5,
+    "chunks": 1,
+    "ingest_seconds": 4.17
+  },
+  {
+    "name": "Ardenne_Trading_Workbook_FY2026.xlsx",
+    "id": "aa7777ca-38fb-44a8-b761-0a3115bed8de",
+    "status": "ready",
+    "error": null,
+    "pages": 1,
+    "chunks": 2,
+    "ingest_seconds": 1.04
+  },
+  {
+    "name": "Northgate_Logistics_MSA_2026.docx",
+    "id": "e0425df6-faa2-4eb9-ab80-9dac115d3658",
+    "status": "ready",
+    "error": null,
+    "pages": 1,
+    "chunks": 9,
+    "ingest_seconds": 1.04
+  },
+  {
+    "name": "Q3_FY2026_Board_Pack.pptx",
+    "id": "869359f8-7604-4b16-b7b0-df3a601e3f97",
+    "status": "ready",
+    "error": null,
+    "pages": 3,
+    "chunks": 3,
+    "ingest_seconds": 1.04
+  }
+]
