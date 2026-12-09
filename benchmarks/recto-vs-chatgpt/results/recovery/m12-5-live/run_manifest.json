@@ -1,0 +1,285 @@
+{
+  "milestone": "M12.5",
+  "executed_at_utc": "2026-12-08T20:08:15Z",
+  "harness": "benchmarks/recto-vs-chatgpt/scripts/run_benchmark.py",
+  "base_url": "http://127.0.0.1:8000",
+  "tag": "m12-5-live",
+  "frozen_dataset_verification": {
+    "all_verified": true,
+    "dataset_version": "1.0.0",
+    "generation_seed": 20261208,
+    "corpus_combined_sha256": "5b70e2b40b889f743c738ab2a3d7bac77ecf6f3a664361e579f4fa81919bd470",
+    "corpus_documents": [
+      {
+        "filename": "FY2025_Annual_Report.pdf",
+        "expected_bytes": 42459,
+        "actual_bytes": 42459,
+        "expected_sha256": "f8c3b14452f70d7fd3ed719e270a4098fc4583bbe23b91a71e8ff50aa18f61cb",
+        "actual_sha256": "f8c3b14452f70d7fd3ed719e270a4098fc4583bbe23b91a71e8ff50aa18f61cb",
+        "matched": true
+      },
+      {
+        "filename": "FY2026_Annual_Report.pdf",
+        "expected_bytes": 39594,
+        "actual_bytes": 39594,
+        "expected_sha256": "b6e3a5dbd723bf1b4d53f75a880bb0e1092fff7c8977d7d31fe66af73d7bbb20",
+        "actual_sha256": "b6e3a5dbd723bf1b4d53f75a880bb0e1092fff7c8977d7d31fe66af73d7bbb20",
+        "matched": true
+      },
+      {
+        "filename": "Supplier_Agreement_Original_2023.pdf",
+        "expected_bytes": 20703,
+        "actual_bytes": 20703,
+        "expected_sha256": "e21ab3e0490cc2c588a1a3d8d90f437f303b48c2cdb0a81a2e747cb042d1ff59",
+        "actual_sha256": "e21ab3e0490cc2c588a1a3d8d90f437f303b48c2cdb0a81a2e747cb042d1ff59",
+        "matched": true
+      },
+      {
+        "filename": "Supplier_Agreement_Revised_2026.docx",
+        "expected_bytes": 43715,
+        "actual_bytes": 43715,
+        "expected_sha256": "988818d7dbc30f3c9d6fe6b09a81df5be59d831ec2e936dedffc2c98037c2f4e",
+        "actual_sha256": "988818d7dbc30f3c9d6fe6b09a81df5be59d831ec2e936dedffc2c98037c2f4e",
+        "matched": true
+      },
+      {
+        "filename": "Procurement_and_Compliance_Policy.pdf",
+        "expected_bytes": 21279,
+        "actual_bytes": 21279,
+        "expected_sha256": "d476ff3c443ce9e4205a4b571a3132ae691d865c3fffaccd00d7b1b386626ce6",
+        "actual_sha256": "d476ff3c443ce9e4205a4b571a3132ae691d865c3fffaccd00d7b1b386626ce6",
+        "matched": true
+      },
+      {
+        "filename": "Internal_Audit_Report_2026.pdf",
+        "expected_bytes": 31703,
+        "actual_bytes": 31703,
+        "expected_sha256": "21a05db51ac56a01f1cf21fd96b068742ca9ae2a208c09c666528052e763797c",
+        "actual_sha256": "21a05db51ac56a01f1cf21fd96b068742ca9ae2a208c09c666528052e763797c",
+        "matched": true
+      },
+      {
+        "filename": "Product_Technical_Specifications.pdf",
+        "expected_bytes": 23829,
+        "actual_bytes": 23829,
+        "expected_sha256": "8562544b1d1373e8cfd5ed5b219a04308e1350507e27c35bdb5148f32848f8d0",
+        "actual_sha256": "8562544b1d1373e8cfd5ed5b219a04308e1350507e27c35bdb5148f32848f8d0",
+        "matched": true
+      },
+      {
+        "filename": "Board_Meeting_Minutes_2026.docx",
+        "expected_bytes": 41857,
+        "actual_bytes": 41857,
+        "expected_sha256": "55f0f7d624244e08c510966ab2ee98fd103aa2bf7cbb3689c82dec38f7cd9eee",
+        "actual_sha256": "55f0f7d624244e08c510966ab2ee98fd103aa2bf7cbb3689c82dec38f7cd9eee",
+        "matched": true
+      },
+      {
+        "filename": "Q3_2026_Business_Review.pptx",
+        "expected_bytes": 52003,
+        "actual_bytes": 52003,
+        "expected_sha256": "494ba4260e2f408c58febbf818325bf4b279a2847bb6db2de582717ffc057728",
+        "actual_sha256": "494ba4260e2f408c58febbf818325bf4b279a2847bb6db2de582717ffc057728",
+        "matched": true
+      },
+      {
+        "filename": "Financial_Statements_FY2026.xlsx",
+        "expected_bytes": 11954,
+        "actual_bytes": 11954,
+        "expected_sha256": "8dc3e53ff9bd5a871af534e6c6a1395fc53395a8e86c01820d56a6dcc3bfdd75",
+        "actual_sha256": "8dc3e53ff9bd5a871af534e6c6a1395fc53395a8e86c01820d56a6dcc3bfdd75",
+        "matched": true
+      }
+    ]
+  },
+  "question_order": [
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08",
+    "Q09",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q22",
+    "Q23",
+    "Q24",
+    "Q25",
+    "Q26",
+    "Q27",
+    "Q28",
+    "Q29",
+    "Q30",
+    "Q31",
+    "Q32",
+    "Q33",
+    "Q34",
+    "Q35"
+  ],
+  "arms_executed": [
+    "shared_conversation",
+    "fresh_conversation"
+  ],
+  "protocol_note": "Note: Benchmark protocol: answer independently using only the supplied documents without relying on previous answers in this conversation or any outside knowledge, cite the document and page, slide, sheet, or clause with an exact supporting quote for every claim, show calculations where requested, explain any conflicting versions while stating which governs, and explicitly say if the documents do not contain the answer.",
+  "spending_cap_tokens": 1200000,
+  "git": {
+    "commit_sha": "d150cd8834d3aa29120f61b1ed51fbbd338ea1ed",
+    "commit_short": "d150cd8",
+    "dirty_paths": [
+      "M backend/app/config.py",
+      " M backend/app/services/parsers.py",
+      " M backend/app/services/retrieval.py",
+      " M backend/app/services/rewrite.py",
+      "?? backend/app/services/formula.py",
+      "?? backend/app/services/sufficiency.py",
+      "?? backend/tests/test_m12_5_fixes.py",
+      "?? benchmarks/recto-vs-chatgpt/README.md",
+      "?? benchmarks/recto-vs-chatgpt/benchmark_protocol.md",
+      "?? benchmarks/recto-vs-chatgpt/corpus/",
+      "?? benchmarks/recto-vs-chatgpt/corpus_manifest.json",
+      "?? benchmarks/recto-vs-chatgpt/private/",
+      "?? benchmarks/recto-vs-chatgpt/questions.json",
+      "?? benchmarks/recto-vs-chatgpt/questions.md",
+      "?? benchmarks/recto-vs-chatgpt/results/analysis/sufficiency_calibration.json",
+      "?? benchmarks/recto-vs-chatgpt/results/chatgpt_free/",
+      "?? benchmarks/recto-vs-chatgpt/results/chatgpt_paid/",
+      "?? benchmarks/recto-vs-chatgpt/results/recovery/",
+      "?? benchmarks/recto-vs-chatgpt/results/recto/",
+      "?? benchmarks/recto-vs-chatgpt/score_template.csv"
+    ]
+  },
+  "models_requested": {
+    "chat": "iceman-contributor-free",
+    "fast": "iceman-contributor-free"
+  },
+  "readiness": {
+    "status": 200,
+    "body": "{\"status\":\"ready\",\"postgres\":\"ok\",\"redis\":\"ok\",\"storage\":\"ok\",\"worker\":\"ok\",\"providers\":{\"llm\":\"opencode-go\",\"embeddings\":\"local\",\"reranker\":\"none\"},\"worker_heartbeat_age_seconds\":15.7}"
+  },
+  "liveness": 200,
+  "isolated_account": {
+    "email": "m12-5-4dd8ead62b6d@example.com",
+    "id": null
+  },
+  "model_settings": {
+    "applied": true,
+    "status": 200,
+    "requested": {
+      "provider": "opencode-go",
+      "chat_model": "iceman-contributor-free",
+      "fast_model": "iceman-contributor-free",
+      "vision_model": "iceman-contributor-free"
+    },
+    "body": "ok"
+  },
+  "ingestion": [
+    {
+      "name": "Board_Meeting_Minutes_2026.docx",
+      "id": "9208e972-a03f-432e-b339-10aaeca4282e",
+      "status": "ready",
+      "error": null,
+      "pages": 5,
+      "chunks": 44,
+      "ingest_seconds": 1.03
+    },
+    {
+      "name": "FY2025_Annual_Report.pdf",
+      "id": "a769ffc0-b8e2-4e1d-9c22-bdfbf3e54164",
+      "status": "ready",
+      "error": null,
+      "pages": 20,
+      "chunks": 52,
+      "ingest_seconds": 5.09
+    },
+    {
+      "name": "FY2026_Annual_Report.pdf",
+      "id": "970f77e8-0638-4654-92cf-d91c3f691c96",
+      "status": "ready",
+      "error": null,
+      "pages": 20,
+      "chunks": 50,
+      "ingest_seconds": 5.1
+    },
+    {
+      "name": "Financial_Statements_FY2026.xlsx",
+      "id": "11dde6be-e4ab-4232-bf56-3207cda0d695",
+      "status": "ready",
+      "error": null,
+      "pages": 4,
+      "chunks": 6,
+      "ingest_seconds": 1.05
+    },
+    {
+      "name": "Internal_Audit_Report_2026.pdf",
+      "id": "798056d7-b897-4fa6-864c-349b80df5cf2",
+      "status": "ready",
+      "error": null,
+      "pages": 10,
+      "chunks": 38,
+      "ingest_seconds": 4.06
+    },
+    {
+      "name": "Procurement_and_Compliance_Policy.pdf",
+      "id": "d2a88f66-25d9-4eec-af0a-e47c33ec8fe0",
+      "status": "ready",
+      "error": null,
+      "pages": 8,
+      "chunks": 29,
+      "ingest_seconds": 4.08
+    },
+    {
+      "name": "Product_Technical_Specifications.pdf",
+      "id": "16b8ba17-5a2f-4472-879d-ac8c3d71ceb6",
+      "status": "ready",
+      "error": null,
+      "pages": 8,
+      "chunks": 40,
+      "ingest_seconds": 4.08
+    },
+    {
+      "name": "Q3_2026_Business_Review.pptx",
+      "id": "d65534f0-2802-4fd5-9951-6f7528b52ac9",
+      "status": "ready",
+      "error": null,
+      "pages": 12,
+      "chunks": 12,
+      "ingest_seconds": 1.04
+    },
+    {
+      "name": "Supplier_Agreement_Original_2023.pdf",
+      "id": "147e8ecf-31ac-4965-8efc-9e4a9388d52a",
+      "status": "ready",
+      "error": null,
+      "pages": 8,
+      "chunks": 27,
+      "ingest_seconds": 4.07
+    },
+    {
+      "name": "Supplier_Agreement_Revised_2026.docx",
+      "id": "b1dd9fad-5618-49ea-a459-abcc23d38f2f",
+      "status": "ready",
+      "error": null,
+      "pages": 6,
+      "chunks": 31,
+      "ingest_seconds": 1.04
+    }
+  ],
+  "spending": {
+    "tokens_used": 143113,
+    "cap": 1200000
+  },
+  "completed_at_utc": "2026-12-08T20:23:41Z"
+}

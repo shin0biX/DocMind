@@ -1,0 +1,99 @@
+{
+  "dataset_version": "1.0.0",
+  "generation_seed": 20261208,
+  "generated_at_utc": "2026-12-08T09:00:00Z",
+  "generator": "scripts/generate_corpus.py",
+  "documents": [
+    {
+      "filename": "FY2025_Annual_Report.pdf",
+      "kind": "pdf",
+      "title": "Annual Report and Accounts 2025",
+      "pages": 20,
+      "bytes": 42459,
+      "sha256": "f8c3b14452f70d7fd3ed719e270a4098fc4583bbe23b91a71e8ff50aa18f61cb"
+    },
+    {
+      "filename": "FY2026_Annual_Report.pdf",
+      "kind": "pdf",
+      "title": "Annual Report and Accounts 2026",
+      "pages": 20,
+      "bytes": 39594,
+      "sha256": "b6e3a5dbd723bf1b4d53f75a880bb0e1092fff7c8977d7d31fe66af73d7bbb20"
+    },
+    {
+      "filename": "Supplier_Agreement_Original_2023.pdf",
+      "kind": "pdf",
+      "title": "Framework Supply Agreement \u2014 Tarnwell Polymers Ltd",
+      "pages": 8,
+      "bytes": 20703,
+      "sha256": "e21ab3e0490cc2c588a1a3d8d90f437f303b48c2cdb0a81a2e747cb042d1ff59"
+    },
+    {
+      "filename": "Supplier_Agreement_Revised_2026.docx",
+      "kind": "docx",
+      "title": "Variation Deed \u2014 Tarnwell Polymers Ltd",
+      "pages_converted": 8,
+      "bytes": 43715,
+      "sha256": "988818d7dbc30f3c9d6fe6b09a81df5be59d831ec2e936dedffc2c98037c2f4e"
+    },
+    {
+      "filename": "Procurement_and_Compliance_Policy.pdf",
+      "kind": "pdf",
+      "title": "Procurement and Compliance Policy",
+      "pages": 8,
+      "bytes": 21279,
+      "sha256": "d476ff3c443ce9e4205a4b571a3132ae691d865c3fffaccd00d7b1b386626ce6"
+    },
+    {
+      "filename": "Internal_Audit_Report_2026.pdf",
+      "kind": "pdf",
+      "title": "Internal Audit Report \u2014 Procurement and Supplier Payments",
+      "pages": 10,
+      "bytes": 31703,
+      "sha256": "21a05db51ac56a01f1cf21fd96b068742ca9ae2a208c09c666528052e763797c"
+    },
+    {
+      "filename": "Product_Technical_Specifications.pdf",
+      "kind": "pdf",
+      "title": "KV-440 and KV-440X Valve Series \u2014 Technical Specification",
+      "pages": 8,
+      "bytes": 23829,
+      "sha256": "8562544b1d1373e8cfd5ed5b219a04308e1350507e27c35bdb5148f32848f8d0"
+    },
+    {
+      "filename": "Board_Meeting_Minutes_2026.docx",
+      "kind": "docx",
+      "title": "Board Meeting Minutes 2026",
+      "pages_converted": 5,
+      "bytes": 41857,
+      "sha256": "55f0f7d624244e08c510966ab2ee98fd103aa2bf7cbb3689c82dec38f7cd9eee"
+    },
+    {
+      "filename": "Q3_2026_Business_Review.pptx",
+      "kind": "pptx",
+      "title": "Q3 2026 Business Review",
+      "slides": 12,
+      "pages_converted": 12,
+      "bytes": 52003,
+      "sha256": "494ba4260e2f408c58febbf818325bf4b279a2847bb6db2de582717ffc057728"
+    },
+    {
+      "filename": "Financial_Statements_FY2026.xlsx",
+      "kind": "xlsx",
+      "title": "Financial Statements FY2026",
+      "sheets": [
+        "Index",
+        "Income Statement",
+        "Balance Sheet",
+        "Cash Flow",
+        "Segment Analysis",
+        "Supplier Spend"
+      ],
+      "bytes": 11954,
+      "sha256": "8dc3e53ff9bd5a871af534e6c6a1395fc53395a8e86c01820d56a6dcc3bfdd75"
+    }
+  ],
+  "document_count": 10,
+  "total_bytes": 329096,
+  "combined_sha256": "5b70e2b40b889f743c738ab2a3d7bac77ecf6f3a664361e579f4fa81919bd470"
+}

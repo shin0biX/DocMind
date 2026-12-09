@@ -1,0 +1,92 @@
+[
+  {
+    "name": "Board_Meeting_Minutes_2026.docx",
+    "id": "9208e972-a03f-432e-b339-10aaeca4282e",
+    "status": "ready",
+    "error": null,
+    "pages": 5,
+    "chunks": 44,
+    "ingest_seconds": 1.03
+  },
+  {
+    "name": "FY2025_Annual_Report.pdf",
+    "id": "a769ffc0-b8e2-4e1d-9c22-bdfbf3e54164",
+    "status": "ready",
+    "error": null,
+    "pages": 20,
+    "chunks": 52,
+    "ingest_seconds": 5.09
+  },
+  {
+    "name": "FY2026_Annual_Report.pdf",
+    "id": "970f77e8-0638-4654-92cf-d91c3f691c96",
+    "status": "ready",
+    "error": null,
+    "pages": 20,
+    "chunks": 50,
+    "ingest_seconds": 5.1
+  },
+  {
+    "name": "Financial_Statements_FY2026.xlsx",
+    "id": "11dde6be-e4ab-4232-bf56-3207cda0d695",
+    "status": "ready",
+    "error": null,
+    "pages": 4,
+    "chunks": 6,
+    "ingest_seconds": 1.05
+  },
+  {
+    "name": "Internal_Audit_Report_2026.pdf",
+    "id": "798056d7-b897-4fa6-864c-349b80df5cf2",
+    "status": "ready",
+    "error": null,
+    "pages": 10,
+    "chunks": 38,
+    "ingest_seconds": 4.06
+  },
+  {
+    "name": "Procurement_and_Compliance_Policy.pdf",
+    "id": "d2a88f66-25d9-4eec-af0a-e47c33ec8fe0",
+    "status": "ready",
+    "error": null,
+    "pages": 8,
+    "chunks": 29,
+    "ingest_seconds": 4.08
+  },
+  {
+    "name": "Product_Technical_Specifications.pdf",
+    "id": "16b8ba17-5a2f-4472-879d-ac8c3d71ceb6",
+    "status": "ready",
+    "error": null,
+    "pages": 8,
+    "chunks": 40,
+    "ingest_seconds": 4.08
+  },
+  {
+    "name": "Q3_2026_Business_Review.pptx",
+    "id": "d65534f0-2802-4fd5-9951-6f7528b52ac9",
+    "status": "ready",
+    "error": null,
+    "pages": 12,
+    "chunks": 12,
+    "ingest_seconds": 1.04
+  },
+  {
+    "name": "Supplier_Agreement_Original_2023.pdf",
+    "id": "147e8ecf-31ac-4965-8efc-9e4a9388d52a",
+    "status": "ready",
+    "error": null,
+    "pages": 8,
+    "chunks": 27,
+    "ingest_seconds": 4.07
+  },
+  {
+    "name": "Supplier_Agreement_Revised_2026.docx",
+    "id": "b1dd9fad-5618-49ea-a459-abcc23d38f2f",
+    "status": "ready",
+    "error": null,
+    "pages": 6,
+    "chunks": 31,
+    "ingest_seconds": 1.04
+  }
+]

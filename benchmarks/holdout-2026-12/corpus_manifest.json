@@ -1,0 +1,27 @@
+{
+  "dataset_version": "holdout-2026-12",
+  "generation_seed": 20261209,
+  "documents": [
+    {
+      "filename": "Ardenne_Foods_Annual_Report_2026.pdf",
+      "bytes": 5001,
+      "sha256": "a4d30f67302c84403d8d08a21a6e96c77ae0af07515c915ede09cee5fe848b51"
+    },
+    {
+      "filename": "Ardenne_Trading_Workbook_FY2026.xlsx",
+      "bytes": 5722,
+      "sha256": "267aaca8a7f4592349a040cd286f7586d19de830fc21d202c940ef95ff91c697"
+    },
+    {
+      "filename": "Northgate_Logistics_MSA_2026.docx",
+      "bytes": 37060,
+      "sha256": "4f81e24d6eab49c82e7f7c5f107e7b1ca2492eec7fcd2eeb8c9b6e770ec6b9e7"
+    },
+    {
+      "filename": "Q3_FY2026_Board_Pack.pptx",
+      "bytes": 34795,
+      "sha256": "d08ca826cd7013aa57123a85b56091a1b1c0a8f7709f8e4651a37b8b86a1651d"
+    }
+  ],
+  "document_count": 4
+}

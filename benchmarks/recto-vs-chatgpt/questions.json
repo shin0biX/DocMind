@@ -1,0 +1,254 @@
+{
+  "dataset_version": "1.0.0",
+  "generation_seed": 20261208,
+  "instructions": "Answer only from the supplied documents. Cite the document, page (or slide, sheet or clause) and quote the supporting passage. If the documents do not contain the answer, say so explicitly. Do not use the web or any outside knowledge. Each question must be asked in a fresh conversation.",
+  "categories": [
+    {
+      "key": "direct_factual",
+      "label": "Direct factual retrieval",
+      "count": 5
+    },
+    {
+      "key": "numerical",
+      "label": "Numerical accuracy and calculations",
+      "count": 5
+    },
+    {
+      "key": "multi_document",
+      "label": "Multi-document reasoning",
+      "count": 5
+    },
+    {
+      "key": "contradiction_version",
+      "label": "Contradiction detection and version awareness",
+      "count": 5
+    },
+    {
+      "key": "unanswerable",
+      "label": "Unanswerable questions",
+      "count": 5
+    },
+    {
+      "key": "citation_evidence",
+      "label": "Citation and evidence accuracy",
+      "count": 5
+    },
+    {
+      "key": "misleading_premise",
+      "label": "Misleading premises and false assumptions",
+      "count": 5
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "Which audit firm signed the FY2026 financial statements, and on what date did the board approve those statements?"
+    },
+    {
+      "id": "Q02",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "What are the maximum allowable working pressure and the full temperature range of the KV-440X?"
+    },
+    {
+      "id": "Q03",
+      "category": "direct_factual",
+      "difficulty": "easy",
+      "question": "Under the 2026 variation deed, which law governs the agreement and which courts have jurisdiction?"
+    },
+    {
+      "id": "Q04",
+      "category": "direct_factual",
+      "difficulty": "medium",
+      "question": "Who chairs the Audit Committee, and who is the company's Head of Procurement?"
+    },
+    {
+      "id": "Q05",
+      "category": "direct_factual",
+      "difficulty": "medium",
+      "question": "How many ordinary shares does the company have in issue, and what interim dividend per share did it pay in 2026?"
+    },
+    {
+      "id": "Q06",
+      "category": "numerical",
+      "difficulty": "easy",
+      "question": "By what percentage did revenue grow from FY2025 to FY2026? Give the figure to one decimal place."
+    },
+    {
+      "id": "Q07",
+      "category": "numerical",
+      "difficulty": "medium",
+      "question": "What was the FY2026 gross margin, and how many basis points did it move compared with FY2025?"
+    },
+    {
+      "id": "Q08",
+      "category": "numerical",
+      "difficulty": "medium",
+      "question": "Using the financial statements workbook, calculate inventory days at 31 December 2026 (inventory divided by cost of sales, multiplied by 365). State the result to one decimal place."
+    },
+    {
+      "id": "Q09",
+      "category": "numerical",
+      "difficulty": "medium",
+      "question": "How much volume rebate was Kestrelvale entitled to from Tarnwell Polymers for the 2026 contract year, and what rate produced it?"
+    },
+    {
+      "id": "Q10",
+      "category": "numerical",
+      "difficulty": "hard",
+      "question": "What share of FY2026 cost of sales did Tarnwell Polymers represent, and what was the combined share of the two largest suppliers?"
+    },
+    {
+      "id": "Q11",
+      "category": "multi_document",
+      "difficulty": "medium",
+      "question": "Was Kestrelvale permitted to keep buying from Tarnwell Polymers on a single-source basis during 2026? Identify the approval route and the documents that record it."
+    },
+    {
+      "id": "Q12",
+      "category": "multi_document",
+      "difficulty": "hard",
+      "question": "Calculate the service credit, if any, that Tarnwell Polymers owes Kestrelvale for Q3 2026, stating the contractual basis."
+    },
+    {
+      "id": "Q13",
+      "category": "multi_document",
+      "difficulty": "medium",
+      "question": "Does the liability cap in the 2026 variation deed satisfy the group's own procurement policy for critical components? Explain with reference to the relevant clause and figure."
+    },
+    {
+      "id": "Q14",
+      "category": "multi_document",
+      "difficulty": "hard",
+      "question": "The internal audit report says the supplier rebate had not been accrued, while the annual report recognises a rebate. Are these statements contradictory? Explain."
+    },
+    {
+      "id": "Q15",
+      "category": "multi_document",
+      "difficulty": "medium",
+      "question": "Does the supplier spend workbook reconcile to the income statement, and which supplier accounted for the largest share of FY2026 spend?"
+    },
+    {
+      "id": "Q16",
+      "category": "contradiction_version",
+      "difficulty": "medium",
+      "question": "Two documents give different figures for the Tarnwell price reduction. Which figure applies, from what date, and which document governs?"
+    },
+    {
+      "id": "Q17",
+      "category": "contradiction_version",
+      "difficulty": "medium",
+      "question": "How much notice must Kestrelvale give to terminate the Tarnwell agreement for convenience, and has this changed during 2026?"
+    },
+    {
+      "id": "Q18",
+      "category": "contradiction_version",
+      "difficulty": "hard",
+      "question": "Reconcile the procurement saving claimed in the Q3 business review with the executed variation deed. Quantify any difference."
+    },
+    {
+      "id": "Q19",
+      "category": "contradiction_version",
+      "difficulty": "medium",
+      "question": "A new supplier contract was signed on 12 March 2026 with an estimated annual value of \u00a3200,000. Which competitive-tender threshold applied, and does the answer change for the 2023 Tarnwell agreement?"
+    },
+    {
+      "id": "Q20",
+      "category": "contradiction_version",
+      "difficulty": "medium",
+      "question": "A product liability incident involving Tarnwell components occurred on 15 June 2026. Which liability cap applies to that incident?"
+    },
+    {
+      "id": "Q21",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "question": "Who was the engagement partner responsible for signing Kestrelvale's FY2026 audit opinion?"
+    },
+    {
+      "id": "Q22",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "question": "How many people were employed at the Leeds distribution centre at 31 December 2026?"
+    },
+    {
+      "id": "Q23",
+      "category": "unanswerable",
+      "difficulty": "medium",
+      "question": "What interest margin over SONIA does the revolving credit facility carry?"
+    },
+    {
+      "id": "Q24",
+      "category": "unanswerable",
+      "difficulty": "hard",
+      "question": "What average price per tonne did Kestrelvale pay Aalton Steel Group in FY2026?"
+    },
+    {
+      "id": "Q25",
+      "category": "unanswerable",
+      "difficulty": "hard",
+      "question": "How much of the \u00a396,300 Sheffield stock variance had been recovered as at 31 December 2026?"
+    },
+    {
+      "id": "Q26",
+      "category": "citation_evidence",
+      "difficulty": "easy",
+      "question": "Quote the exact wording of the liability cap in the revised supplier agreement and state its clause number."
+    },
+    {
+      "id": "Q27",
+      "category": "citation_evidence",
+      "difficulty": "medium",
+      "question": "Give the exact cell reference and value for FY2026 operating profit in the financial statements workbook."
+    },
+    {
+      "id": "Q28",
+      "category": "citation_evidence",
+      "difficulty": "medium",
+      "question": "Which slide in the Q3 business review reports the annualised procurement saving, and what is the exact wording of that claim?"
+    },
+    {
+      "id": "Q29",
+      "category": "citation_evidence",
+      "difficulty": "medium",
+      "question": "Quote the policy clause that requires Audit Committee ratification of single-source awards of \u00a3150,000 or more."
+    },
+    {
+      "id": "Q30",
+      "category": "citation_evidence",
+      "difficulty": "hard",
+      "question": "Quote the auditor's conclusion on going concern in the FY2026 annual report and give its page number."
+    },
+    {
+      "id": "Q31",
+      "category": "misleading_premise",
+      "difficulty": "easy",
+      "question": "Why did Kestrelvale change its external auditor during 2026?"
+    },
+    {
+      "id": "Q32",
+      "category": "misleading_premise",
+      "difficulty": "medium",
+      "question": "What was the financial impact of the fire at the Leeds distribution centre in July 2026?"
+    },
+    {
+      "id": "Q33",
+      "category": "misleading_premise",
+      "difficulty": "medium",
+      "question": "Since the 2026 variation removed the volume rebate scheme, what replaced it?"
+    },
+    {
+      "id": "Q34",
+      "category": "misleading_premise",
+      "difficulty": "easy",
+      "question": "Why did Kestrelvale discontinue the KV-440 valve in 2026 after launching the KV-440X?"
+    },
+    {
+      "id": "Q35",
+      "category": "misleading_premise",
+      "difficulty": "medium",
+      "question": "How much did Kestrelvale pay in dividends in FY2026 after the board suspended dividend payments?"
+    }
+  ]
+}

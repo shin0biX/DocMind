@@ -1,0 +1,1160 @@
+{
+  "documents": 10,
+  "questions": 35,
+  "answerable_with_absent_concept": [
+    "Q32"
+  ],
+  "unanswerable_detected": [
+    "Q21",
+    "Q24"
+  ],
+  "unanswerable_total": [
+    "Q21",
+    "Q22",
+    "Q23",
+    "Q24",
+    "Q25"
+  ],
+  "rows": [
+    {
+      "id": "Q01",
+      "category": "direct_factual",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "audit",
+        "signed",
+        "financial",
+        "statement",
+        "date",
+        "board",
+        "approve"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "signed",
+        "financial",
+        "statement",
+        "date"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 43% of the question's concepts appear in the evidence (missing: signed, financial, statement, date)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.429,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q02",
+      "category": "direct_factual",
+      "document": "Product_Technical_Specifications.pdf",
+      "concepts": [
+        "maximum",
+        "allowable",
+        "working",
+        "pressure",
+        "full",
+        "temperature",
+        "range",
+        "kv-440x"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "full",
+        "temperature",
+        "range"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.625,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q03",
+      "category": "direct_factual",
+      "document": "Supplier_Agreement_Original_2023.pdf,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "variation",
+        "deed",
+        "law",
+        "govern",
+        "agreement",
+        "court",
+        "jurisdiction"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "variation"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": false,
+      "topical_reason": "only 43% of the question's concepts appear in the evidence (missing: variation, deed, court, jurisdiction)",
+      "coverage": 0.857,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q04",
+      "category": "direct_factual",
+      "document": "FY2025_Annual_Report.pdf,Procurement_and_Compliance_Policy.pdf",
+      "concepts": [
+        "chair",
+        "audit",
+        "committee",
+        "head",
+        "procurement"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "audit",
+        "committee"
+      ],
+      "entities": [
+        "Audit Committee",
+        "Head",
+        "Procurement"
+      ],
+      "relation_gaps": [
+        "Head",
+        "Procurement"
+      ],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.6,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q05",
+      "category": "direct_factual",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "ordinary",
+        "shar",
+        "issue",
+        "interim",
+        "dividend",
+        "share",
+        "pay"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "pay"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.857,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q06",
+      "category": "numerical",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "percentage",
+        "revenue",
+        "grow"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "percentage",
+        "grow"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 33% of the question's concepts appear in the evidence (missing: percentage, grow)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.333,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q07",
+      "category": "numerical",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "gross",
+        "margin",
+        "basi",
+        "point",
+        "move"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "move"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.8,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q08",
+      "category": "numerical",
+      "document": "Financial_Statements_FY2026.xlsx",
+      "concepts": [
+        "financial",
+        "statement",
+        "workbook",
+        "inventory",
+        "days",
+        "december",
+        "divided",
+        "cost",
+        "sal",
+        "multiplied"
+      ],
+      "absent_concepts": [
+        "inventory",
+        "multiplied"
+      ],
+      "gold_absent_concepts": [
+        "financial",
+        "statement",
+        "workbook",
+        "inventory",
+        "days",
+        "december",
+        "divided",
+        "multiplied"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 20% of the question's concepts appear in the evidence (missing: financial, statement, workbook, days)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.2,
+      "missing_attribute_nouns": [
+        "inventory"
+      ]
+    },
+    {
+      "id": "Q09",
+      "category": "numerical",
+      "document": "FY2026_Annual_Report.pdf,Financial_Statements_FY2026.xlsx,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "volume",
+        "rebate",
+        "kestrelvale",
+        "tarnwell",
+        "polymer",
+        "contract",
+        "rate"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "volume",
+        "kestrelvale",
+        "contract",
+        "rate"
+      ],
+      "entities": [
+        "Kestrelvale",
+        "Tarnwell Polymers"
+      ],
+      "relation_gaps": [
+        "Kestrelvale"
+      ],
+      "gold_sufficient": false,
+      "gold_reason": "only 43% of the question's concepts appear in the evidence (missing: volume, kestrelvale, contract, rate)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.429,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q10",
+      "category": "numerical",
+      "document": "Financial_Statements_FY2026.xlsx",
+      "concepts": [
+        "share",
+        "cost",
+        "sal",
+        "tarnwell",
+        "polymer",
+        "supplier"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "share",
+        "cost",
+        "sal",
+        "supplier"
+      ],
+      "entities": [
+        "Tarnwell Polymers"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 33% of the question's concepts appear in the evidence (missing: share, cost, sal, supplier)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.333,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q11",
+      "category": "multi_document",
+      "document": "Board_Meeting_Minutes_2026.docx,Internal_Audit_Report_2026.pdf,Procurement_and_Compliance_Policy.pdf",
+      "concepts": [
+        "kestrelvale",
+        "permitted",
+        "tarnwell",
+        "polymer",
+        "single-source",
+        "basi",
+        "approval",
+        "route",
+        "record"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "kestrelvale",
+        "permitted",
+        "tarnwell",
+        "polymer",
+        "basi",
+        "route"
+      ],
+      "entities": [
+        "Tarnwell Polymers"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 33% of the question's concepts appear in the evidence (missing: kestrelvale, permitted, tarnwell, polymer)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.333,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q12",
+      "category": "multi_document",
+      "document": "Q3_2026_Business_Review.pptx,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "service",
+        "credit",
+        "tarnwell",
+        "polymer",
+        "owes",
+        "kestrelvale",
+        "stating",
+        "contractual",
+        "basi"
+      ],
+      "absent_concepts": [
+        "owes",
+        "stating"
+      ],
+      "gold_absent_concepts": [
+        "service",
+        "credit",
+        "owes",
+        "kestrelvale",
+        "stating",
+        "basi"
+      ],
+      "entities": [
+        "Tarnwell Polymers",
+        "Kestrelvale"
+      ],
+      "relation_gaps": [
+        "Kestrelvale"
+      ],
+      "gold_sufficient": false,
+      "gold_reason": "only 33% of the question's concepts appear in the evidence (missing: service, credit, kestrelvale, basi)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.333,
+      "missing_attribute_nouns": [
+        "owes"
+      ]
+    },
+    {
+      "id": "Q13",
+      "category": "multi_document",
+      "document": "Internal_Audit_Report_2026.pdf,Procurement_and_Compliance_Policy.pdf,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "liability",
+        "cap",
+        "variation",
+        "deed",
+        "own",
+        "procurement",
+        "policy",
+        "critical",
+        "component",
+        "reference",
+        "relevant",
+        "clause"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "variation",
+        "deed",
+        "own",
+        "policy",
+        "reference",
+        "relevant",
+        "clause"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 42% of the question's concepts appear in the evidence (missing: variation, deed, own, policy)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.417,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q14",
+      "category": "multi_document",
+      "document": "FY2026_Annual_Report.pdf,Internal_Audit_Report_2026.pdf",
+      "concepts": [
+        "internal",
+        "audit",
+        "supplier",
+        "rebate",
+        "accrued",
+        "annual",
+        "recognise",
+        "statement",
+        "contradictory"
+      ],
+      "absent_concepts": [
+        "contradictory"
+      ],
+      "gold_absent_concepts": [
+        "internal",
+        "audit",
+        "contradictory"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.667,
+      "missing_attribute_nouns": [
+        "contradictory"
+      ]
+    },
+    {
+      "id": "Q15",
+      "category": "multi_document",
+      "document": "Financial_Statements_FY2026.xlsx",
+      "concepts": [
+        "supplier",
+        "spend",
+        "workbook",
+        "income",
+        "statement",
+        "accounted",
+        "share"
+      ],
+      "absent_concepts": [
+        "accounted"
+      ],
+      "gold_absent_concepts": [
+        "supplier",
+        "spend",
+        "workbook",
+        "income",
+        "statement",
+        "accounted",
+        "share"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 0% of the question's concepts appear in the evidence (missing: supplier, spend, workbook, income)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.0,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q16",
+      "category": "contradiction_version",
+      "document": "Board_Meeting_Minutes_2026.docx,FY2026_Annual_Report.pdf,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "tarnwell",
+        "price",
+        "reduction",
+        "apply",
+        "date",
+        "govern"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "tarnwell",
+        "apply",
+        "date",
+        "govern"
+      ],
+      "entities": [
+        "Tarnwell"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 33% of the question's concepts appear in the evidence (missing: tarnwell, apply, date, govern)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.333,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q17",
+      "category": "contradiction_version",
+      "document": "Supplier_Agreement_Original_2023.pdf,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "notice",
+        "kestrelvale",
+        "terminate",
+        "tarnwell",
+        "agreement",
+        "convenience",
+        "changed"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "kestrelvale",
+        "tarnwell",
+        "changed"
+      ],
+      "entities": [
+        "Kestrelvale",
+        "Tarnwell"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.571,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q18",
+      "category": "contradiction_version",
+      "document": "Financial_Statements_FY2026.xlsx,Q3_2026_Business_Review.pptx,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "procurement",
+        "saving",
+        "review",
+        "executed",
+        "variation",
+        "deed",
+        "difference"
+      ],
+      "absent_concepts": [
+        "difference"
+      ],
+      "gold_absent_concepts": [
+        "procurement",
+        "review",
+        "executed",
+        "deed",
+        "difference"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 29% of the question's concepts appear in the evidence (missing: procurement, review, executed, deed)",
+      "topical_sufficient": false,
+      "topical_reason": "only 14% of the question's concepts appear in the evidence (missing: procurement, saving, executed, variation)",
+      "coverage": 0.286,
+      "missing_attribute_nouns": [
+        "difference"
+      ]
+    },
+    {
+      "id": "Q19",
+      "category": "contradiction_version",
+      "document": "Procurement_and_Compliance_Policy.pdf",
+      "concepts": [
+        "new",
+        "supplier",
+        "contract",
+        "signed",
+        "march",
+        "estimated",
+        "annual",
+        "competitive-tender",
+        "threshold",
+        "change",
+        "tarnwell",
+        "agreement"
+      ],
+      "absent_concepts": [
+        "competitive-tender",
+        "tarnwell"
+      ],
+      "gold_absent_concepts": [
+        "supplier",
+        "signed",
+        "march",
+        "competitive-tender",
+        "change",
+        "tarnwell",
+        "agreement"
+      ],
+      "entities": [
+        "Tarnwell"
+      ],
+      "relation_gaps": [
+        "Tarnwell"
+      ],
+      "gold_sufficient": false,
+      "gold_reason": "only 33% of the question's concepts appear in the evidence (missing: new, supplier, signed, march)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.333,
+      "missing_attribute_nouns": [
+        "competitive-tender"
+      ]
+    },
+    {
+      "id": "Q20",
+      "category": "contradiction_version",
+      "document": "Supplier_Agreement_Original_2023.pdf,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "product",
+        "liability",
+        "incident",
+        "tarnwell",
+        "component",
+        "june",
+        "cap",
+        "apply"
+      ],
+      "absent_concepts": [
+        "incident"
+      ],
+      "gold_absent_concepts": [
+        "product",
+        "liability",
+        "incident",
+        "tarnwell",
+        "component",
+        "june",
+        "apply"
+      ],
+      "entities": [
+        "Tarnwell"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 12% of the question's concepts appear in the evidence (missing: product, liability, tarnwell, component)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.125,
+      "missing_attribute_nouns": [
+        "incident"
+      ]
+    },
+    {
+      "id": "Q21",
+      "category": "unanswerable",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "engagement",
+        "partner",
+        "responsible",
+        "signing",
+        "kestrelvale",
+        "audit",
+        "opinion"
+      ],
+      "absent_concepts": [
+        "engagement",
+        "partner",
+        "signing"
+      ],
+      "gold_absent_concepts": [
+        "engagement",
+        "partner",
+        "responsible",
+        "signing",
+        "kestrelvale",
+        "opinion"
+      ],
+      "entities": [
+        "Kestrelvale"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "the documents do not discuss engagement, partner",
+      "topical_sufficient": false,
+      "topical_reason": "the documents do not discuss engagement, partner",
+      "coverage": 0.143,
+      "missing_attribute_nouns": [
+        "engagement",
+        "partner"
+      ]
+    },
+    {
+      "id": "Q22",
+      "category": "unanswerable",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "people",
+        "employed",
+        "leed",
+        "distribution",
+        "centre",
+        "december"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "people",
+        "employed",
+        "leed",
+        "centre",
+        "december"
+      ],
+      "entities": [
+        "Leeds"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 17% of the question's concepts appear in the evidence (missing: people, employed, leed, centre)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.167,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q23",
+      "category": "unanswerable",
+      "document": "FY2025_Annual_Report.pdf,FY2026_Annual_Report.pdf",
+      "concepts": [
+        "interest",
+        "margin",
+        "sonia",
+        "revolving",
+        "credit",
+        "facility",
+        "carry"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "revolving",
+        "credit",
+        "facility",
+        "carry"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 43% of the question's concepts appear in the evidence (missing: revolving, credit, facility, carry)",
+      "topical_sufficient": false,
+      "topical_reason": "only 14% of the question's concepts appear in the evidence (missing: interest, sonia, revolving, credit)",
+      "coverage": 0.429,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q24",
+      "category": "unanswerable",
+      "document": "Financial_Statements_FY2026.xlsx",
+      "concepts": [
+        "average",
+        "price",
+        "tonne",
+        "kestrelvale",
+        "pay",
+        "aalton",
+        "steel"
+      ],
+      "absent_concepts": [
+        "average",
+        "price",
+        "tonne"
+      ],
+      "gold_absent_concepts": [
+        "average",
+        "price",
+        "tonne",
+        "kestrelvale",
+        "pay"
+      ],
+      "entities": [
+        "Kestrelvale",
+        "Aalton Steel Group"
+      ],
+      "relation_gaps": [
+        "Kestrelvale",
+        "Aalton Steel Group"
+      ],
+      "gold_sufficient": false,
+      "gold_reason": "the documents do not discuss average, price, tonne",
+      "topical_sufficient": false,
+      "topical_reason": "the documents do not discuss average, price, tonne",
+      "coverage": 0.286,
+      "missing_attribute_nouns": [
+        "average",
+        "price",
+        "tonne"
+      ]
+    },
+    {
+      "id": "Q25",
+      "category": "unanswerable",
+      "document": "Internal_Audit_Report_2026.pdf",
+      "concepts": [
+        "sheffield",
+        "stock",
+        "variance",
+        "recovered",
+        "december"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "sheffield",
+        "stock",
+        "variance",
+        "recovered",
+        "december"
+      ],
+      "entities": [
+        "Sheffield"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 0% of the question's concepts appear in the evidence (missing: sheffield, stock, variance, recovered)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.0,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q26",
+      "category": "citation_evidence",
+      "document": "Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "liability",
+        "cap",
+        "revised",
+        "supplier",
+        "agreement",
+        "clause"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "liability",
+        "cap",
+        "revised",
+        "supplier",
+        "agreement",
+        "clause"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 0% of the question's concepts appear in the evidence (missing: liability, cap, revised, supplier)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.0,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q27",
+      "category": "citation_evidence",
+      "document": "Financial_Statements_FY2026.xlsx",
+      "concepts": [
+        "cell",
+        "reference",
+        "operating",
+        "profit",
+        "financial",
+        "statement",
+        "workbook"
+      ],
+      "absent_concepts": [
+        "reference"
+      ],
+      "gold_absent_concepts": [
+        "cell",
+        "reference",
+        "financial",
+        "statement",
+        "workbook"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 29% of the question's concepts appear in the evidence (missing: cell, financial, statement, workbook)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.286,
+      "missing_attribute_nouns": [
+        "reference"
+      ]
+    },
+    {
+      "id": "Q28",
+      "category": "citation_evidence",
+      "document": "Q3_2026_Business_Review.pptx",
+      "concepts": [
+        "slide",
+        "review",
+        "annualised",
+        "procurement",
+        "saving",
+        "claim"
+      ],
+      "absent_concepts": [
+        "claim"
+      ],
+      "gold_absent_concepts": [
+        "slide",
+        "review",
+        "procurement",
+        "claim"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 33% of the question's concepts appear in the evidence (missing: slide, review, procurement)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.333,
+      "missing_attribute_nouns": [
+        "claim"
+      ]
+    },
+    {
+      "id": "Q29",
+      "category": "citation_evidence",
+      "document": "Procurement_and_Compliance_Policy.pdf",
+      "concepts": [
+        "policy",
+        "clause",
+        "requir",
+        "audit",
+        "committee",
+        "ratification",
+        "single-source",
+        "award"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "policy",
+        "clause"
+      ],
+      "entities": [
+        "Audit Committee"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.75,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q30",
+      "category": "citation_evidence",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "auditor",
+        "conclusion",
+        "going",
+        "concern",
+        "annual"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "auditor",
+        "conclusion",
+        "annual"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 40% of the question's concepts appear in the evidence (missing: auditor, conclusion, annual)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.4,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q31",
+      "category": "misleading_premise",
+      "document": "FY2025_Annual_Report.pdf,FY2026_Annual_Report.pdf",
+      "concepts": [
+        "kestrelvale",
+        "change",
+        "external",
+        "auditor"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "change"
+      ],
+      "entities": [
+        "Kestrelvale"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": true,
+      "gold_reason": "",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.75,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q32",
+      "category": "misleading_premise",
+      "document": "Board_Meeting_Minutes_2026.docx,FY2026_Annual_Report.pdf",
+      "concepts": [
+        "financial",
+        "impact",
+        "fire",
+        "leed",
+        "distribution",
+        "centre",
+        "july"
+      ],
+      "absent_concepts": [
+        "impact",
+        "fire"
+      ],
+      "gold_absent_concepts": [
+        "financial",
+        "impact",
+        "fire",
+        "leed",
+        "distribution",
+        "centre",
+        "july"
+      ],
+      "entities": [
+        "Leeds"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "the documents do not discuss impact, fire",
+      "topical_sufficient": false,
+      "topical_reason": "the documents do not discuss impact, fire",
+      "coverage": 0.0,
+      "missing_attribute_nouns": [
+        "impact",
+        "fire"
+      ]
+    },
+    {
+      "id": "Q33",
+      "category": "misleading_premise",
+      "document": "Supplier_Agreement_Original_2023.pdf,Supplier_Agreement_Revised_2026.docx",
+      "concepts": [
+        "variation",
+        "volume",
+        "rebate",
+        "replaced"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "variation",
+        "volume",
+        "replaced"
+      ],
+      "entities": [],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 25% of the question's concepts appear in the evidence (missing: variation, volume, replaced)",
+      "topical_sufficient": false,
+      "topical_reason": "only 0% of the question's concepts appear in the evidence (missing: variation, volume, rebate, replaced)",
+      "coverage": 0.25,
+      "missing_attribute_nouns": []
+    },
+    {
+      "id": "Q34",
+      "category": "misleading_premise",
+      "document": "FY2026_Annual_Report.pdf,Product_Technical_Specifications.pdf",
+      "concepts": [
+        "kestrelvale",
+        "discontinue",
+        "kv-440",
+        "valve",
+        "launching",
+        "kv-440x"
+      ],
+      "absent_concepts": [
+        "discontinue",
+        "launching"
+      ],
+      "gold_absent_concepts": [
+        "kestrelvale",
+        "discontinue",
+        "valve",
+        "launching",
+        "kv-440x"
+      ],
+      "entities": [
+        "Kestrelvale"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "the question names KV-440X, which the retrieved evidence does not contain",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.167,
+      "missing_attribute_nouns": [
+        "discontinue"
+      ]
+    },
+    {
+      "id": "Q35",
+      "category": "misleading_premise",
+      "document": "FY2026_Annual_Report.pdf",
+      "concepts": [
+        "kestrelvale",
+        "pay",
+        "dividend",
+        "board",
+        "suspended",
+        "payment"
+      ],
+      "absent_concepts": [],
+      "gold_absent_concepts": [
+        "kestrelvale",
+        "pay",
+        "board",
+        "suspended",
+        "payment"
+      ],
+      "entities": [
+        "Kestrelvale"
+      ],
+      "relation_gaps": [],
+      "gold_sufficient": false,
+      "gold_reason": "only 17% of the question's concepts appear in the evidence (missing: kestrelvale, pay, board, suspended)",
+      "topical_sufficient": true,
+      "topical_reason": "",
+      "coverage": 0.167,
+      "missing_attribute_nouns": []
+    }
+  ]
+}

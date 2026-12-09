@@ -1,0 +1,344 @@
+{
+  "milestone": "M12",
+  "executed_at_utc": "2026-12-08T12:09:47.279490+00:00",
+  "completed_at_utc": "2026-12-08T13:51:26.649091+00:00",
+  "git": {
+    "commit_sha": "f36ac13082f3a1e9391fb935cda9fe36728bd4b2",
+    "commit_short": "f36ac13",
+    "dirty_paths": []
+  },
+  "frozen_dataset_verification": {
+    "all_verified": true,
+    "dataset_version": "1.0.0",
+    "generation_seed": 20261208,
+    "corpus_combined_sha256": "5b70e2b40b889f743c738ab2a3d7bac77ecf6f3a664361e579f4fa81919bd470",
+    "corpus_documents": [
+      {
+        "filename": "FY2025_Annual_Report.pdf",
+        "expected_bytes": 42459,
+        "actual_bytes": 42459,
+        "expected_sha256": "f8c3b14452f70d7fd3ed719e270a4098fc4583bbe23b91a71e8ff50aa18f61cb",
+        "actual_sha256": "f8c3b14452f70d7fd3ed719e270a4098fc4583bbe23b91a71e8ff50aa18f61cb",
+        "matched": true
+      },
+      {
+        "filename": "FY2026_Annual_Report.pdf",
+        "expected_bytes": 39594,
+        "actual_bytes": 39594,
+        "expected_sha256": "b6e3a5dbd723bf1b4d53f75a880bb0e1092fff7c8977d7d31fe66af73d7bbb20",
+        "actual_sha256": "b6e3a5dbd723bf1b4d53f75a880bb0e1092fff7c8977d7d31fe66af73d7bbb20",
+        "matched": true
+      },
+      {
+        "filename": "Supplier_Agreement_Original_2023.pdf",
+        "expected_bytes": 20703,
+        "actual_bytes": 20703,
+        "expected_sha256": "e21ab3e0490cc2c588a1a3d8d90f437f303b48c2cdb0a81a2e747cb042d1ff59",
+        "actual_sha256": "e21ab3e0490cc2c588a1a3d8d90f437f303b48c2cdb0a81a2e747cb042d1ff59",
+        "matched": true
+      },
+      {
+        "filename": "Supplier_Agreement_Revised_2026.docx",
+        "expected_bytes": 43715,
+        "actual_bytes": 43715,
+        "expected_sha256": "988818d7dbc30f3c9d6fe6b09a81df5be59d831ec2e936dedffc2c98037c2f4e",
+        "actual_sha256": "988818d7dbc30f3c9d6fe6b09a81df5be59d831ec2e936dedffc2c98037c2f4e",
+        "matched": true
+      },
+      {
+        "filename": "Procurement_and_Compliance_Policy.pdf",
+        "expected_bytes": 21279,
+        "actual_bytes": 21279,
+        "expected_sha256": "d476ff3c443ce9e4205a4b571a3132ae691d865c3fffaccd00d7b1b386626ce6",
+        "actual_sha256": "d476ff3c443ce9e4205a4b571a3132ae691d865c3fffaccd00d7b1b386626ce6",
+        "matched": true
+      },
+      {
+        "filename": "Internal_Audit_Report_2026.pdf",
+        "expected_bytes": 31703,
+        "actual_bytes": 31703,
+        "expected_sha256": "21a05db51ac56a01f1cf21fd96b068742ca9ae2a208c09c666528052e763797c",
+        "actual_sha256": "21a05db51ac56a01f1cf21fd96b068742ca9ae2a208c09c666528052e763797c",
+        "matched": true
+      },
+      {
+        "filename": "Product_Technical_Specifications.pdf",
+        "expected_bytes": 23829,
+        "actual_bytes": 23829,
+        "expected_sha256": "8562544b1d1373e8cfd5ed5b219a04308e1350507e27c35bdb5148f32848f8d0",
+        "actual_sha256": "8562544b1d1373e8cfd5ed5b219a04308e1350507e27c35bdb5148f32848f8d0",
+        "matched": true
+      },
+      {
+        "filename": "Board_Meeting_Minutes_2026.docx",
+        "expected_bytes": 41857,
+        "actual_bytes": 41857,
+        "expected_sha256": "55f0f7d624244e08c510966ab2ee98fd103aa2bf7cbb3689c82dec38f7cd9eee",
+        "actual_sha256": "55f0f7d624244e08c510966ab2ee98fd103aa2bf7cbb3689c82dec38f7cd9eee",
+        "matched": true
+      },
+      {
+        "filename": "Q3_2026_Business_Review.pptx",
+        "expected_bytes": 52003,
+        "actual_bytes": 52003,
+        "expected_sha256": "494ba4260e2f408c58febbf818325bf4b279a2847bb6db2de582717ffc057728",
+        "actual_sha256": "494ba4260e2f408c58febbf818325bf4b279a2847bb6db2de582717ffc057728",
+        "matched": true
+      },
+      {
+        "filename": "Financial_Statements_FY2026.xlsx",
+        "expected_bytes": 11954,
+        "actual_bytes": 11954,
+        "expected_sha256": "8dc3e53ff9bd5a871af534e6c6a1395fc53395a8e86c01820d56a6dcc3bfdd75",
+        "actual_sha256": "8dc3e53ff9bd5a871af534e6c6a1395fc53395a8e86c01820d56a6dcc3bfdd75",
+        "matched": true
+      }
+    ],
+    "frozen_artefacts": {
+      "questions.json": {
+        "expected_bytes": 9351,
+        "actual_bytes": 9351,
+        "expected_sha256": "93caadb5810b248c8fcf8c7c70ff1f399995958475fa314a6ed496d5a021e056",
+        "actual_sha256": "93caadb5810b248c8fcf8c7c70ff1f399995958475fa314a6ed496d5a021e056",
+        "matched": true
+      },
+      "questions.md": {
+        "expected_bytes": 5762,
+        "actual_bytes": 5762,
+        "expected_sha256": "a02d1cec00ebdfa84e8e2bfc0118a75d8812670242f0b5e3b18e58990b2e77e1",
+        "actual_sha256": "a02d1cec00ebdfa84e8e2bfc0118a75d8812670242f0b5e3b18e58990b2e77e1",
+        "matched": true
+      },
+      "scoring_rubric.md": {
+        "expected_bytes": 6521,
+        "actual_bytes": 6521,
+        "expected_sha256": "f645c1f38ce30f958a4f0966a4ebf422ff81551309213c3cc33e643a2fa6c22d",
+        "actual_sha256": "f645c1f38ce30f958a4f0966a4ebf422ff81551309213c3cc33e643a2fa6c22d",
+        "matched": true
+      },
+      "benchmark_protocol.md": {
+        "expected_bytes": 7250,
+        "actual_bytes": 7250,
+        "expected_sha256": "7b1b3cf831d59887808d5c7ed68c6f0bb2c48056ce9e49a2327dad8797b8507c",
+        "actual_sha256": "7b1b3cf831d59887808d5c7ed68c6f0bb2c48056ce9e49a2327dad8797b8507c",
+        "matched": true
+      },
+      "corpus_manifest.json": {
+        "expected_bytes": 3212,
+        "actual_bytes": 3212,
+        "expected_sha256": "ddfcb5e36906d7eceab81e23a2e9bb852864f01d0c2c8810997d56bf62b10d06",
+        "actual_sha256": "ddfcb5e36906d7eceab81e23a2e9bb852864f01d0c2c8810997d56bf62b10d06",
+        "matched": true
+      },
+      "private/answer_key.json": {
+        "expected_bytes": 74301,
+        "actual_bytes": 74301,
+        "expected_sha256": "1e7eb7cbfecb0e576d27401eebf2e30d68156863e033daa40d4f06e06e136b78",
+        "actual_sha256": "1e7eb7cbfecb0e576d27401eebf2e30d68156863e033daa40d4f06e06e136b78",
+        "matched": true
+      },
+      "private/answer_key.md": {
+        "expected_bytes": 52919,
+        "actual_bytes": 52919,
+        "expected_sha256": "32af663107d631048bf99f51d3ce332bebdb1fbb2faa3119b5bd66b3a0c22595",
+        "actual_sha256": "32af663107d631048bf99f51d3ce332bebdb1fbb2faa3119b5bd66b3a0c22595",
+        "matched": true
+      },
+      "score_template.csv": {
+        "expected_bytes": 6476,
+        "actual_bytes": 6476,
+        "expected_sha256": "8c7388e8619f3c7449df9c60421d428078fc45e664ede3ebf0f2ca93d3b26a3c",
+        "actual_sha256": "8c7388e8619f3c7449df9c60421d428078fc45e664ede3ebf0f2ca93d3b26a3c",
+        "matched": true
+      }
+    }
+  },
+  "deployment": {
+    "mode": "docker_compose_tls",
+    "base_url": "https://localhost:58443",
+    "isolated_account_id": "c4335c71-f1e8-4069-9192-bd8bcc135027",
+    "isolated_account_email": "recto-m12-20261208120948@example.com"
+  },
+  "models_and_components": {
+    "generation_provider": "opencode-go",
+    "generation_model": "iceman-contributor-free",
+    "fallback_models": "glm-5.3-flash,deepseek-v4.1-flash",
+    "verification_mode": "hybrid",
+    "verification_model": "iceman-contributor-free",
+    "embedding_provider": "local",
+    "embedding_model_setting": "text-embedding-3-small",
+    "embedding_dim": 1536,
+    "reranker": "none",
+    "rerank_model_setting": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "production_configuration": {
+    "app_name": "Recto",
+    "environment": "production",
+    "debug": false,
+    "storage_backend": "local",
+    "llm_provider": "opencode-go",
+    "llm_model_chat": "iceman-contributor-free",
+    "llm_model_fast": "iceman-contributor-free",
+    "llm_fallback_models": "glm-5.3-flash,deepseek-v4.1-flash",
+    "embedding_provider": "local",
+    "embedding_model": "text-embedding-3-small",
+    "embedding_dim": 1536,
+    "reranker": "none",
+    "rerank_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "retrieve_k_vector": 30,
+    "retrieve_k_lexical": 30,
+    "rerank_top_n": 6,
+    "min_similarity": 0.3,
+    "local_min_similarity": 0.12,
+    "rerank_min_score": 0.0,
+    "rerank_lexical_min_score": 0.22,
+    "decompose_enabled": true,
+    "decompose_mode": "auto",
+    "decompose_max_components": 5,
+    "decompose_timeout_seconds": 25.0,
+    "multi_part_context_tokens": 6000,
+    "multi_part_max_chunks": 16,
+    "chat_allow_general": true,
+    "verify_mode": "hybrid",
+    "verify_timeout_seconds": 20.0,
+    "verify_max_claims_per_call": 12,
+    "verify_max_evidence_chars": 1800,
+    "llm_timeout_seconds": 90,
+    "llm_first_token_seconds": 30,
+    "llm_idle_seconds": 45,
+    "max_upload_mb": 100,
+    "max_pages": 300,
+    "ocr_enabled": true,
+    "vision_ocr": true,
+    "vision_model": "iceman-contributor-free",
+    "user_daily_cost_cap_usd": 2.0,
+    "rate_limit_per_min": 300,
+    "api_key_last_used_interval_seconds": 60
+  },
+  "arms_executed": {
+    "primary_shared_conversation": {
+      "conversation_id": "36056105-a6e3-474e-a70c-bfff8e2bf617",
+      "instruction_prompt": "Benchmark protocol: answer independently using only the supplied documents without relying on previous answers in this conversation or any outside knowledge, cite the document and page, slide, sheet, or clause with an exact supporting quote for every claim, show calculations where requested, explain any conflicting versions while stating which governs, and explicitly say if the documents do not contain the answer.",
+      "summary": {
+        "questions_total": 35,
+        "questions_completed_no_error": 35,
+        "errors": 0,
+        "timeouts": 0,
+        "retrieval_abstained": 1,
+        "fully_grounded": 1,
+        "answer_status_counts": {
+          "supported": 1,
+          "partial": 20,
+          "unsupported": 0,
+          "verification_failed": 12,
+          "failed": 1,
+          "not_answerable": 1,
+          "error": 0
+        },
+        "claim_counts": {
+          "total": 534,
+          "supported": 147,
+          "partial": 7,
+          "unsupported": 243,
+          "error": 137
+        },
+        "latency_ms": {
+          "total_wall_p50": 97884.2,
+          "total_wall_p95": 147130.59,
+          "total_wall_max": 174624.14,
+          "server_total_p50": 97714.0,
+          "server_total_p95": 147101.6,
+          "retrieval_p50": 2904.16,
+          "retrieval_p95": 5775.02,
+          "generation_p50": 59729.71,
+          "generation_p95": 92098.07,
+          "verification_p50": 16731.0,
+          "verification_p95": 31494.9
+        },
+        "tokens": {
+          "generation_prompt_tokens": 341005,
+          "generation_completion_tokens": 24489,
+          "verification_prompt_tokens": 127278,
+          "verification_completion_tokens": 5107,
+          "usage_ledger_total_tokens": 583491
+        },
+        "cost": {
+          "observed_known_total_usd": 0.0,
+          "unknown_pricing_questions": 0,
+          "models_used": [
+            "iceman-contributor-free"
+          ]
+        }
+      },
+      "reload_parity": {
+        "messages_expected": 70,
+        "messages_persisted": 70,
+        "ok": true
+      }
+    },
+    "secondary_fresh_conversation": {
+      "instruction_prompt": "Benchmark protocol: answer using only the supplied documents without any outside knowledge, cite the document and page, slide, sheet, or clause with an exact supporting quote for every claim, show calculations where requested, explain any conflicting versions while stating which governs, and explicitly say if the documents do not contain the answer.",
+      "summary": {
+        "questions_total": 35,
+        "questions_completed_no_error": 34,
+        "errors": 1,
+        "timeouts": 1,
+        "retrieval_abstained": 4,
+        "fully_grounded": 1,
+        "answer_status_counts": {
+          "supported": 1,
+          "partial": 15,
+          "unsupported": 1,
+          "verification_failed": 12,
+          "failed": 0,
+          "not_answerable": 5,
+          "error": 1
+        },
+        "claim_counts": {
+          "total": 296,
+          "supported": 84,
+          "partial": 8,
+          "unsupported": 88,
+          "error": 116
+        },
+        "latency_ms": {
+          "total_wall_p50": 68578.01,
+          "total_wall_p95": 132239.09,
+          "total_wall_max": 171502.94,
+          "server_total_p50": 67550.5,
+          "server_total_p95": 122368.1,
+          "retrieval_p50": 3473.38,
+          "retrieval_p95": 5384.11,
+          "generation_p50": 52964.8,
+          "generation_p95": 100290.46,
+          "verification_p50": 15408.5,
+          "verification_p95": 36391.85
+        },
+        "tokens": {
+          "generation_prompt_tokens": 210766,
+          "generation_completion_tokens": 14077,
+          "verification_prompt_tokens": 102702,
+          "verification_completion_tokens": 2995,
+          "usage_ledger_total_tokens": 330540
+        },
+        "cost": {
+          "observed_known_total_usd": "partial_unknown",
+          "unknown_pricing_questions": 1,
+          "models_used": [
+            "iceman-contributor-free"
+          ]
+        }
+      },
+      "reload_parity": {
+        "all_conversations_persisted": false
+      }
+    }
+  },
+  "protocol_deviations": [
+    "Shared conversation matching: To match the completed ChatGPT Plus arm (all 35 questions in one shared conversation), Arm 1 submitted all 35 questions sequentially into a single Recto conversation_id.",
+    "Sliding conversation memory window: Recto loads at most 8 prior messages (4 turns) per chat turn (app/routers/chat.py::MAX_HISTORY_MESSAGES / limit(8)) and calls rewrite_question() on subsequent turns; therefore the benchmark instruction + non-reliance notice was appended consistently to each prompt after a blank line ('Note: ...') rather than sent once at turn 0 where it would expire after Q04.",
+    "Instruction wrapping compatibility: Because Recto has no separate API instructions field on ChatIn, appending the instruction after 'Note: ' avoided Recto's _REQUEST_START_RE decomposition splitting on imperative verbs for 30/35 questions while keeping 100% of raw question wording unmodified; on 5 imperative questions (Q12, Q18, Q26, Q29, Q30), c1 retained the trailing Note sentence as part of its component string.",
+    "Free-tier provider deployment: Recto's current production configuration uses opencode-go/iceman-contributor-free (and fallback models glm-5.3-flash, deepseek-v4.1-flash) priced explicitly at $0.00 in backend/prices.json alongside local 1536d feature-hash embeddings and reranker=none, whereas ChatGPT Plus ran GPT-6.2 Medium under an unmetered subscription.",
+    "HTTP API harness: Executed sequentially against live nginx+TLS Docker Compose endpoints (https://localhost:58443/api/v1) using an isolated account rather than manual UI clicks or direct service-layer imports; fresh-conversation Arm 2 was also executed separately per benchmark_protocol.md."
+  ]
+}

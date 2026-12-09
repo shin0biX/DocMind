@@ -15,3 +15,9 @@ data/storage/*
 
 # macOS
 .DS_Store
+# benchmark answer keys and scratch runs stay local (key isolation)
+benchmarks/*/private/
+benchmarks/recto-vs-chatgpt/results/recovery/smoke*/
+benchmarks/recto-vs-chatgpt/scripts/key_data_*.py
+benchmarks/recto-vs-chatgpt/scripts/build_answer_key.py
+benchmarks/recto-vs-chatgpt/private/
