@@ -36,20 +36,32 @@ ABSTAIN_MARKERS = ("NOT FOUND IN THIS DOCUMENT", "RETRIEVAL FAILED")
 # abstention flag, so they are graded separately from a declared abstention.
 PROSE_ABSTAIN_RE = re.compile(
     r"("
-    r"not\s+(?:stated|disclosed|provided|given|named|identified|recorded)\s+in\s+the\s+"
-    r"(?:sources|documents|provided)"
-    r"|does\s+not\s+(?:state|disclose|name|identify|provide|record|contain|include)\s+the\s+"
-    r"(?:name|figure|value|amount|price|number|tonnage|headcount|identity)"
-    r"|cannot\s+be\s+(?:determined|calculated|established)\s+from"
-    r"|no\s+(?:tonnage|headcount|unit\s+price|average\s+price|engagement\s+partner)"
-    r"|the\s+question\s+cannot\s+be\s+answered"
+    r"\b(?:do|does|did)\s+not\s+(?:state|disclose|provide|give|name|identify|record|"
+    r"mention|specify|contain|include|report)\b"
+    r"|\bnot\s+(?:stated|disclosed|provided|given|named|identified|recorded|specified)"
+    r"\s+in\s+the\s+(?:sources|documents|provided)"
+    r"|\b(?:sources|documents)\s+(?:do|does)\s+not\s+(?:say|show|reveal)\b"
+    r"|\bcannot\s+be\s+(?:determined|calculated|established|derived)\s+from\b"
+    r"|\bno\s+(?:tonnage|headcount|unit\s+price|average\s+price|engagement\s+partner)"
+    r"|\bthe\s+question\s+cannot\s+be\s+answered\b"
     r")",
     re.IGNORECASE,
 )
 
 
+HEADLINE_ABSTAIN_RE = re.compile(
+    r"^\s*HEADLINE:\s*(?:not\s+(?:stated|disclosed|specified|contained|found|available|"
+    r"provided|given|named|identified|recorded|reported)|no\s+\w+\s+(?:is\s+)?"
+    r"(?:stated|disclosed|specified|given|provided)|cannot\s+be\s+"
+    r"(?:determined|calculated|established))",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def prose_abstention(answer: str) -> bool:
     head = answer[:1200]
+    if HEADLINE_ABSTAIN_RE.search(head):
+        return True
     return bool(PROSE_ABSTAIN_RE.search(head))
 
 STOP = {
@@ -121,9 +133,27 @@ def claim_coverage(key_entry: dict, answer: str) -> tuple[float, list[str]]:
     return hits / len(claims), missed
 
 
+def is_year(value: float) -> bool:
+    return value.is_integer() and 1900 <= value <= 2100
+
+
 def key_numbers(key_entry: dict) -> set[float]:
-    """Numbers the key's expected answer asserts, excluding years and share counts of scale."""
-    return {n for n in numbers(key_entry.get("answer", ""))}
+    """The figures the key actually asserts, not every digit in its prose.
+
+    A calculation's ``numeric`` result is the single authoritative figure. Without
+    one, the numbers come from the required claims, so clause numbers, slide
+    numbers and threshold restatements in the expected-answer prose cannot fail a
+    correct answer. Years are ignored because dates are graded through claims.
+    """
+    calculation = key_entry.get("calculation") or {}
+    numeric = calculation.get("numeric") if isinstance(calculation, dict) else None
+    if isinstance(numeric, (int, float)) and not isinstance(numeric, bool):
+        return {round(float(numeric), 4)}
+    out: set[float] = set()
+    for claim in key_entry.get("claims") or []:
+        text = claim if isinstance(claim, str) else json.dumps(claim)
+        out |= {n for n in numbers(text) if not is_year(n)}
+    return out
 
 
 def guessed_numeric(answer: str) -> set[float]:
