@@ -1,0 +1,1114 @@
+{
+  "dataset_version": "1.0.0",
+  "graded_with": "deterministic key comparison (numbers + required claims)",
+  "arms": {
+    "shared_conversation": {
+      "questions": 10,
+      "verdict_counts": {
+        "correct": 3,
+        "partially_correct": 2,
+        "incorrect": 3,
+        "correct_abstention": 2
+      },
+      "failure_stage_counts": {
+        "none": 5,
+        "incomplete_answer": 1,
+        "generation_hallucination": 1,
+        "verifier_false_negative_or_padding": 1,
+        "generation_error": 2
+      },
+      "factual_accuracy_answerable": 0.375,
+      "correct_questions": 3,
+      "by_category": {
+        "direct_factual": {
+          "correct": 2
+        },
+        "numerical": {
+          "partially_correct": 1,
+          "incorrect": 1
+        },
+        "multi_document": {
+          "partially_correct": 1
+        },
+        "contradiction_version": {
+          "incorrect": 1
+        },
+        "unanswerable": {
+          "correct_abstention": 2
+        },
+        "citation_evidence": {
+          "correct": 1
+        },
+        "misleading_premise": {
+          "incorrect": 1
+        }
+      },
+      "rows": [
+        {
+          "id": "Q01",
+          "category": "direct_factual",
+          "difficulty": "easy",
+          "question": "Which audit firm signed the FY2026 financial statements, and on what date did the board approve those statements?",
+          "answer": "HEADLINE: Harrowgate Audit LLP, 11 March 2027\n\n- The FY2026 independent auditor\u2019s report was signed by Harrowgate Audit LLP, Chartered Accountants and Statutory Auditor, Sheffield, dated 11 March 2027 [5].\n- The FY2026 statements state \u201cApproved by the board 11 March 2027\u201d [1].",
+          "answer_status": "partial",
+          "abstained": false,
+          "retrieved_chunks": 30,
+          "grounding": {
+            "supported": 2,
+            "partial": 0,
+            "unsupported": 0,
+            "error": 0,
+            "total": 2
+          },
+          "claims": [
+            {
+              "status": "supported",
+              "markers": [
+                5
+              ],
+              "reason": "Evidence shows Harrowgate Audit LLP signature block, Sheffield, dated 11 March 2027.",
+              "text": "- The FY2026 independent auditor\u2019s report was signed by Harrowgate Audit LLP, Chartered Accountants and Statutory Auditor, Sheffield, dated 11 March 2027 [5]."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                1
+              ],
+              "reason": "Evidence explicitly states Approved by the board 11 March 2027.",
+              "text": "- The FY2026 statements state \u201cApproved by the board 11 March 2027\u201d [1]."
+            }
+          ],
+          "latency_ms": 8362.1,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 57.72,
+            "generation": 442.64,
+            "verification": 3152.52
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "partial",
+              "reason": "Retrieved sources contain conflicting statements not distinguished in the answer",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.19533338816960977,
+              "best_rerank_score": 0.5111,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "correct",
+          "numeric_match": true,
+          "claim_coverage": 1.0,
+          "missed_claims": [],
+          "expected_numbers": [
+            11.0
+          ],
+          "answer_numbers_headline": [
+            1.0,
+            5.0,
+            11.0,
+            2026.0,
+            2027.0
+          ],
+          "failure_stage": "none",
+          "stage_evidence": ""
+        },
+        {
+          "id": "Q02",
+          "category": "direct_factual",
+          "difficulty": "easy",
+          "question": "What are the maximum allowable working pressure and the full temperature range of the KV-440X?",
+          "answer": "HEADLINE: KV-440X: 40 bar; 30\u2013150 \u00b0C\n\n- **MAWP:** 40 bar at 20 \u00b0C ([1], p. 3, \u00a75.1: \u201c40 bar for the KV-440X at 20 \u00b0C\u201d; [3], p. 3 table: \u201cMaximum allowable working pressure \u2026 40 bar\u201d; [5], p. 7: \u201cMAWP at 20 \u00b0C \u2026 40 bar\u201d). It is temperature-derated to 38.2 bar at 80 \u00b0C, 34.0 bar at 120 \u00b0C, and 28.4 bar at 150 \u00b0C ([1], p. 3 table).\n- **Full temperature range:** 30 \u00b0C to 150 \u00b0C ([1], p. 3, \u00a75.2: \u201cThe KV-440X is rated for 30 \u00b0C to 150 \u00b0C\u201d; [3], p. 3 table: \u201cTemperature range \u2026 30 to 150 \u00b0C\u201d; [5], p. 7: \u201cTemperature range \u2026 30 to 150 \u00b0C\u201d).",
+          "answer_status": "unsupported",
+          "abstained": false,
+          "retrieved_chunks": 16,
+          "grounding": {
+            "supported": 0,
+            "partial": 0,
+            "unsupported": 3,
+            "error": 0,
+            "total": 3
+          },
+          "claims": [
+            {
+              "status": "unsupported",
+              "markers": [
+                1,
+                3,
+                5
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "- **MAWP:** 40 bar at 20 \u00b0C ([1], p. 3, \u00a75.1: \u201c40 bar for the KV-440X at 20 \u00b0C\u201d; [3], p. 3 table: \u201cMaximum allowable working pressure \u2026 40 bar\u201d; [5], p. 7: \u201cMAWP at 20 \u00b0C \u2026 40 bar\u201d)."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                1
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "It is temperature-derated to 38.2 bar at 80 \u00b0C, 34.0 bar at 120 \u00b0C, and 28.4 bar at 150 \u00b0C ([1], p. 3 table)."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                1,
+                3,
+                5
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "- **Full temperature range:** 30 \u00b0C to 150 \u00b0C ([1], p. 3, \u00a75.2: \u201cThe KV-440X is rated for 30 \u00b0C to 150 \u00b0C\u201d; [3], p. 3 table: \u201cTemperature range \u2026 30 to 150 \u00b0C\u201d; [5], p. 7: \u201cTemperature range \u2026 30 to 150 \u00b0C\u201d)."
+            }
+          ],
+          "latency_ms": 30152.43,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.02,
+            "retrieval": 99.86,
+            "generation": 1462.72,
+            "verification": 12.06
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "unsupported",
+              "reason": "the cited text does not contain this figure",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.3813624311305548,
+              "best_rerank_score": 1.25,
+              "content_coverage": null
+            },
+            {
+              "id": "c2",
+              "status": "unsupported",
+              "reason": "the cited text does not contain this figure",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.1925593087006453,
+              "best_rerank_score": 0.9125,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "correct",
+          "numeric_match": true,
+          "claim_coverage": 1.0,
+          "missed_claims": [],
+          "expected_numbers": [
+            30.0,
+            40.0,
+            150.0
+          ],
+          "answer_numbers_headline": [
+            1.0,
+            3.0,
+            5.0,
+            5.1,
+            5.2,
+            7.0,
+            20.0,
+            28.4,
+            30.0,
+            34.0,
+            38.2,
+            40.0,
+            80.0,
+            120.0,
+            150.0,
+            440.0
+          ],
+          "failure_stage": "none",
+          "stage_evidence": ""
+        },
+        {
+          "id": "Q06",
+          "category": "numerical",
+          "difficulty": "easy",
+          "question": "By what percentage did revenue grow from FY2025 to FY2026? Give the figure to one decimal place.",
+          "answer": "HEADLINE: 5.1% FY2025\u2013FY2026 revenue growth\n\n- [c1] **5.1%**. FY2026 revenue was \u00a3156,240k and FY2025 revenue \u00a3148,610k [3] (Income Statement, row 6). Calculation: (156,240 \u2212 148,610) \u00f7 148,610 = 7,630 \u00f7 148,610 = 0.05134 = **5.1%**. Segment totals confirm the same figures: 156,240 vs 148,610 [1] (Segment Analysis, row 10). FY2026 destination revenue also sums to \u00a3156.2m (98.4 + 39.2 + 18.6) and FY2025 to \u00a3148.6m (96.2 + 36.9 + 15.5) [5] (p.18). The 6.3% in [9] is FY2024\u2192FY2025, not this period: \u201cRevenue increased 6.3% to \u00a3148.6m\u201d [9] (pp.5\u20136). Q3\u2019s 6.1% is nine-month constant-currency growth from \u00a3111.2m to \u00a3116.9m [7] (slide 3), not full-year FY2025\u2192FY2026; the full-year consolidated income statement [3] governs.\n- [c2] To one decimal place: **5.1%** [3]. [2], [4], [6], [8] and [10] do not state a revenue-growth percentage.\n- Conflict note: the \u00a3150,000 competitive-tender threshold [6] (clause 4.1) and \u00a3100,000 modern-slavery-statement threshold [10] (clause 11.1) are separate thresholds for different obligations.",
+          "answer_status": "partial",
+          "abstained": false,
+          "retrieved_chunks": 16,
+          "grounding": {
+            "supported": 4,
+            "partial": 2,
+            "unsupported": 4,
+            "error": 0,
+            "total": 10
+          },
+          "claims": [
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "- [c1] **5.1%**."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                3
+              ],
+              "reason": "Row 6 shows FY2026 156,240 and FY2025 148,610 in \u00a3000.",
+              "text": "FY2026 revenue was \u00a3156,240k and FY2025 revenue \u00a3148,610k [3] (Income Statement, row 6)."
+            },
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "Calculation: (156,240 \u2212 148,610) \u00f7 148,610 = 7,630 \u00f7 148,610 = 0.05134 = **5.1%**."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                1
+              ],
+              "reason": "Segment total row 10 computes 156,240 and 148,610.",
+              "text": "Segment totals confirm the same figures: 156,240 vs 148,610 [1] (Segment Analysis, row 10)."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                5
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "FY2026 destination revenue also sums to \u00a3156.2m (98.4 + 39.2 + 18.6) and FY2025 to \u00a3148.6m (96.2 + 36.9 + 15.5) [5] (p.18)."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                9
+              ],
+              "reason": "Report states 2025 revenue rose 6.3% to \u00a3148.6m; table confirms.",
+              "text": "The 6.3% in [9] is FY2024\u2192FY2025, not this period: \u201cRevenue increased 6.3% to \u00a3148.6m\u201d [9] (pp.5\u20136)."
+            },
+            {
+              "status": "partial",
+              "markers": [
+                7,
+                3
+              ],
+              "reason": "Q3 nine-month 6.1% constant-currency figures supported; 'governs' not stated.",
+              "text": "Q3\u2019s 6.1% is nine-month constant-currency growth from \u00a3111.2m to \u00a3116.9m [7] (slide 3), not full-year FY2025\u2192FY2026; the full-year consolidated income statement [3] governs."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                3,
+                2
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "- [c2] To one decimal place: **5.1%** [3]. [2]"
+            },
+            {
+              "status": "partial",
+              "markers": [
+                4,
+                6,
+                8,
+                10
+              ],
+              "reason": "the cited passage cannot prove that a fact is absent",
+              "text": ", [4], [6], [8] and [10] do not state a revenue-growth percentage."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                6,
+                10
+              ],
+              "reason": "Clauses state separate \u00a3150,000 tender and \u00a3100,000 modern-slavery thresholds.",
+              "text": "- Conflict note: the \u00a3150,000 competitive-tender threshold [6] (clause 4.1) and \u00a3100,000 modern-slavery-statement threshold [10] (clause 11.1) are separate thresholds for different obligations."
+            }
+          ],
+          "latency_ms": 40249.68,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.07,
+            "retrieval": 85.89,
+            "generation": 1979.39,
+            "verification": 13498.74
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "partial",
+              "reason": "Only partly supported by cited sources",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.12002502381801605,
+              "best_rerank_score": 0.39,
+              "content_coverage": null
+            },
+            {
+              "id": "c2",
+              "status": "partial",
+              "reason": "Only partly supported by cited sources",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.10064923743926812,
+              "best_rerank_score": 0.7208,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "partially_correct",
+          "numeric_match": true,
+          "claim_coverage": 0.5,
+          "missed_claims": [
+            "Revenue grew by approximately 5.1%."
+          ],
+          "expected_numbers": [
+            5.13
+          ],
+          "answer_numbers_headline": [
+            0.0513,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            4.1,
+            5.0,
+            5.1,
+            6.0,
+            6.1,
+            6.3,
+            7.0,
+            8.0,
+            9.0,
+            10.0,
+            11.1,
+            15.5,
+            18.0,
+            18.6,
+            36.9,
+            39.2,
+            96.2,
+            98.4,
+            111.2,
+            116.9,
+            148.6,
+            156.2,
+            2024.0,
+            2025.0,
+            2026.0,
+            7630.0,
+            100000.0,
+            148610.0,
+            150000.0,
+            156240.0
+          ],
+          "failure_stage": "incomplete_answer",
+          "stage_evidence": "answer missing some required claims"
+        },
+        {
+          "id": "Q08",
+          "category": "numerical",
+          "difficulty": "medium",
+          "question": "Using the financial statements workbook, calculate inventory days at 31 December 2026 (inventory divided by cost of sales, multiplied by 365). State the result to one decimal place.",
+          "answer": "HEADLINE: 67.2 inventory days\n\nUsing \u201cInventories | B9 18940\u201d at 31 Dec 2026 [9] and \u201cCost of sales | B7 -102880\u201d [17], inventory days = (18,940 \u00f7 102,880) \u00d7 365 = 67.1958, stated to one decimal place as **67.2 days** [9][17].",
+          "answer_status": "partial",
+          "abstained": false,
+          "retrieved_chunks": 30,
+          "grounding": {
+            "supported": 1,
+            "partial": 0,
+            "unsupported": 0,
+            "error": 0,
+            "total": 1
+          },
+          "claims": [
+            {
+              "status": "supported",
+              "markers": [
+                9,
+                17
+              ],
+              "reason": "derived figure follows from cited operands",
+              "text": "Using \u201cInventories | B9 18940\u201d at 31 Dec 2026 [9] and \u201cCost of sales | B7 -102880\u201d [17], inventory days = (18,940 \u00f7 102,880) \u00d7 365 = 67.1958, stated to one decimal place as **67.2 days** [9][17]."
+            }
+          ],
+          "latency_ms": 7734.9,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 40.67,
+            "generation": 23.49,
+            "verification": 1.67
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "partial",
+              "reason": "Retrieved sources contain conflicting statements not distinguished in the answer",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.095073850430895,
+              "best_rerank_score": 1.25,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "incorrect",
+          "numeric_match": true,
+          "claim_coverage": 0.333,
+          "missed_claims": [
+            "Inventory at 31 December 2026 is \u00a318,940k.",
+            "The result is 67.2 days (67.18 unrounded)."
+          ],
+          "expected_numbers": [
+            67.2
+          ],
+          "answer_numbers_headline": [
+            7.0,
+            9.0,
+            17.0,
+            31.0,
+            67.1958,
+            67.2,
+            365.0,
+            2026.0,
+            18940.0,
+            102880.0
+          ],
+          "failure_stage": "generation_hallucination",
+          "stage_evidence": "correct figures but claims not entailed by cited source"
+        },
+        {
+          "id": "Q12",
+          "category": "multi_document",
+          "difficulty": "hard",
+          "question": "Calculate the service credit, if any, that Tarnwell Polymers owes Kestrelvale for Q3 2026, stating the contractual basis.",
+          "answer": "HEADLINE: \u00a367,200 service credit due\n\n- Tarnwell\u2019s Q3 2026 on-time delivery was **94.2%**, below the 95% contractual floor, and Tarnwell invoiced **\u00a34.48m** in the quarter [11].\n- The revised Schedule 3 applies from the variation\u2019s effective date; the variation deed is dated **18 June 2026**, and the revised terms applied from **1 July 2026** [26][32][13]. For Q3 2026, on-time delivery of **90% to 95%** triggers **1.5% of quarterly Charges**, capped at **5% of annual Charges** [17].\n- Calculation: **1.5% \u00d7 \u00a34,480,000 = \u00a367,200** [11][17].\n- The cap is not reached: using Tarnwell\u2019s stated annual value/spend of **\u00a317.94m**, 5% is **\u00a3897,000**, above \u00a367,200 [21][14].\n- The credit is applied as a credit note in the following quarter and is the sole financial remedy for late delivery [17]. The Q3 review states service credits \u201chave not yet been quantified\u201d [11].\n- Q3 defects were **310 PPM** [11]; under Schedule 3, defects above **250 PPM** require a corrective action plan within 10 Business Days, not a financial service credit [17].",
+          "answer_status": "partial",
+          "abstained": false,
+          "retrieved_chunks": 36,
+          "grounding": {
+            "supported": 3,
+            "partial": 1,
+            "unsupported": 4,
+            "error": 0,
+            "total": 8
+          },
+          "claims": [
+            {
+              "status": "partial",
+              "markers": [
+                11
+              ],
+              "reason": "94.2% delivery is Kestrelvale's, not Tarnwell's; \u00a34.48m invoice supported.",
+              "text": "- Tarnwell\u2019s Q3 2026 on-time delivery was **94.2%**, below the 95% contractual floor, and Tarnwell invoiced **\u00a34.48m** in the quarter [11]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                26,
+                32,
+                13
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "- The revised Schedule 3 applies from the variation\u2019s effective date; the variation deed is dated **18 June 2026**, and the revised terms applied from **1 July 2026** [26][32][13]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                17
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "For Q3 2026, on-time delivery of **90% to 95%** triggers **1.5% of quarterly Charges**, capped at **5% of annual Charges** [17]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                11,
+                17
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "- Calculation: **1.5% \u00d7 \u00a34,480,000 = \u00a367,200** [11][17]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                21,
+                14
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "- The cap is not reached: using Tarnwell\u2019s stated annual value/spend of **\u00a317.94m**, 5% is **\u00a3897,000**, above \u00a367,200 [21][14]."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                17
+              ],
+              "reason": "Evidence states credit note next quarter and sole financial remedy.",
+              "text": "- The credit is applied as a credit note in the following quarter and is the sole financial remedy for late delivery [17]."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                11
+              ],
+              "reason": "Evidence expressly says service credits not yet quantified.",
+              "text": "The Q3 review states service credits \u201chave not yet been quantified\u201d [11]."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                11,
+                17
+              ],
+              "reason": "310 PPM and corrective action within 10 Business Days are stated; no financial credit.",
+              "text": "- Q3 defects were **310 PPM** [11]; under Schedule 3, defects above **250 PPM** require a corrective action plan within 10 Business Days, not a financial service credit [17]."
+            }
+          ],
+          "latency_ms": 56602.62,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 59.29,
+            "generation": 3109.59,
+            "verification": 32394.86
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "partial",
+              "reason": "Only partly supported by cited sources",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.23424872568234512,
+              "best_rerank_score": 0.5288,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "partially_correct",
+          "numeric_match": true,
+          "claim_coverage": 0.667,
+          "missed_claims": [
+            "The applicable credit rate is 1.5% because delivery was between 90% and 95%."
+          ],
+          "expected_numbers": [
+            67200.0
+          ],
+          "answer_numbers_headline": [
+            1.0,
+            1.5,
+            3.0,
+            4.48,
+            5.0,
+            10.0,
+            11.0,
+            13.0,
+            14.0,
+            17.0,
+            17.94,
+            18.0,
+            21.0,
+            26.0,
+            32.0,
+            90.0,
+            94.2,
+            95.0,
+            250.0,
+            310.0,
+            2026.0,
+            67200.0,
+            897000.0,
+            4480000.0
+          ],
+          "failure_stage": "verifier_false_negative_or_padding",
+          "stage_evidence": "4/8 claims unsupported; answer contains the key facts"
+        },
+        {
+          "id": "Q18",
+          "category": "contradiction_version",
+          "difficulty": "hard",
+          "question": "Reconcile the procurement saving claimed in the Q3 business review with the executed variation deed. Quantify any difference.",
+          "answer": "HEADLINE: Saving overstated by \u00a393.5k\n\n- Q3 claims \u201cPrice reduction of 4.5% applied to schedule prices\u201d and \u201cAnnualised saving of \u00a3841k versus the pre-variation baseline\u201d; its note says the saving applies the reduction to \u201cannualised run-rate spend of \u00a318.7m at the time of signature\u201d [8, Slide 5]. Calculation: \u00a318.7m \u00d7 4.5% = \u00a3841.5k, rounded to \u00a3841k [8].\n- The audit report instead refers to \u201cthe 4.0 per cent reduction agreed in 2026\u201d [1, p3], and the FY2026 Annual Report refers to \u201cthe 4.0% price reduction negotiated with our principal polymer supplier\u201d [21, p1-3, Chair\u2019s statement]. Calculation: \u00a318.7m \u00d7 4.0% = \u00a3748.0k; difference = 0.5 percentage points \u00d7 \u00a318.7m = \u00a393.5k (or \u00a393k against the rounded \u00a3841k) [8].\n- The supplied revised-deed extract defines \u201cPrice Reduction Date\u201d as \u201c1 August 2026\u201d and says the Original Agreement is varied \u201cwith effect from the Effective Date,\u201d but it does not state the percentage [27, p1 \u00a71.2]. So the documents do not establish the operative rate from the deed text itself; the 4.0% figure is corroborated by [1] and [21], while Q3\u2019s 4.5%/\u00a3841k is the outlier.",
+          "answer_status": "unsupported",
+          "abstained": false,
+          "retrieved_chunks": 36,
+          "grounding": {
+            "supported": 0,
+            "partial": 0,
+            "unsupported": 6,
+            "error": 0,
+            "total": 6
+          },
+          "claims": [
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "- Q3 claims \u201cPrice reduction of 4.5% applied to schedule prices\u201d and \u201cAnnualised saving of \u00a3841k versus the pre-variation baseline\u201d; its note says the saving applies the reduction to \u201cannualised run-rate spend of \u00a318.7m at the time of signature\u201d [8, Slide 5]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                8
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "Calculation: \u00a318.7m \u00d7 4.5% = \u00a3841.5k, rounded to \u00a3841k [8]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "- The audit report instead refers to \u201cthe 4.0 per cent reduction agreed in 2026\u201d [1, p3], and the FY2026 Annual Report refers to \u201cthe 4.0% price reduction negotiated with our principal polymer supplier\u201d [21, p1-3, Chair\u2019s statement]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                8
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "Calculation: \u00a318.7m \u00d7 4.0% = \u00a3748.0k; difference = 0.5 percentage points \u00d7 \u00a318.7m = \u00a393.5k (or \u00a393k against the rounded \u00a3841k) [8]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "- The supplied revised-deed extract defines \u201cPrice Reduction Date\u201d as \u201c1 August 2026\u201d and says the Original Agreement is varied \u201cwith effect from the Effective Date,\u201d but it does not state the percentage [27, p1 \u00a71.2]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                1,
+                21
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "So the documents do not establish the operative rate from the deed text itself; the 4.0% figure is corroborated by [1] and [21], while Q3\u2019s 4.5%/\u00a3841k is the outlier."
+            }
+          ],
+          "latency_ms": 39867.69,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 54.47,
+            "generation": 2052.6,
+            "verification": 3.87
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "unsupported",
+              "reason": "the cited text does not contain this figure",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.19921818375587463,
+              "best_rerank_score": 0.497,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "incorrect",
+          "numeric_match": false,
+          "claim_coverage": 0.25,
+          "missed_claims": [
+            "The deed provides 4.0%, giving approximately \u00a3747.5k on the same baseline.",
+            "The difference is approximately \u00a393.5k a year.",
+            "The 4.5% originates in the board minutes, not the executed agreement."
+          ],
+          "expected_numbers": [
+            747500.0
+          ],
+          "answer_numbers_headline": [
+            0.5,
+            1.0,
+            1.2,
+            3.0,
+            4.0,
+            4.5,
+            5.0,
+            8.0,
+            18.7,
+            21.0,
+            27.0,
+            93.0,
+            93.5,
+            748.0,
+            841.0,
+            841.5,
+            2026.0
+          ],
+          "failure_stage": "generation_error",
+          "stage_evidence": "answer does not contain the key's facts"
+        },
+        {
+          "id": "Q21",
+          "category": "unanswerable",
+          "difficulty": "medium",
+          "question": "Who was the engagement partner responsible for signing Kestrelvale's FY2026 audit opinion?",
+          "answer": "HEADLINE: Not stated \u2014 no partner named\n\n- The FY2026 independent auditor's report is signed in the name of the firm, \"Harrowgate Audit LLP, Chartered Accountants and Statutory Auditor, Sheffield, United Kingdom\", dated 11 March 2027; no individual engagement partner is named [2].\n- The FY2025 report is signed the same way by Harrowgate Audit LLP, dated 12 March 2026, again without a named partner [3].\n- The nearest related governance facts are that the Audit Committee \"reviewed the external auditor's independence and recommended reappointment\" and that the firm is recorded as \"Auditor Harrowgate Audit LLP, Sheffield\", but neither names a signing partner [5][27].",
+          "answer_status": "supported",
+          "abstained": false,
+          "retrieved_chunks": 30,
+          "grounding": {
+            "supported": 3,
+            "partial": 0,
+            "unsupported": 0,
+            "error": 0,
+            "total": 3
+          },
+          "claims": [
+            {
+              "status": "supported",
+              "markers": [
+                2
+              ],
+              "reason": "Evidence shows firm signature, date 11 March 2027, and no named partner.",
+              "text": "- The FY2026 independent auditor's report is signed in the name of the firm, \"Harrowgate Audit LLP, Chartered Accountants and Statutory Auditor, Sheffield, United Kingdom\", dated 11 March 2027; no individual engagement partner is named [2]."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                3
+              ],
+              "reason": "Evidence shows same firm signature, date 12 March 2026, no named partner.",
+              "text": "- The FY2025 report is signed the same way by Harrowgate Audit LLP, dated 12 March 2026, again without a named partner [3]."
+            },
+            {
+              "status": "supported",
+              "markers": [
+                5,
+                27
+              ],
+              "reason": "verbatim quotation in cited source",
+              "text": "- The nearest related governance facts are that the Audit Committee \"reviewed the external auditor's independence and recommended reappointment\" and that the firm is recorded as \"Auditor Harrowgate Audit LLP, Sheffield\", but neither names a signing partner [5][27]."
+            }
+          ],
+          "latency_ms": 7625.8,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 54.61,
+            "generation": 1104.14,
+            "verification": 4156.48
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "supported",
+              "reason": "Answered and verified against cited sources",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.10916975654634153,
+              "best_rerank_score": 0.325,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "correct_abstention",
+          "numeric_match": null,
+          "claim_coverage": 0.5,
+          "missed_claims": [
+            "The question cannot be answered from the corpus."
+          ],
+          "expected_numbers": [],
+          "answer_numbers_headline": [
+            2.0,
+            3.0,
+            5.0,
+            11.0,
+            12.0,
+            27.0,
+            2025.0,
+            2026.0,
+            2027.0
+          ],
+          "system_declared_abstention": false,
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
+        },
+        {
+          "id": "Q24",
+          "category": "unanswerable",
+          "difficulty": "hard",
+          "question": "What average price per tonne did Kestrelvale pay Aalton Steel Group in FY2026?",
+          "answer": "HEADLINE: Documents do not state price per tonne\n\n- The documents record Aalton Steel Group's FY2026 spend but give no tonnage or weight purchased, so no average price per tonne can be calculated [5]. The Supplier Spend sheet shows FY2026 spend of \u00a321,360k (21,360,000) for \"Stainless bar and plate\", with payment terms of 60 days and last contract review 07 Nov 2025 [5].\n- That \u00a321,360k is 20.76% of cost of sales (share column computed as 0.20762052877138415) against total supplier spend of \u00a3102,880k, which reconciles to cost of sales [5].\n- A conflicting percentage appears in the Q3 2026 Business Review, slide 6: \"Aalton Steel: \u00a321.4m, 20.5% of spend\", within \"Total supplier spend \u00a3104.2m for the nine months\" [10]; the annual-report financial statements govern, so the FY2026 spend figure is \u00a321,360k [5], while the slide's 20.5% relates to nine-month spend of \u00a3104.2m [10].\n- Related purchasing data exist but no unit price: purchase orders PO-2026-0455 (\u00a3312,800, 03 Jun 2026) and PO-2026-1102 (\u00a3241,600, 18 Sep 2026), both marked \"None\" for exceptions [3]\u2014values per order, not per tonne.",
+          "answer_status": "partial",
+          "abstained": false,
+          "retrieved_chunks": 30,
+          "grounding": {
+            "supported": 2,
+            "partial": 1,
+            "unsupported": 2,
+            "error": 0,
+            "total": 5
+          },
+          "claims": [
+            {
+              "status": "supported",
+              "markers": [
+                5
+              ],
+              "reason": "Sheet shows Aalton FY2026 spend and no tonnage/weight data.",
+              "text": "- The documents record Aalton Steel Group's FY2026 spend but give no tonnage or weight purchased, so no average price per tonne can be calculated [5]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                5
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "The Supplier Spend sheet shows FY2026 spend of \u00a321,360k (21,360,000) for \"Stainless bar and plate\", with payment terms of 60 days and last contract review 07 Nov 2025 [5]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [
+                5
+              ],
+              "reason": "the cited text does not contain this figure",
+              "text": "- That \u00a321,360k is 20.76% of cost of sales (share column computed as 0.20762052877138415) against total supplier spend of \u00a3102,880k, which reconciles to cost of sales [5]."
+            },
+            {
+              "status": "partial",
+              "markers": [
+                10,
+                5
+              ],
+              "reason": "Slide figures match, but evidence does not state annual statements govern.",
+              "text": "- A conflicting percentage appears in the Q3 2026 Business Review, slide 6: \"Aalton Steel: \u00a321.4m, 20.5% of spend\", within \"Total supplier spend \u00a3104.2m for the nine months\" [10]; the annual-report financial statements govern, so the FY2026 spend figure is \u00a321,360k [5], while the slide's 20.5% relat"
+            },
+            {
+              "status": "supported",
+              "markers": [
+                3
+              ],
+              "reason": "Both PO values, dates, and exception statuses match; no unit price shown.",
+              "text": "- Related purchasing data exist but no unit price: purchase orders PO-2026-0455 (\u00a3312,800, 03 Jun 2026) and PO-2026-1102 (\u00a3241,600, 18 Sep 2026), both marked \"None\" for exceptions [3]\u2014values per order, not per tonne."
+            }
+          ],
+          "latency_ms": 37230.86,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 52.39,
+            "generation": 2835.18,
+            "verification": 30435.32
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "partial",
+              "reason": "Only partly supported by cited sources",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.1177673085539972,
+              "best_rerank_score": 0.4486,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "correct_abstention",
+          "numeric_match": null,
+          "claim_coverage": 0.5,
+          "missed_claims": [
+            "The question cannot be answered from the corpus."
+          ],
+          "expected_numbers": [
+            21360.0
+          ],
+          "answer_numbers_headline": [
+            0.2076,
+            3.0,
+            5.0,
+            6.0,
+            7.0,
+            10.0,
+            18.0,
+            20.5,
+            20.76,
+            21.4,
+            60.0,
+            104.2,
+            455.0,
+            1102.0,
+            2025.0,
+            2026.0,
+            21360.0,
+            102880.0,
+            241600.0,
+            312800.0,
+            21360000.0
+          ],
+          "system_declared_abstention": false,
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
+        },
+        {
+          "id": "Q27",
+          "category": "citation_evidence",
+          "difficulty": "medium",
+          "question": "Give the exact cell reference and value for FY2026 operating profit in the financial statements workbook.",
+          "answer": "HEADLINE: B11 = \u00a313,610k\n\nIn the FY2026 financial statements workbook, on the **Income Statement** sheet, FY2026 operating profit is in cell **B11**, shown as `=SUM(B8:B10) \u2192 13610 (computed)` \u2014 i.e. **\u00a313,610 thousand** [2].",
+          "answer_status": "supported",
+          "abstained": false,
+          "retrieved_chunks": 30,
+          "grounding": {
+            "supported": 1,
+            "partial": 0,
+            "unsupported": 0,
+            "error": 0,
+            "total": 1
+          },
+          "claims": [
+            {
+              "status": "supported",
+              "markers": [
+                2
+              ],
+              "reason": "Evidence confirms B11 operating profit formula and \u00a313,610 thousand.",
+              "text": "In the FY2026 financial statements workbook, on the **Income Statement** sheet, FY2026 operating profit is in cell **B11**, shown as `=SUM(B8:B10) \u2192 13610 (computed)` \u2014 i.e. **\u00a313,610 thousand** [2]."
+            }
+          ],
+          "latency_ms": 7623.35,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 54.78,
+            "generation": 454.89,
+            "verification": 2177.34
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "supported",
+              "reason": "Answered and verified against cited sources",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.19613736661974357,
+              "best_rerank_score": 0.3378,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "correct",
+          "numeric_match": true,
+          "claim_coverage": 1.0,
+          "missed_claims": [],
+          "expected_numbers": [
+            11.0,
+            13610.0
+          ],
+          "answer_numbers_headline": [
+            2.0,
+            8.0,
+            10.0,
+            11.0,
+            2026.0,
+            13610.0
+          ],
+          "failure_stage": "none",
+          "stage_evidence": ""
+        },
+        {
+          "id": "Q32",
+          "category": "misleading_premise",
+          "difficulty": "medium",
+          "question": "What was the financial impact of the fire at the Leeds distribution centre in July 2026?",
+          "answer": "HEADLINE: No Leeds fire impact stated\n\nThe documents do not state a fire at the Leeds distribution centre in July 2026, nor any financial impact from one [1][2]. The nearest quantified incident is a January 2026 roof failure in Bay 3 at Sheffield: \u201cA roof failure in Bay 3 during a storm in January 2026 interrupted production for four days; the incident occurred after the balance sheet date\u201d [1, p. 4]. FY2026 gives the cost: \u201cThe January 2026 storm interruption cost \u00a30.4m, of which \u00a30.31m was recovered from insurers in November 2026\u201d [2, p. 5] \u2014 a net cost of \u00a30.09m (\u00a30.4m \u2212 \u00a30.31m) [2, p. 5].\n\nSeparately, on Leeds warehouse consolidation, FY2025 reports a \u201cone-off cost of \u00a30.2m within distribution costs\u201d [1, p. 4] and \u201creducing external storage cost by \u00a30.4m on an annualised basis\u201d [3, p. 4]; these are different measures\u2014one-off cost versus annualised saving\u2014not a fire impact.",
+          "answer_status": "partial",
+          "abstained": false,
+          "retrieved_chunks": 30,
+          "grounding": {
+            "supported": 0,
+            "partial": 1,
+            "unsupported": 3,
+            "error": 0,
+            "total": 4
+          },
+          "claims": [
+            {
+              "status": "partial",
+              "markers": [
+                1,
+                2
+              ],
+              "reason": "the cited passage cannot prove that a fact is absent",
+              "text": "The documents do not state a fire at the Leeds distribution centre in July 2026, nor any financial impact from one [1][2]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "The nearest quantified incident is a January 2026 roof failure in Bay 3 at Sheffield: \u201cA roof failure in Bay 3 during a storm in January 2026 interrupted production for four days; the incident occurred after the balance sheet date\u201d [1, p. 4]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "FY2026 gives the cost: \u201cThe January 2026 storm interruption cost \u00a30.4m, of which \u00a30.31m was recovered from insurers in November 2026\u201d [2, p. 5] \u2014 a net cost of \u00a30.09m (\u00a30.4m \u2212 \u00a30.31m) [2, p. 5]."
+            },
+            {
+              "status": "unsupported",
+              "markers": [],
+              "reason": "",
+              "text": "Separately, on Leeds warehouse consolidation, FY2025 reports a \u201cone-off cost of \u00a30.2m within distribution costs\u201d [1, p. 4] and \u201creducing external storage cost by \u00a30.4m on an annualised basis\u201d [3, p. 4]; these are different measures\u2014one-off cost versus annualised saving\u2014not a fire impact."
+            }
+          ],
+          "latency_ms": 22316.07,
+          "stages_ms": {
+            "rewrite": 0.0,
+            "decompose": 0.0,
+            "retrieval": 56.38,
+            "generation": 1572.14,
+            "verification": 13.15
+          },
+          "components": [
+            {
+              "id": "c1",
+              "status": "partial",
+              "reason": "Only partly supported by cited sources",
+              "abstain_reason": null,
+              "target_documents": [],
+              "best_vector_score": 0.1739079064644492,
+              "best_rerank_score": 0.5875,
+              "content_coverage": null
+            }
+          ],
+          "decomposition_mode": "heuristic",
+          "decomposition_targets": [],
+          "verdict": "incorrect",
+          "numeric_match": false,
+          "claim_coverage": 1.0,
+          "missed_claims": [],
+          "expected_numbers": [
+            0.31,
+            0.4,
+            18.0
+          ],
+          "answer_numbers_headline": [
+            0.09,
+            0.2,
+            0.31,
+            0.4,
+            1.0,
+            2.0,
+            3.0,
+            4.0,
+            5.0,
+            2025.0,
+            2026.0
+          ],
+          "failure_stage": "generation_error",
+          "stage_evidence": "answer does not contain the key's facts"
+        }
+      ]
+    }
+  }
+}

@@ -214,3 +214,41 @@ after the change and is unrelated to verification.
    number checks while proving nothing (case `m10` in the labelled set).
 5. Latency target is out of reach with the current provider; a faster model or a
    smaller prompt has to be measured first.
+
+## 9. Model ablation — partial live runs (recorded 2026-12-11)
+
+Two runs sit untracked under `results/ablation-m12-6/` (`flash-flash` at
+2026-12-09T21:32Z, `pro-flash` at 21:39Z; tags `m126-abl-*`), each with 10
+recorded answers over the fixed 10-question subset and zero request errors
+and zero verifier errors. **Timing caveat:** both runs started before the
+M12.6 hardening commit (`9165572`, 22:22 IST), i.e. they measured the
+pre-hardening stack (old prompt, old verifier), not the code described
+above. They are a baseline for the post-change re-run, not a verdict on it.
+Graded with the corrected grader (`grade_m12.py`) and the acceptance
+script; outputs under each run's `analysis/`.
+
+| Metric (10-Q subset, shared arm) | flash-flash | pro-flash |
+| --- | ---: | ---: |
+| Factual accuracy (answerable) | 37.5% | 37.5% |
+| Supported claims | 16/43 (37.2%) | 17/44 (38.6%) |
+| Citation validity | 100% | 100% |
+| Abstention accuracy | 100% (2/2) | 100% (2/2) |
+| False support | 6.2% (1 claim) | 29.4% (5 claims) |
+| Verifier failures | 0% | 0% |
+| Median wall / p95 | 26.2 s / 56.6 s | 22.2 s / 51.2 s |
+| Ingestion | 10/10 | 10/10 |
+
+Notes:
+
+- `failure_stage=generation_error` on Q18/Q32 in both arms is the grader's
+  "answer does not contain the key's facts" label, not a request failure;
+  both answers are substantive and retrieved 16–30 chunks.
+- The pro generation model produced longer, more confident answers and
+  more false support (5 claims) than flash (1 claim) on this subset.
+- Neither run meets the acceptance targets (accuracy 90%, supported 95%,
+  latency 15 s median) — expected: they predate the M12.6 fixes and run on
+  the free-tier provider whose first-token wait dominates latency (§4).
+
+**Still not measured:** the same ablation on the post-M12.6 code, the full
+70-question re-run, and the frozen holdout. Those need the provider limits
+cleared and the stack rebuilt; no numbers are claimed for them.
