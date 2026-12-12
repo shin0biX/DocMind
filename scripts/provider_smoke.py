@@ -24,9 +24,9 @@ import time
 
 sys.path.insert(0, "backend")
 
-from app.config import settings  # noqa: E402
-from app.providers.llm import get_fast_llm_provider, get_llm_provider  # noqa: E402
-from app.providers.llm.base import format_llm_error  # noqa: E402
+from app.config import settings
+from app.providers.llm import get_fast_llm_provider, get_llm_provider
+from app.providers.llm.base import format_llm_error
 
 PROMPT = [{"role": "user", "content": "Reply with exactly: OK"}]
 
@@ -47,7 +47,7 @@ async def probe(label: str, provider) -> int:
     started = time.monotonic()
     try:
         reply = await provider.complete_text(PROMPT)
-    except Exception as exc:  # noqa: BLE001 - smoke script reports, never crashes
+    except Exception as exc:
         code = classify(exc)
         print(f"{label}: FAILED ({format_llm_error(exc, label)})")
         return code
