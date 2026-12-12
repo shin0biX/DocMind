@@ -46,7 +46,14 @@ def as_float(value) -> float | None:
 def collect(directory: Path) -> dict:
     answers = load_json(directory / "answers.json")
     metrics = load_metrics(directory)
-    graded = load_json(directory / "analysis" / "failure_matrix.json")
+    graded_path = directory / "analysis" / "failure_matrix.json"
+    if not graded_path.exists():
+        raise SystemExit(
+            f"graded failure matrix not found at {graded_path}; run grade_m12.py "
+            f"with --out {directory / 'analysis'} first. Refusing to report "
+            f"'not measured' for a run that was never graded."
+        )
+    graded = load_json(graded_path)
     ingestion = load_json(directory / "ingestion_report.json")
     if isinstance(ingestion, dict):
         documents = ingestion.get("documents") or []

@@ -355,6 +355,11 @@ def main() -> int:
     answers = json.loads(Path(args.answers).read_text())
     key_by_id = {q["id"]: q for q in key["questions"]}
     out_dir = Path(args.out)
+    if out_dir.suffix in {".json", ".md"}:
+        raise SystemExit(
+            f"--out looks like a file ({out_dir}); grade_m12 writes a directory "
+            f"containing failure_matrix.json/.md. Pass a directory instead."
+        )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     arms = ("shared_conversation", "fresh_conversation")
