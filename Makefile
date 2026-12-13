@@ -1,4 +1,4 @@
-.PHONY: up down test lint eval eval-gate eval-rerank eval-live backup restore storage-reconcile recover-stale
+.PHONY: up down test lint eval eval-gate eval-rerank eval-live backup restore storage-reconcile recover-stale smoke
 
 up:
 	docker compose up -d --build
@@ -11,6 +11,11 @@ test:
 
 lint:
 	uv run ruff check backend evals scripts && cd frontend && npm run lint
+
+# One-prompt provider check (exit 0 = answered; 2 = rate-limited, 3 = policy-blocked, 4 = auth).
+# Run before any live benchmark to catch a blocked provider in seconds.
+smoke:
+	PYTHONPATH=backend uv run python scripts/provider_smoke.py
 
 eval:
 	PYTHONPATH=backend uv run python evals/run_evals.py --mode offline --out-dir evals/reports --out-stem m7-offline-report
