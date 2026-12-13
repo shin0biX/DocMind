@@ -574,6 +574,24 @@ async def test_reconcile_never_deletes_a_key_with_a_pending_intent(
     await storage.delete(key)
 
 
+def _wait_for_pids(pidfile: Path, count: int = 2, timeout: float = 10.0) -> list[int]:
+    """Wait until the fake soffice has recorded its pids.
+
+    Under full-suite load the shell script can be slow to start, so the
+    1-second production timeout used to fire before either pid was
+    written and the test read a short/empty pidfile. Poll instead.
+    """
+    deadline = time.time() + timeout
+    pids: list[int] = []
+    while time.time() < deadline:
+        if pidfile.exists():
+            pids = [int(p) for p in pidfile.read_text().split() if p.strip()]
+            if len(pids) >= count:
+                return pids
+        time.sleep(0.05)
+    return pids
+
+
 def _alive(pid: int) -> bool:
     out = subprocess.run(
         ["ps", "-o", "stat=", "-p", str(pid)], check=False, capture_output=True, text=True
@@ -600,13 +618,15 @@ def test_soffice_timeout_kills_the_process_group(tmp_path):
     script = _fake_soffice(tmp_path)
     src = tmp_path / "deck.pptx"
     src.write_bytes(b"not really a deck")
+    # Generous timeout so the fake has time to record both pids even
+    # under load; the production default is unchanged.
     out = parsers._run_soffice(
         str(script), str(tmp_path / "profile"), str(tmp_path / "out"), "pdf", "pdf",
-        str(src), timeout=1,
+        str(src), timeout=10,
     )
     assert out is None
-    pids = [int(p) for p in (tmp_path / "pids").read_text().split()]
-    assert len(pids) == 2
+    pids = _wait_for_pids(tmp_path / "pids")
+    assert len(pids) == 2, f"fake soffice recorded {len(pids)} pids: {pids}"
     deadline = time.time() + 5
     while time.time() < deadline and any(_alive(pid) for pid in pids):
         time.sleep(0.1)
@@ -619,10 +639,11 @@ async def test_async_conversion_timeout_kills_the_process_group(tmp_path):
 
     script = _fake_soffice(tmp_path)
     result = await convert_office_to_pdf_async(
-        b"not really a deck", ".pptx", timeout=1, soffice_path=str(script)
+        b"not really a deck", ".pptx", timeout=10, soffice_path=str(script)
     )
     assert result is None
-    pids = [int(p) for p in (tmp_path / "pids").read_text().split()]
+    pids = _wait_for_pids(tmp_path / "pids")
+    assert len(pids) == 2, f"fake soffice recorded {len(pids)} pids: {pids}"
     deadline = time.time() + 5
     while time.time() < deadline and any(_alive(pid) for pid in pids):
         await asyncio.sleep(0.1)
