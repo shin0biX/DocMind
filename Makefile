@@ -10,7 +10,7 @@ test:
 	uv run pytest -q
 
 lint:
-	uv run ruff check backend evals scripts && cd frontend && npm run lint
+	uv run ruff check backend evals scripts benchmarks/recto-vs-chatgpt/scripts/grade_m12.py benchmarks/recto-vs-chatgpt/scripts/acceptance_report.py benchmarks/recto-vs-chatgpt/tests && cd frontend && npm run lint
 
 # One-prompt provider check (exit 0 = answered; 2 = rate-limited, 3 = policy-blocked, 4 = auth).
 # Run before any live benchmark to catch a blocked provider in seconds.

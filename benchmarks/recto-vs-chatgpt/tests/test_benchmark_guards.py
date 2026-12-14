@@ -24,7 +24,7 @@ def _run_grade(out: Path) -> subprocess.CompletedProcess[str]:
     answers = SCRIPTS.parent / "results" / "ablation-m12-6" / "flash-flash" / "answers.json"
     return subprocess.run(
         [PY, str(SCRIPTS / "grade_m12.py"), "--answers", str(answers), "--out", str(out)],
-        capture_output=True, text=True, timeout=120,
+        check=False, capture_output=True, text=True, timeout=120,
     )
 
 
@@ -51,7 +51,7 @@ def test_acceptance_refuses_ungraded_run(tmp_path: Path) -> None:
     result = subprocess.run(
         [PY, str(SCRIPTS / "acceptance_report.py"), "--run", str(run),
          "--out", str(tmp_path / "acc.md")],
-        capture_output=True, text=True, timeout=120,
+        check=False, capture_output=True, text=True, timeout=120,
     )
     assert result.returncode != 0
     assert "failure matrix not found" in (result.stdout + result.stderr)
@@ -63,7 +63,7 @@ def test_acceptance_accepts_graded_run(tmp_path: Path) -> None:
     out = tmp_path / "acc.md"
     result = subprocess.run(
         [PY, str(SCRIPTS / "acceptance_report.py"), "--run", str(run), "--out", str(out)],
-        capture_output=True, text=True, timeout=120,
+        check=False, capture_output=True, text=True, timeout=120,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     text = out.read_text()

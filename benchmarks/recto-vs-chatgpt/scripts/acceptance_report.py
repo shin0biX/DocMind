@@ -206,13 +206,19 @@ def render(run: Path, data: dict) -> str:
     lines += [
         "",
         f"- Graded rows: {data['graded_rows']} ({data['records']} answers recorded)",
-        f"- Claims: {data['claims_total']} total, {data['claims_supported']} supported, "
-        f"{data['claims_unsupported']} unsupported, {data['claims_error']} error",
-        f"- Citation markers: {data['markers_total']} in answers, "
-        f"{data['citation_validity'] * 100 if data['citation_validity'] is not None else 0:.1f}% "
-        "matched a rendered citation",
-        "- Supported claims inside answers that factual grading marked wrong: "
-        f"{data['supported_in_wrong']}",
+        (
+            f"- Claims: {data['claims_total']} total, {data['claims_supported']} supported, "
+            f"{data['claims_unsupported']} unsupported, {data['claims_error']} error"
+        ),
+        (
+            f"- Citation markers: {data['markers_total']} in answers, "
+            f"{data['citation_validity'] * 100 if data['citation_validity'] is not None else 0:.1f}% "
+            "matched a rendered citation"
+        ),
+        (
+            "- Supported claims inside answers that factual grading marked wrong: "
+            f"{data['supported_in_wrong']}"
+        ),
         f"- Unanswerable questions: {data['unanswerable']}",
         "",
         "Not measured means the run did not record the data. It is not a pass.",

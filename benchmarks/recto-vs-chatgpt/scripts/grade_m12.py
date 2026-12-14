@@ -72,7 +72,7 @@ STOP = {
     "them", "they", "you", "your", "our", "any", "all", "each", "both", "other",
     "such", "only", "more", "most", "some", "about", "according", "document",
     "documents", "source", "sources", "page", "pages", "stated", "state", "says",
-    "and", "of", "in", "on", "at", "to", "a", "an", "is", "be", "by", "as",
+    "of", "in", "on", "at", "to", "a", "an", "is", "be", "by", "as",
 }
 
 
@@ -445,9 +445,11 @@ def render_markdown(report: dict, key_by_id: dict) -> str:
         lines += [
             f"## {arm}",
             "",
-            f"- factual accuracy on answerable questions: "
-            f"**{summary['correct_questions']}/{summary['questions']} "
-            f"({summary['factual_accuracy_answerable']:.1%})**",
+            (
+                f"- factual accuracy on answerable questions: "
+                f"**{summary['correct_questions']}/{summary['questions']} "
+                f"({summary['factual_accuracy_answerable']:.1%})**"
+            ),
             f"- verdicts: `{json.dumps(summary['verdict_counts'])}`",
             f"- attributed stages: `{json.dumps(summary['failure_stage_counts'])}`",
             "",
