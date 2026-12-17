@@ -11,43 +11,43 @@ Verdicts: `correct`, `partially_correct`, `incorrect`, `false_abstention`,
 
 ## shared_conversation
 
-- factual accuracy on answerable questions: **12/35 (40.0%)**
-- verdicts: `{"false_abstention": 1, "correct": 12, "partially_correct": 8, "incorrect": 9, "false_answer": 4, "correct_abstention": 1}`
-- attributed stages: `{"retrieval_narrowed_to_wrong_document": 1, "none": 13, "verification_infrastructure": 5, "verifier_false_negative_or_padding": 2, "generation_error": 7, "incomplete_answer": 3, "incorrect_abstention_avoidance": 4}`
+- factual accuracy on answerable questions: **16/35 (53.3%)**
+- verdicts: `{"false_abstention": 1, "correct": 16, "partially_correct": 6, "incorrect": 7, "correct_abstention": 5}`
+- attributed stages: `{"retrieval_narrowed_to_wrong_document": 1, "none": 21, "verifier_false_negative_or_padding": 2, "verification_infrastructure": 4, "generation_error": 5, "incomplete_answer": 2}`
 
 | ID | Cat | Verdict | Stage | Retrieved | Claims ok/err/unsup | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Q01 | direct_factual | false_abstention | retrieval_narrowed_to_wrong_document | 0 | 0/0/0 | decomposition restricted retrieval to ['Financial_Statements_FY2026.xlsx'] |
 | Q02 | direct_factual | correct | none | 16 | 9/0/11 |  |
-| Q03 | direct_factual | partially_correct | verification_infrastructure | 16 | 0/11/7 | 11/18 claims marked error (timeout/provider) |
+| Q03 | direct_factual | correct | none | 16 | 0/11/7 |  |
 | Q04 | direct_factual | correct | none | 30 | 0/9/3 |  |
 | Q05 | direct_factual | correct | none | 30 | 3/0/3 |  |
 | Q06 | numerical | correct | none | 16 | 5/0/20 |  |
 | Q07 | numerical | correct | none | 16 | 4/0/5 |  |
-| Q08 | numerical | partially_correct | verifier_false_negative_or_padding | 30 | 4/0/3 | 3/7 claims unsupported; answer contains the key facts |
-| Q09 | numerical | incorrect | generation_error | 16 | 16/0/13 | answer does not contain the key's facts |
-| Q10 | numerical | incorrect | generation_error | 16 | 2/12/29 | answer does not contain the key's facts |
-| Q11 | multi_document | correct | none | 16 | 0/21/21 |  |
-| Q12 | multi_document | incorrect | verification_infrastructure | 36 | 0/12/9 | 12/21 claims marked error; factual grading also failed |
+| Q08 | numerical | correct | none | 30 | 4/0/3 |  |
+| Q09 | numerical | correct | none | 16 | 16/0/13 |  |
+| Q10 | numerical | partially_correct | verifier_false_negative_or_padding | 16 | 2/12/29 | 29/44 claims unsupported; answer contains the key facts |
+| Q11 | multi_document | incorrect | verification_infrastructure | 16 | 0/21/21 | 21/43 claims marked error; factual grading also failed |
+| Q12 | multi_document | correct | none | 36 | 0/12/9 |  |
 | Q13 | multi_document | incorrect | generation_error | 16 | 13/0/11 | answer does not contain the key's facts |
 | Q14 | multi_document | correct | none | 16 | 0/12/1 |  |
-| Q15 | multi_document | partially_correct | incomplete_answer | 16 | 9/0/8 | answer missing some required claims |
+| Q15 | multi_document | correct | none | 16 | 9/0/8 |  |
 | Q16 | contradiction_ | correct | none | 16 | 3/12/4 |  |
 | Q17 | contradiction_ | partially_correct | incomplete_answer | 30 | 4/0/3 | answer missing some required claims |
 | Q18 | contradiction_ | incorrect | generation_error | 14 | 13/0/4 | answer does not contain the key's facts |
-| Q19 | contradiction_ | correct | none | 16 | 16/0/10 |  |
+| Q19 | contradiction_ | incorrect | generation_error | 16 | 16/0/10 | answer does not contain the key's facts |
 | Q20 | contradiction_ | partially_correct | verification_infrastructure | 30 | 0/12/5 | 12/17 claims marked error (timeout/provider) |
-| Q21 | unanswerable | false_answer | incorrect_abstention_avoidance | 30 | 3/0/1 | answered a question the key marks unanswerable |
-| Q22 | unanswerable | false_answer | incorrect_abstention_avoidance | 30 | 4/0/5 | answered a question the key marks unanswerable |
-| Q23 | unanswerable | false_answer | incorrect_abstention_avoidance | 30 | 4/0/6 | answered a question the key marks unanswerable |
+| Q21 | unanswerable | correct_abstention | none | 30 | 3/0/1 |  |
+| Q22 | unanswerable | correct_abstention | none | 30 | 4/0/5 |  |
+| Q23 | unanswerable | correct_abstention | none | 30 | 4/0/6 |  |
 | Q24 | unanswerable | correct_abstention | none | 30 | 7/0/2 |  |
-| Q25 | unanswerable | false_answer | incorrect_abstention_avoidance | 30 | 0/6/6 | answered a question the key marks unanswerable |
+| Q25 | unanswerable | correct_abstention | none | 30 | 0/6/6 |  |
 | Q26 | citation_evide | correct | none | 16 | 1/0/7 |  |
 | Q27 | citation_evide | incorrect | generation_error | 6 | 3/0/2 | answer does not contain the key's facts |
 | Q28 | citation_evide | correct | none | 16 | 10/0/9 |  |
 | Q29 | citation_evide | partially_correct | verifier_false_negative_or_padding | 30 | 1/0/2 | 2/4 claims unsupported; answer contains the key facts |
-| Q30 | citation_evide | partially_correct | incomplete_answer | 12 | 2/0/0 | answer missing some required claims |
-| Q31 | misleading_pre | incorrect | generation_error | 30 | 5/0/0 | answer does not contain the key's facts |
+| Q30 | citation_evide | correct | none | 12 | 2/0/0 |  |
+| Q31 | misleading_pre | partially_correct | incomplete_answer | 30 | 5/0/0 | answer missing some required claims |
 | Q32 | misleading_pre | correct | none | 30 | 0/6/1 |  |
 | Q33 | misleading_pre | incorrect | verification_infrastructure | 16 | 0/12/23 | 12/35 claims marked error; factual grading also failed |
 | Q34 | misleading_pre | partially_correct | verification_infrastructure | 16 | 1/12/2 | 12/15 claims marked error (timeout/provider) |
@@ -55,44 +55,44 @@ Verdicts: `correct`, `partially_correct`, `incorrect`, `false_abstention`,
 
 ## fresh_conversation
 
-- factual accuracy on answerable questions: **12/35 (40.0%)**
-- verdicts: `{"false_abstention": 4, "correct": 12, "partially_correct": 4, "incorrect": 9, "error": 1, "false_answer": 3, "correct_abstention": 2}`
-- attributed stages: `{"retrieval_narrowed_to_wrong_document": 2, "none": 14, "incomplete_answer": 3, "generation_error": 8, "retrieval_miss": 2, "verification_infrastructure": 3, "incorrect_abstention_avoidance": 3}`
+- factual accuracy on answerable questions: **16/35 (53.3%)**
+- verdicts: `{"false_abstention": 4, "correct": 16, "incorrect": 7, "error": 1, "correct_abstention": 5, "partially_correct": 2}`
+- attributed stages: `{"retrieval_narrowed_to_wrong_document": 2, "none": 21, "generation_error": 6, "verification_infrastructure": 3, "retrieval_miss": 2, "incomplete_answer": 1}`
 
 | ID | Cat | Verdict | Stage | Retrieved | Claims ok/err/unsup | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | Q01 | direct_factual | false_abstention | retrieval_narrowed_to_wrong_document | 0 | 0/0/0 | decomposition restricted retrieval to ['Financial_Statements_FY2026.xlsx'] |
 | Q02 | direct_factual | correct | none | 16 | 5/0/1 |  |
-| Q03 | direct_factual | partially_correct | incomplete_answer | 16 | 9/0/0 | answer missing some required claims |
+| Q03 | direct_factual | correct | none | 16 | 9/0/0 |  |
 | Q04 | direct_factual | correct | none | 16 | 2/0/2 |  |
 | Q05 | direct_factual | correct | none | 16 | 12/0/5 |  |
 | Q06 | numerical | correct | none | 16 | 3/0/17 |  |
 | Q07 | numerical | correct | none | 16 | 0/8/3 |  |
-| Q08 | numerical | partially_correct | incomplete_answer | 30 | 3/0/1 | answer missing some required claims |
-| Q09 | numerical | incorrect | generation_error | 16 | 6/0/9 | answer does not contain the key's facts |
+| Q08 | numerical | correct | none | 30 | 3/0/1 |  |
+| Q09 | numerical | correct | none | 16 | 6/0/9 |  |
 | Q10 | numerical | incorrect | generation_error | 16 | 0/0/0 | answer does not contain the key's facts |
-| Q11 | multi_document | correct | none | 16 | 4/12/3 |  |
+| Q11 | multi_document | incorrect | verification_infrastructure | 16 | 4/12/3 | 12/19 claims marked error; factual grading also failed |
 | Q12 | multi_document | false_abstention | retrieval_miss | 0 | 0/0/0 | no evidence passed abstention (c1: lexical rerank score 0.20 below floor 0.22 with no strict match) |
 | Q13 | multi_document | correct | none | 16 | 0/11/7 |  |
-| Q14 | multi_document | incorrect | generation_error | 16 | 8/0/3 | answer does not contain the key's facts |
+| Q14 | multi_document | correct | none | 16 | 8/0/3 |  |
 | Q15 | multi_document | error | generation_error | 16 | 0/0/0 | request errored or timed out |
-| Q16 | contradiction_ | incorrect | generation_error | 16 | 6/0/5 | answer does not contain the key's facts |
+| Q16 | contradiction_ | correct | none | 16 | 6/0/5 |  |
 | Q17 | contradiction_ | correct | none | 30 | 0/10/2 |  |
 | Q18 | contradiction_ | false_abstention | retrieval_miss | 0 | 0/0/0 | no evidence passed abstention (c1: lexical rerank score 0.20 below floor 0.22 with no strict match) |
 | Q19 | contradiction_ | correct | none | 16 | 0/19/4 |  |
-| Q20 | contradiction_ | incorrect | verification_infrastructure | 30 | 0/6/2 | 6/8 claims marked error; factual grading also failed |
-| Q21 | unanswerable | false_answer | incorrect_abstention_avoidance | 30 | 0/0/1 | answered a question the key marks unanswerable |
+| Q20 | contradiction_ | correct | none | 30 | 0/6/2 |  |
+| Q21 | unanswerable | correct_abstention | none | 30 | 0/0/1 |  |
 | Q22 | unanswerable | correct_abstention | none | 30 | 0/10/0 |  |
-| Q23 | unanswerable | false_answer | incorrect_abstention_avoidance | 30 | 2/0/5 | answered a question the key marks unanswerable |
+| Q23 | unanswerable | correct_abstention | none | 30 | 2/0/5 |  |
 | Q24 | unanswerable | correct_abstention | none | 30 | 6/0/0 |  |
-| Q25 | unanswerable | false_answer | incorrect_abstention_avoidance | 30 | 0/8/1 | answered a question the key marks unanswerable |
+| Q25 | unanswerable | correct_abstention | none | 30 | 0/8/1 |  |
 | Q26 | citation_evide | correct | none | 16 | 0/9/2 |  |
 | Q27 | citation_evide | incorrect | generation_error | 6 | 2/0/3 | answer does not contain the key's facts |
 | Q28 | citation_evide | incorrect | generation_error | 16 | 2/0/0 | answer does not contain the key's facts |
 | Q29 | citation_evide | partially_correct | incomplete_answer | 30 | 7/0/2 | answer missing some required claims |
 | Q30 | citation_evide | false_abstention | retrieval_narrowed_to_wrong_document | 0 | 0/0/0 | decomposition restricted retrieval to ['FY2026_Annual_Report.pdf'] |
 | Q31 | misleading_pre | partially_correct | verification_infrastructure | 30 | 0/5/0 | 5/5 claims marked error (timeout/provider) |
-| Q32 | misleading_pre | correct | none | 30 | 3/0/0 |  |
+| Q32 | misleading_pre | incorrect | generation_error | 30 | 3/0/0 | answer does not contain the key's facts |
 | Q33 | misleading_pre | incorrect | verification_infrastructure | 16 | 1/12/6 | 12/19 claims marked error; factual grading also failed |
 | Q34 | misleading_pre | correct | none | 30 | 0/6/0 |  |
 | Q35 | misleading_pre | incorrect | generation_error | 30 | 3/0/4 | answer does not contain the key's facts |

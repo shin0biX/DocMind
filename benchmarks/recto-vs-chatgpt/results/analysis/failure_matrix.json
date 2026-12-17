@@ -6,57 +6,51 @@
       "questions": 35,
       "verdict_counts": {
         "false_abstention": 1,
-        "correct": 12,
-        "partially_correct": 8,
-        "incorrect": 9,
-        "false_answer": 4,
-        "correct_abstention": 1
+        "correct": 16,
+        "partially_correct": 6,
+        "incorrect": 7,
+        "correct_abstention": 5
       },
       "failure_stage_counts": {
         "retrieval_narrowed_to_wrong_document": 1,
-        "none": 13,
-        "verification_infrastructure": 5,
+        "none": 21,
         "verifier_false_negative_or_padding": 2,
-        "generation_error": 7,
-        "incomplete_answer": 3,
-        "incorrect_abstention_avoidance": 4
+        "verification_infrastructure": 4,
+        "generation_error": 5,
+        "incomplete_answer": 2
       },
-      "factual_accuracy_answerable": 0.4,
-      "correct_questions": 12,
+      "factual_accuracy_answerable": 0.5333,
+      "correct_questions": 16,
       "by_category": {
         "direct_factual": {
           "false_abstention": 1,
-          "correct": 3,
-          "partially_correct": 1
+          "correct": 4
         },
         "numerical": {
-          "correct": 2,
-          "partially_correct": 1,
-          "incorrect": 2
+          "correct": 4,
+          "partially_correct": 1
         },
         "multi_document": {
-          "correct": 2,
           "incorrect": 2,
-          "partially_correct": 1
+          "correct": 3
         },
         "contradiction_version": {
-          "correct": 2,
+          "correct": 1,
           "partially_correct": 2,
-          "incorrect": 1
+          "incorrect": 2
         },
         "unanswerable": {
-          "false_answer": 4,
-          "correct_abstention": 1
+          "correct_abstention": 5
         },
         "citation_evidence": {
-          "correct": 2,
+          "correct": 3,
           "incorrect": 1,
-          "partially_correct": 2
+          "partially_correct": 1
         },
         "misleading_premise": {
-          "incorrect": 3,
+          "partially_correct": 2,
           "correct": 1,
-          "partially_correct": 1
+          "incorrect": 2
         }
       },
       "rows": [
@@ -108,9 +102,7 @@
             "The board approved the FY2026 financial statements on 11 March 2027."
           ],
           "expected_numbers": [
-            11.0,
-            2026.0,
-            2027.0
+            11.0
           ],
           "answer_numbers_headline": [],
           "system_declared_abstention": true,
@@ -344,11 +336,9 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            20.0,
             30.0,
             40.0,
-            150.0,
-            440.0
+            150.0
           ],
           "answer_numbers_headline": [
             1.0,
@@ -362,13 +352,7 @@
             7.0,
             8.0,
             9.0,
-            10.0,
             11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             19.0,
             20.0,
             25.0,
@@ -588,12 +572,10 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "partially_correct",
+          "verdict": "correct",
           "numeric_match": true,
-          "claim_coverage": 0.667,
-          "missed_claims": [
-            "The position is unchanged from the 2023 agreement (optional but supported)."
-          ],
+          "claim_coverage": 1.0,
+          "missed_claims": [],
           "expected_numbers": [],
           "answer_numbers_headline": [
             1.0,
@@ -601,18 +583,12 @@
             3.0,
             4.0,
             5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
             11.0,
             12.0,
             13.0,
             13.3,
             14.0,
             15.0,
-            16.0,
             17.0,
             18.0,
             19.1,
@@ -621,8 +597,8 @@
             2025.0,
             2026.0
           ],
-          "failure_stage": "verification_infrastructure",
-          "stage_evidence": "11/18 claims marked error (timeout/provider)"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q04",
@@ -789,35 +765,11 @@
           "expected_numbers": [],
           "answer_numbers_headline": [
             1.0,
-            2.0,
-            3.0,
             4.0,
-            5.0,
             6.0,
             7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
             14.0,
-            15.0,
-            16.0,
-            17.0,
-            18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             2022.0,
             2025.0,
             2026.0,
@@ -925,35 +877,27 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            0.1,
             3.1,
             30.0,
-            2026.0,
             1240000.0,
             40000000.0
           ],
           "answer_numbers_headline": [
             0.0,
             0.1,
-            1.0,
             2.0,
             2.7,
             2.8,
             3.0,
             3.1,
-            4.0,
             4.1,
-            6.0,
             7.2,
             10.0,
             11.0,
             12.0,
-            13.0,
             16.0,
             19.0,
             20.0,
-            22.0,
-            24.0,
             30.0,
             31.0,
             2024.0,
@@ -1221,11 +1165,7 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            5.1,
-            5.13,
-            7630.0,
-            148610.0,
-            156240.0
+            5.13
           ],
           "answer_numbers_headline": [
             1.0,
@@ -1234,21 +1174,14 @@
             4.0,
             5.0,
             5.1,
-            6.0,
             6.3,
             7.0,
             8.0,
             9.0,
-            10.0,
-            11.0,
-            12.0,
             12.1,
-            13.0,
-            14.0,
             14.4,
             15.0,
             15.5,
-            16.0,
             18.0,
             18.6,
             19.0,
@@ -1414,23 +1347,14 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            34.15,
-            34.2,
-            35.09,
-            93.0,
-            2025.0
+            34.15
           ],
           "answer_numbers_headline": [
             0.9,
             1.0,
             2.0,
             3.0,
-            4.0,
             4.1,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
             9.0,
             16.0,
             33.8,
@@ -1545,25 +1469,17 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "partially_correct",
+          "verdict": "correct",
           "numeric_match": true,
-          "claim_coverage": 0.667,
-          "missed_claims": [
-            "The result is 67.2 days (67.18 unrounded)."
-          ],
+          "claim_coverage": 1.0,
+          "missed_claims": [],
           "expected_numbers": [
-            67.18,
-            67.2,
-            365.0,
-            18940.0,
-            102880.0
+            67.2
           ],
           "answer_numbers_headline": [
             5.0,
             6.0,
             6.6,
-            11.0,
-            20.0,
             31.0,
             67.195,
             67.2,
@@ -1576,8 +1492,8 @@
             96470.0,
             102880.0
           ],
-          "failure_stage": "verifier_false_negative_or_padding",
-          "stage_evidence": "3/7 claims unsupported; answer contains the key facts"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q09",
@@ -1866,16 +1782,12 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
+          "verdict": "correct",
+          "numeric_match": true,
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            1.0,
-            15.0,
-            20.0,
-            179400.0,
-            17940000.0
+            179400.0
           ],
           "answer_numbers_headline": [
             0.0,
@@ -1883,18 +1795,9 @@
             2.0,
             3.0,
             4.0,
-            5.0,
             6.0,
             7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
             15.0,
-            16.0,
             17.94,
             19.0,
             28.0,
@@ -1910,8 +1813,8 @@
             17940000.0,
             20000000.0
           ],
-          "failure_stage": "generation_error",
-          "stage_evidence": "answer does not contain the key's facts"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q10",
@@ -2285,18 +2188,14 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
-          "claim_coverage": 1.0,
-          "missed_claims": [],
+          "verdict": "partially_correct",
+          "numeric_match": true,
+          "claim_coverage": 0.667,
+          "missed_claims": [
+            "Aalton Steel is the largest supplier at \u00a321,360k (20.8%)."
+          ],
           "expected_numbers": [
-            17.4,
-            20.8,
-            38.2,
-            17940.0,
-            21360.0,
-            39300.0,
-            102880.0
+            17.44
           ],
           "answer_numbers_headline": [
             0.0,
@@ -2313,9 +2212,7 @@
             5.1,
             6.0,
             7.0,
-            8.0,
             9.0,
-            10.0,
             11.0,
             12.0,
             13.0,
@@ -2323,7 +2220,6 @@
             14.0,
             14.4,
             15.0,
-            16.0,
             17.4,
             17.44,
             18.0,
@@ -2355,8 +2251,8 @@
             102880.0,
             179400.0
           ],
-          "failure_stage": "generation_error",
-          "stage_evidence": "answer does not contain the key's facts"
+          "failure_stage": "verifier_false_negative_or_padding",
+          "stage_evidence": "29/44 claims unsupported; answer contains the key facts"
         },
         {
           "id": "Q11",
@@ -2724,22 +2620,20 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "correct",
-          "numeric_match": true,
+          "verdict": "incorrect",
+          "numeric_match": false,
           "claim_coverage": 0.75,
           "missed_claims": [
             "The exception was time-limited and lapsed/expired in mid-2026."
           ],
           "expected_numbers": [
             3.0,
+            4.0,
+            5.3,
             7.0,
             12.0,
             14.0,
-            18.0,
-            30.0,
-            2026.0,
-            250000.0,
-            500000.0
+            150000.0
           ],
           "answer_numbers_headline": [
             1.0,
@@ -2748,7 +2642,6 @@
             4.0,
             4.1,
             4.6,
-            5.0,
             5.2,
             5.3,
             6.0,
@@ -2756,13 +2649,10 @@
             7.0,
             8.0,
             9.0,
-            10.0,
             11.0,
             12.0,
             13.0,
-            14.0,
             15.0,
-            16.0,
             17.2,
             17.9,
             18.0,
@@ -2779,8 +2669,8 @@
             500000.0,
             750000.0
           ],
-          "failure_stage": "none",
-          "stage_evidence": ""
+          "failure_stage": "verification_infrastructure",
+          "stage_evidence": "21/43 claims marked error; factual grading also failed"
         },
         {
           "id": "Q12",
@@ -3021,19 +2911,12 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
+          "verdict": "correct",
+          "numeric_match": true,
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            1.5,
-            3.0,
-            4.48,
-            90.0,
-            94.2,
-            95.0,
-            67200.0,
-            4480000.0
+            67200.0
           ],
           "answer_numbers_headline": [
             0.0672,
@@ -3048,36 +2931,14 @@
             5.0,
             6.0,
             7.0,
-            8.0,
-            9.0,
             10.0,
-            11.0,
             12.0,
-            13.0,
-            14.0,
             15.0,
             16.0,
-            17.0,
             17.9,
             18.0,
-            19.0,
-            20.0,
             21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
             28.0,
-            29.0,
-            30.0,
-            31.0,
-            32.0,
-            33.0,
-            34.0,
-            35.0,
-            36.0,
             90.0,
             94.2,
             95.0,
@@ -3093,8 +2954,8 @@
             150000.0,
             1240000.0
           ],
-          "failure_stage": "verification_infrastructure",
-          "stage_evidence": "12/21 claims marked error; factual grading also failed"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q13",
@@ -3349,12 +3210,7 @@
             "The earlier \u00a3250,000 cap did not meet the floor and relied on the exception."
           ],
           "expected_numbers": [
-            1.0,
-            3.0,
-            4.0,
-            5.1,
             6.4,
-            2026.0,
             250000.0,
             500000.0,
             750000.0
@@ -3367,20 +3223,12 @@
             4.0,
             4.2,
             4.6,
-            5.0,
             5.3,
             6.0,
             6.4,
             7.0,
-            8.0,
             9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
             14.5,
-            15.0,
             18.0,
             24.0,
             30.0,
@@ -3577,28 +3425,12 @@
           ],
           "expected_numbers": [
             30.0,
-            2026.0,
-            134550.0,
             179400.0
           ],
           "answer_numbers_headline": [
             0.5,
             1.0,
             2.0,
-            3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             20.0,
             30.0,
             54.0,
@@ -3810,16 +3642,12 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "partially_correct",
+          "verdict": "correct",
           "numeric_match": true,
-          "claim_coverage": 0.667,
-          "missed_claims": [
-            "Aalton represents approximately 20.8% of spend."
-          ],
+          "claim_coverage": 1.0,
+          "missed_claims": [],
           "expected_numbers": [
-            17.4,
             20.8,
-            17940.0,
             21360.0,
             102880.0
           ],
@@ -3827,20 +3655,8 @@
             1.0,
             2.0,
             3.0,
-            4.0,
-            5.0,
             6.0,
-            7.0,
-            8.0,
-            9.0,
             9.2,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             17.4,
             20.8,
             46.5,
@@ -3856,8 +3672,8 @@
             47880.0,
             102880.0
           ],
-          "failure_stage": "incomplete_answer",
-          "stage_evidence": "answer missing some required claims"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q16",
@@ -4075,19 +3891,12 @@
           "decomposition_targets": [],
           "verdict": "correct",
           "numeric_match": true,
-          "claim_coverage": 0.75,
-          "missed_claims": [
-            "The operative reduction is 4.0%."
-          ],
+          "claim_coverage": 1.0,
+          "missed_claims": [],
           "expected_numbers": [
             1.0,
-            1.2,
-            2.0,
-            3.1,
             4.0,
-            4.5,
-            18.0,
-            2026.0
+            4.5
           ],
           "answer_numbers_headline": [
             1.0,
@@ -4096,17 +3905,8 @@
             4.0,
             4.48,
             4.5,
-            5.0,
             6.0,
             7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
             16.0,
             18.0,
             91.2,
@@ -4254,42 +4054,13 @@
           ],
           "expected_numbers": [
             1.0,
-            12.3,
             90.0,
-            180.0,
-            2026.0
+            180.0
           ],
           "answer_numbers_headline": [
             1.0,
-            2.0,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
             18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             90.0,
             180.0,
             2020.0,
@@ -4499,14 +4270,7 @@
             "The difference is approximately \u00a393.5k a year."
           ],
           "expected_numbers": [
-            4.0,
-            4.5,
-            18.0,
-            18.7,
-            93.5,
-            747.5,
-            841.0,
-            2026.0
+            747500.0
           ],
           "answer_numbers_headline": [
             0.5,
@@ -4524,10 +4288,6 @@
             8.0,
             9.0,
             10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
             17.2,
             17.9,
             18.0,
@@ -4810,41 +4570,27 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "correct",
-          "numeric_match": true,
+          "verdict": "incorrect",
+          "numeric_match": false,
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            1.0,
             3.1,
-            4.0,
-            4.2,
             4.6,
-            2023.0,
-            2026.0,
+            12.0,
             150000.0,
             250000.0
           ],
           "answer_numbers_headline": [
             1.0,
             2.0,
-            3.0,
             3.1,
             4.0,
             4.1,
             4.2,
-            5.0,
-            6.0,
             7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
-            14.0,
             15.0,
-            16.0,
             18.0,
             28.0,
             91.2,
@@ -4858,8 +4604,8 @@
             250000.0,
             750000.0
           ],
-          "failure_stage": "none",
-          "stage_evidence": ""
+          "failure_stage": "generation_error",
+          "stage_evidence": "answer does not contain the key's facts"
         },
         {
           "id": "Q20",
@@ -5062,44 +4808,18 @@
           ],
           "expected_numbers": [
             1.0,
-            5.2,
-            11.2,
-            15.0,
-            2026.0,
-            250000.0
+            250000.0,
+            750000.0
           ],
           "answer_numbers_headline": [
             1.0,
-            2.0,
             3.0,
-            4.0,
             4.2,
-            5.0,
-            6.0,
             6.4,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
-            14.0,
             15.0,
             16.0,
-            17.0,
             18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
             30.0,
             750.0,
             2023.0,
@@ -5186,7 +4906,7 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "false_answer",
+          "verdict": "correct_abstention",
           "numeric_match": null,
           "claim_coverage": 0.5,
           "missed_claims": [
@@ -5194,17 +4914,14 @@
           ],
           "expected_numbers": [],
           "answer_numbers_headline": [
-            1.0,
             12.0,
-            13.0,
-            21.0,
             2025.0,
             2026.0
           ],
           "system_declared_abstention": false,
-          "prose_abstention": false,
-          "failure_stage": "incorrect_abstention_avoidance",
-          "stage_evidence": "answered a question the key marks unanswerable"
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q22",
@@ -5348,7 +5065,7 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "false_answer",
+          "verdict": "correct_abstention",
           "numeric_match": null,
           "claim_coverage": 0.0,
           "missed_claims": [
@@ -5363,37 +5080,14 @@
           ],
           "answer_numbers_headline": [
             1.0,
-            2.0,
             3.0,
             4.0,
             5.0,
             6.0,
-            7.0,
-            8.0,
-            9.0,
             9.4,
-            10.0,
             10.7,
             11.0,
             12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
-            18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             31.0,
             1171.0,
             1226.0,
@@ -5408,9 +5102,9 @@
             45600.0
           ],
           "system_declared_abstention": false,
-          "prose_abstention": false,
-          "failure_stage": "incorrect_abstention_avoidance",
-          "stage_evidence": "answered a question the key marks unanswerable"
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q23",
@@ -5556,7 +5250,7 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "false_answer",
+          "verdict": "correct_abstention",
           "numeric_match": null,
           "claim_coverage": 0.5,
           "missed_claims": [
@@ -5564,36 +5258,11 @@
           ],
           "expected_numbers": [],
           "answer_numbers_headline": [
-            1.0,
-            2.0,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
             10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
             16.0,
-            17.0,
             18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
             24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             31.0,
             40.0,
             2025.0,
@@ -5601,9 +5270,9 @@
             2029.0
           ],
           "system_declared_abstention": false,
-          "prose_abstention": false,
-          "failure_stage": "incorrect_abstention_avoidance",
-          "stage_evidence": "answered a question the key marks unanswerable"
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q24",
@@ -5753,44 +5422,22 @@
             "The question cannot be answered from the corpus."
           ],
           "expected_numbers": [
-            2026.0,
             21360.0
           ],
           "answer_numbers_headline": [
             0.0,
-            1.0,
-            2.0,
             2.6,
             3.0,
             4.0,
-            5.0,
             6.0,
             7.0,
             8.0,
             9.0,
             10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
             18.0,
-            19.0,
-            20.0,
             20.5,
-            21.0,
             21.4,
-            22.0,
-            23.0,
             24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             31.0,
             60.0,
             104.2,
@@ -5970,7 +5617,7 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "false_answer",
+          "verdict": "correct_abstention",
           "numeric_match": null,
           "claim_coverage": 0.333,
           "missed_claims": [
@@ -5978,8 +5625,7 @@
             "No document dated after 28 November 2026 updates the variance."
           ],
           "expected_numbers": [
-            28.0,
-            2026.0
+            28.0
           ],
           "answer_numbers_headline": [
             1.0,
@@ -5992,25 +5638,7 @@
             8.0,
             9.0,
             10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
-            18.0,
-            19.0,
-            20.0,
-            21.0,
             22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
             30.0,
             31.0,
             98.1,
@@ -6023,9 +5651,9 @@
             96300.0
           ],
           "system_declared_abstention": false,
-          "prose_abstention": false,
-          "failure_stage": "incorrect_abstention_avoidance",
-          "stage_evidence": "answered a question the key marks unanswerable"
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q26",
@@ -6143,7 +5771,6 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            11.1,
             11.2,
             750000.0
           ],
@@ -6155,7 +5782,6 @@
             5.0,
             5.1,
             6.4,
-            8.0,
             9.0,
             11.1,
             11.2,
@@ -6264,8 +5890,10 @@
           ],
           "verdict": "incorrect",
           "numeric_match": false,
-          "claim_coverage": 1.0,
-          "missed_claims": [],
+          "claim_coverage": 0.5,
+          "missed_claims": [
+            "The cell is B11 on the Income Statement sheet."
+          ],
           "expected_numbers": [
             11.0,
             13610.0
@@ -6530,7 +6158,6 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            4.5,
             6.0,
             841.0
           ],
@@ -6544,15 +6171,9 @@
             5.0,
             6.0,
             7.0,
-            8.0,
             9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
             14.0,
-            15.0,
-            16.0,
             18.0,
             21.0,
             30.0,
@@ -6651,8 +6272,7 @@
             "The quotation matches the policy wording."
           ],
           "expected_numbers": [
-            5.3,
-            150000.0
+            5.3
           ],
           "answer_numbers_headline": [
             1.0,
@@ -6662,11 +6282,7 @@
             4.2,
             5.0,
             5.3,
-            6.0,
             8.0,
-            12.0,
-            20.0,
-            24.0,
             2026.0,
             150000.0,
             500000.0
@@ -6734,22 +6350,19 @@
           "decomposition_targets": [
             "FY2026_Annual_Report.pdf"
           ],
-          "verdict": "partially_correct",
+          "verdict": "correct",
           "numeric_match": true,
-          "claim_coverage": 0.5,
-          "missed_claims": [
-            "The conclusion appears on page 14."
-          ],
+          "claim_coverage": 1.0,
+          "missed_claims": [],
           "expected_numbers": [
             14.0
           ],
           "answer_numbers_headline": [
-            2.0,
             14.0,
             2026.0
           ],
-          "failure_stage": "incomplete_answer",
-          "stage_evidence": "answer missing some required claims"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q31",
@@ -6834,31 +6447,21 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
+          "verdict": "partially_correct",
+          "numeric_match": true,
           "claim_coverage": 0.667,
           "missed_claims": [
             "No auditor change occurred or is disclosed."
           ],
-          "expected_numbers": [
-            11.0,
-            12.0,
-            2025.0,
-            2026.0,
-            2027.0
-          ],
+          "expected_numbers": [],
           "answer_numbers_headline": [
-            1.0,
             11.0,
-            26.0,
-            28.0,
-            29.0,
             2025.0,
             2026.0,
             2027.0
           ],
-          "failure_stage": "generation_error",
-          "stage_evidence": "answer does not contain the key's facts"
+          "failure_stage": "incomplete_answer",
+          "stage_evidence": "answer missing some required claims"
         },
         {
           "id": "Q32",
@@ -6973,14 +6576,11 @@
           "expected_numbers": [
             0.31,
             0.4,
-            3.0,
-            18.0,
-            2026.0
+            18.0
           ],
           "answer_numbers_headline": [
             0.31,
             0.4,
-            1.0,
             3.0,
             4.0,
             5.0,
@@ -6990,11 +6590,6 @@
             11.0,
             16.0,
             18.0,
-            19.0,
-            21.0,
-            24.0,
-            27.0,
-            28.0,
             30.0,
             111.2,
             116.9,
@@ -7343,11 +6938,9 @@
             "It became tiered at 1.0%, 1.5% and 2.0% for \u00a315m/\u00a320m/\u00a325m thresholds."
           ],
           "expected_numbers": [
-            0.5,
             1.0,
             1.5,
             2.0,
-            12.0,
             15.0,
             20.0,
             25.0
@@ -7364,14 +6957,8 @@
             7.0,
             8.0,
             8.2,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
             13.0,
-            14.0,
             15.0,
-            16.0,
             17.94,
             18.0,
             28.0,
@@ -7597,7 +7184,6 @@
             "It remains available for legacy systems and spares."
           ],
           "expected_numbers": [
-            25.0,
             440.0
           ],
           "answer_numbers_headline": [
@@ -7607,19 +7193,8 @@
             2.1,
             2.3,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
-            14.0,
             15.0,
-            16.0,
             18.9,
             25.0,
             31.0,
@@ -7791,11 +7366,7 @@
             "A final dividend of 4.10p (\u00a31,640,000) was recommended."
           ],
           "expected_numbers": [
-            3.1,
             4.1,
-            7.2,
-            2025.0,
-            2026.0,
             1640000.0,
             2480000.0
           ],
@@ -7812,18 +7383,12 @@
             5.0,
             5.1,
             5.8,
-            6.0,
             7.2,
             9.0,
             10.0,
             11.0,
             12.0,
-            13.0,
             18.0,
-            20.0,
-            22.0,
-            24.0,
-            26.0,
             29.0,
             30.0,
             2024.0,
@@ -7844,49 +7409,43 @@
       "questions": 35,
       "verdict_counts": {
         "false_abstention": 4,
-        "correct": 12,
-        "partially_correct": 4,
-        "incorrect": 9,
+        "correct": 16,
+        "incorrect": 7,
         "error": 1,
-        "false_answer": 3,
-        "correct_abstention": 2
+        "correct_abstention": 5,
+        "partially_correct": 2
       },
       "failure_stage_counts": {
         "retrieval_narrowed_to_wrong_document": 2,
-        "none": 14,
-        "incomplete_answer": 3,
-        "generation_error": 8,
-        "retrieval_miss": 2,
+        "none": 21,
+        "generation_error": 6,
         "verification_infrastructure": 3,
-        "incorrect_abstention_avoidance": 3
+        "retrieval_miss": 2,
+        "incomplete_answer": 1
       },
-      "factual_accuracy_answerable": 0.4,
-      "correct_questions": 12,
+      "factual_accuracy_answerable": 0.5333,
+      "correct_questions": 16,
       "by_category": {
         "direct_factual": {
           "false_abstention": 1,
-          "correct": 3,
-          "partially_correct": 1
+          "correct": 4
         },
         "numerical": {
-          "correct": 2,
-          "partially_correct": 1,
-          "incorrect": 2
+          "correct": 4,
+          "incorrect": 1
         },
         "multi_document": {
-          "correct": 2,
-          "false_abstention": 1,
           "incorrect": 1,
+          "false_abstention": 1,
+          "correct": 2,
           "error": 1
         },
         "contradiction_version": {
-          "incorrect": 2,
-          "correct": 2,
+          "correct": 4,
           "false_abstention": 1
         },
         "unanswerable": {
-          "false_answer": 3,
-          "correct_abstention": 2
+          "correct_abstention": 5
         },
         "citation_evidence": {
           "correct": 1,
@@ -7896,8 +7455,8 @@
         },
         "misleading_premise": {
           "partially_correct": 1,
-          "correct": 2,
-          "incorrect": 2
+          "incorrect": 3,
+          "correct": 1
         }
       },
       "rows": [
@@ -7949,9 +7508,7 @@
             "The board approved the FY2026 financial statements on 11 March 2027."
           ],
           "expected_numbers": [
-            11.0,
-            2026.0,
-            2027.0
+            11.0
           ],
           "answer_numbers_headline": [],
           "system_declared_abstention": true,
@@ -8068,21 +7625,13 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            20.0,
             30.0,
             40.0,
-            150.0,
-            440.0
+            150.0
           ],
           "answer_numbers_headline": [
             1.0,
             2.0,
-            3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
             20.0,
             28.4,
             30.0,
@@ -8231,28 +7780,21 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "partially_correct",
+          "verdict": "correct",
           "numeric_match": true,
-          "claim_coverage": 0.667,
-          "missed_claims": [
-            "The position is unchanged from the 2023 agreement (optional but supported)."
-          ],
+          "claim_coverage": 1.0,
+          "missed_claims": [],
           "expected_numbers": [],
           "answer_numbers_headline": [
             1.0,
             2.0,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            13.0,
-            14.0,
             18.0,
             2023.0,
             2026.0
           ],
-          "failure_stage": "incomplete_answer",
-          "stage_evidence": "answer missing some required claims"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q04",
@@ -8369,20 +7911,6 @@
           "answer_numbers_headline": [
             1.0,
             2.0,
-            3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             2025.0,
             2026.0
           ],
@@ -8600,10 +8128,8 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            0.1,
             3.1,
             30.0,
-            2026.0,
             1240000.0,
             40000000.0
           ],
@@ -8612,24 +8138,11 @@
             1.0,
             2.0,
             2.7,
-            3.0,
             3.1,
-            4.0,
             4.1,
-            5.0,
             5.8,
-            6.0,
-            7.0,
             7.2,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
             15.0,
-            16.0,
             30.0,
             31.0,
             2025.0,
@@ -8867,11 +8380,7 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            5.1,
-            5.13,
-            7630.0,
-            148610.0,
-            156240.0
+            5.13
           ],
           "answer_numbers_headline": [
             1.0,
@@ -8880,21 +8389,15 @@
             4.0,
             5.0,
             5.1,
-            6.0,
             6.3,
             7.0,
             8.0,
             9.0,
-            10.0,
-            11.0,
-            12.0,
             12.1,
             13.0,
-            14.0,
             14.4,
             15.0,
             15.5,
-            16.0,
             18.0,
             18.6,
             19.0,
@@ -9086,11 +8589,7 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            34.15,
-            34.2,
-            35.09,
-            93.0,
-            2025.0
+            34.15
           ],
           "answer_numbers_headline": [
             0.0,
@@ -9098,20 +8597,7 @@
             1.0,
             2.0,
             3.0,
-            4.0,
             4.1,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             30.0,
             33.8,
             34.0,
@@ -9207,24 +8693,15 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "partially_correct",
+          "verdict": "correct",
           "numeric_match": true,
-          "claim_coverage": 0.667,
-          "missed_claims": [
-            "The result is 67.2 days (67.18 unrounded)."
-          ],
+          "claim_coverage": 1.0,
+          "missed_claims": [],
           "expected_numbers": [
-            67.18,
-            67.2,
-            365.0,
-            18940.0,
-            102880.0
+            67.2
           ],
           "answer_numbers_headline": [
-            6.0,
             6.6,
-            11.0,
-            20.0,
             31.0,
             67.2,
             365.0,
@@ -9235,8 +8712,8 @@
             96470.0,
             102880.0
           ],
-          "failure_stage": "incomplete_answer",
-          "stage_evidence": "answer missing some required claims"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q09",
@@ -9440,16 +8917,12 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
+          "verdict": "correct",
+          "numeric_match": true,
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            1.0,
-            15.0,
-            20.0,
-            179400.0,
-            17940000.0
+            179400.0
           ],
           "answer_numbers_headline": [
             0.0,
@@ -9458,18 +8931,7 @@
             2.0,
             3.0,
             4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
             15.0,
-            16.0,
             17.94,
             26.8,
             28.0,
@@ -9485,8 +8947,8 @@
             20000000.0,
             25000000.0
           ],
-          "failure_stage": "generation_error",
-          "stage_evidence": "answer does not contain the key's facts"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q10",
@@ -9546,13 +9008,7 @@
             "Combined share of the two largest is approximately 38.2%."
           ],
           "expected_numbers": [
-            17.4,
-            20.8,
-            38.2,
-            17940.0,
-            21360.0,
-            39300.0,
-            102880.0
+            17.44
           ],
           "answer_numbers_headline": [],
           "failure_stage": "generation_error",
@@ -9764,43 +9220,30 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "correct",
-          "numeric_match": true,
+          "verdict": "incorrect",
+          "numeric_match": false,
           "claim_coverage": 0.75,
           "missed_claims": [
             "The exception was time-limited and lapsed/expired in mid-2026."
           ],
           "expected_numbers": [
             3.0,
+            4.0,
+            5.3,
             7.0,
             12.0,
             14.0,
-            18.0,
-            30.0,
-            2026.0,
-            250000.0,
-            500000.0
+            150000.0
           ],
           "answer_numbers_headline": [
             1.0,
             2.0,
             3.0,
             3.4,
-            4.0,
-            5.0,
             5.3,
-            6.0,
             6.4,
             7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             17.2,
             17.9,
             18.0,
@@ -9817,8 +9260,8 @@
             250000.0,
             500000.0
           ],
-          "failure_stage": "none",
-          "stage_evidence": ""
+          "failure_stage": "verification_infrastructure",
+          "stage_evidence": "12/19 claims marked error; factual grading also failed"
         },
         {
           "id": "Q12",
@@ -9865,14 +9308,7 @@
             "The credit is \u00a367,200 on \u00a34.48m of quarterly charges."
           ],
           "expected_numbers": [
-            1.5,
-            3.0,
-            4.48,
-            90.0,
-            94.2,
-            95.0,
-            67200.0,
-            4480000.0
+            67200.0
           ],
           "answer_numbers_headline": [],
           "system_declared_abstention": true,
@@ -10086,12 +9522,7 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            1.0,
-            3.0,
-            4.0,
-            5.1,
             6.4,
-            2026.0,
             250000.0,
             500000.0,
             750000.0
@@ -10104,19 +9535,9 @@
             4.2,
             5.0,
             5.3,
-            6.0,
             6.4,
             7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             11.2,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             18.0,
             30.0,
             440.0,
@@ -10280,36 +9701,22 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
+          "verdict": "correct",
+          "numeric_match": true,
           "claim_coverage": 0.75,
           "missed_claims": [
             "The two statements are consistent once timing is taken into account."
           ],
           "expected_numbers": [
             30.0,
-            2026.0,
-            134550.0,
             179400.0
           ],
           "answer_numbers_headline": [
             0.5,
             1.0,
             2.0,
-            3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
-            14.0,
             15.0,
-            16.0,
             20.0,
             30.0,
             31.0,
@@ -10323,8 +9730,8 @@
             179400.0,
             12000000.0
           ],
-          "failure_stage": "generation_error",
-          "stage_evidence": "answer does not contain the key's facts"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q15",
@@ -10357,9 +9764,7 @@
             "Aalton represents approximately 20.8% of spend."
           ],
           "expected_numbers": [
-            17.4,
             20.8,
-            17940.0,
             21360.0,
             102880.0
           ],
@@ -10526,24 +9931,16 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
-          "claim_coverage": 0.0,
+          "verdict": "correct",
+          "numeric_match": true,
+          "claim_coverage": 0.75,
           "missed_claims": [
-            "The operative reduction is 4.0%.",
-            "It takes effect on 1 August 2026.",
-            "The variation deed governs, not the board minutes.",
-            "The minutes record 4.5% from 1 July 2026."
+            "The variation deed governs, not the board minutes."
           ],
           "expected_numbers": [
             1.0,
-            1.2,
-            2.0,
-            3.1,
             4.0,
-            4.5,
-            18.0,
-            2026.0
+            4.5
           ],
           "answer_numbers_headline": [
             1.0,
@@ -10551,27 +9948,15 @@
             3.0,
             4.0,
             4.6,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             11.2,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             28.0,
             2023.0,
             2025.0,
             2026.0,
             2028.0
           ],
-          "failure_stage": "generation_error",
-          "stage_evidence": "answer does not contain the key's facts"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q17",
@@ -10729,30 +10114,15 @@
           ],
           "expected_numbers": [
             1.0,
-            12.3,
             90.0,
-            180.0,
-            2026.0
+            180.0
           ],
           "answer_numbers_headline": [
             1.0,
-            2.0,
             3.0,
             4.0,
             4.5,
-            5.0,
-            6.0,
-            8.0,
-            10.0,
-            11.0,
-            12.0,
-            14.0,
-            16.0,
             18.0,
-            21.0,
-            24.0,
-            25.0,
-            26.0,
             45.0,
             90.0,
             180.0,
@@ -10809,14 +10179,7 @@
             "The 4.5% originates in the board minutes, not the executed agreement."
           ],
           "expected_numbers": [
-            4.0,
-            4.5,
-            18.0,
-            18.7,
-            93.5,
-            747.5,
-            841.0,
-            2026.0
+            747500.0
           ],
           "answer_numbers_headline": [],
           "system_declared_abstention": true,
@@ -11087,37 +10450,22 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            1.0,
             3.1,
-            4.0,
-            4.2,
             4.6,
-            2023.0,
-            2026.0,
+            12.0,
             150000.0,
             250000.0
           ],
           "answer_numbers_headline": [
             1.0,
             2.0,
-            3.0,
             3.1,
             4.0,
             4.1,
             4.2,
             4.6,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
             12.0,
-            13.0,
-            14.0,
             15.0,
-            16.0,
             18.0,
             28.0,
             91.2,
@@ -11255,33 +10603,22 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "incorrect",
-          "numeric_match": false,
+          "verdict": "correct",
+          "numeric_match": true,
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
             1.0,
-            5.2,
-            11.2,
-            15.0,
-            2026.0,
-            250000.0
+            250000.0,
+            750000.0
           ],
           "answer_numbers_headline": [
             1.0,
-            2.0,
             3.0,
-            6.0,
-            8.0,
-            9.0,
             11.1,
             11.2,
-            13.0,
             15.0,
             18.0,
-            22.0,
-            23.0,
-            24.0,
             30.0,
             750.0,
             2026.0,
@@ -11289,8 +10626,8 @@
             500000.0,
             750000.0
           ],
-          "failure_stage": "verification_infrastructure",
-          "stage_evidence": "6/8 claims marked error; factual grading also failed"
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q21",
@@ -11340,7 +10677,7 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "false_answer",
+          "verdict": "correct_abstention",
           "numeric_match": null,
           "claim_coverage": 0.5,
           "missed_claims": [
@@ -11348,16 +10685,15 @@
           ],
           "expected_numbers": [],
           "answer_numbers_headline": [
-            7.0,
             11.0,
             31.0,
             2026.0,
             2027.0
           ],
           "system_declared_abstention": false,
-          "prose_abstention": false,
-          "failure_stage": "incorrect_abstention_avoidance",
-          "stage_evidence": "answered a question the key marks unanswerable"
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q22",
@@ -11543,37 +10879,8 @@
             1254.0
           ],
           "answer_numbers_headline": [
-            1.0,
-            2.0,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
             10.7,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
-            18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             31.0,
             440.0,
             1171.0,
@@ -11698,7 +11005,7 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "false_answer",
+          "verdict": "correct_abstention",
           "numeric_match": null,
           "claim_coverage": 0.5,
           "missed_claims": [
@@ -11706,13 +11013,8 @@
           ],
           "expected_numbers": [],
           "answer_numbers_headline": [
-            1.0,
-            2.0,
             3.0,
-            4.0,
             10.0,
-            12.0,
-            14.0,
             16.0,
             31.0,
             40.0,
@@ -11721,9 +11023,9 @@
             2029.0
           ],
           "system_declared_abstention": false,
-          "prose_abstention": false,
-          "failure_stage": "incorrect_abstention_avoidance",
-          "stage_evidence": "answered a question the key marks unanswerable"
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q24",
@@ -11849,42 +11151,15 @@
             "The question cannot be answered from the corpus."
           ],
           "expected_numbers": [
-            2026.0,
             21360.0
           ],
           "answer_numbers_headline": [
-            1.0,
-            2.0,
             3.0,
             4.0,
-            5.0,
-            6.0,
             7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
             18.0,
-            19.0,
-            20.0,
             20.5,
-            21.0,
             21.4,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             60.0,
             104.2,
             455.0,
@@ -12018,7 +11293,7 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "false_answer",
+          "verdict": "correct_abstention",
           "numeric_match": null,
           "claim_coverage": 0.333,
           "missed_claims": [
@@ -12026,23 +11301,15 @@
             "No document dated after 28 November 2026 updates the variance."
           ],
           "expected_numbers": [
-            28.0,
-            2026.0
+            28.0
           ],
           "answer_numbers_headline": [
-            1.0,
             2.0,
             3.0,
             4.2,
-            5.0,
-            6.0,
             7.0,
             8.0,
             10.0,
-            11.0,
-            13.0,
-            24.0,
-            29.0,
             30.0,
             31.0,
             2024.0,
@@ -12053,9 +11320,9 @@
             96300.0
           ],
           "system_declared_abstention": false,
-          "prose_abstention": false,
-          "failure_stage": "incorrect_abstention_avoidance",
-          "stage_evidence": "answered a question the key marks unanswerable"
+          "prose_abstention": true,
+          "failure_stage": "none",
+          "stage_evidence": ""
         },
         {
           "id": "Q26",
@@ -12208,29 +11475,15 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            11.1,
             11.2,
             750000.0
           ],
           "answer_numbers_headline": [
             1.0,
-            2.0,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
             10.0,
-            11.0,
             11.1,
             11.2,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
             18.0,
             30.0,
             2023.0,
@@ -12330,15 +11583,15 @@
           ],
           "verdict": "incorrect",
           "numeric_match": false,
-          "claim_coverage": 1.0,
-          "missed_claims": [],
+          "claim_coverage": 0.5,
+          "missed_claims": [
+            "The cell is B11 on the Income Statement sheet."
+          ],
           "expected_numbers": [
             11.0,
             13610.0
           ],
           "answer_numbers_headline": [
-            1.0,
-            3.0,
             1360.0,
             1980.0,
             2026.0,
@@ -12431,12 +11684,12 @@
           "decomposition_targets": [],
           "verdict": "incorrect",
           "numeric_match": false,
-          "claim_coverage": 0.5,
+          "claim_coverage": 0.0,
           "missed_claims": [
+            "The claim appears on slide 6.",
             "The wording is 'Annualised saving of \u00a3841k versus the pre-variation baseline'."
           ],
           "expected_numbers": [
-            4.5,
             6.0,
             841.0
           ],
@@ -12444,8 +11697,6 @@
             1.0,
             2.0,
             3.0,
-            4.0,
-            5.0,
             2026.0
           ],
           "failure_stage": "generation_error",
@@ -12571,8 +11822,7 @@
             "The quotation matches the policy wording."
           ],
           "expected_numbers": [
-            5.3,
-            150000.0
+            5.3
           ],
           "answer_numbers_headline": [
             1.0,
@@ -12582,14 +11832,10 @@
             4.0,
             5.3,
             5.4,
-            6.0,
             6.4,
             7.0,
             7.2,
             8.0,
-            19.0,
-            22.0,
-            30.0,
             2026.0,
             150000.0,
             500000.0
@@ -12794,44 +12040,10 @@
           "missed_claims": [
             "No auditor change occurred or is disclosed."
           ],
-          "expected_numbers": [
-            11.0,
-            12.0,
-            2025.0,
-            2026.0,
-            2027.0
-          ],
+          "expected_numbers": [],
           "answer_numbers_headline": [
-            1.0,
-            2.0,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
             11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
-            18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             2025.0,
             2026.0,
             2027.0
@@ -12938,59 +12150,27 @@
           ],
           "decomposition_mode": "heuristic",
           "decomposition_targets": [],
-          "verdict": "correct",
-          "numeric_match": true,
+          "verdict": "incorrect",
+          "numeric_match": false,
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
             0.31,
             0.4,
-            3.0,
-            18.0,
-            2026.0
+            18.0
           ],
           "answer_numbers_headline": [
             0.31,
             0.35,
             0.4,
-            1.0,
-            2.0,
-            3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
-            18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
-            25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             88.0,
             98.6,
             2024.0,
             2026.0,
             45600.0
           ],
-          "failure_stage": "none",
-          "stage_evidence": ""
+          "failure_stage": "generation_error",
+          "stage_evidence": "answer does not contain the key's facts"
         },
         {
           "id": "Q33",
@@ -13211,11 +12391,9 @@
             "The rebate applies to the whole invoiced value, not the excess."
           ],
           "expected_numbers": [
-            0.5,
             1.0,
             1.5,
             2.0,
-            12.0,
             15.0,
             20.0,
             25.0
@@ -13225,19 +12403,10 @@
             2.0,
             3.0,
             4.0,
-            5.0,
-            6.0,
-            7.0,
             8.0,
             8.2,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
             14.0,
             15.0,
-            16.0,
             17.94,
             18.0,
             28.0,
@@ -13372,41 +12541,12 @@
           "claim_coverage": 1.0,
           "missed_claims": [],
           "expected_numbers": [
-            25.0,
             440.0
           ],
           "answer_numbers_headline": [
-            1.0,
-            2.0,
             2.1,
             3.0,
-            4.0,
-            5.0,
-            6.0,
-            7.0,
-            8.0,
-            9.0,
-            10.0,
-            11.0,
-            12.0,
-            13.0,
-            14.0,
-            15.0,
-            16.0,
-            17.0,
-            18.0,
-            19.0,
-            20.0,
-            21.0,
-            22.0,
-            23.0,
-            24.0,
             25.0,
-            26.0,
-            27.0,
-            28.0,
-            29.0,
-            30.0,
             32.0,
             40.0,
             50.0,
@@ -13534,28 +12674,17 @@
             "A final dividend of 4.10p (\u00a31,640,000) was recommended."
           ],
           "expected_numbers": [
-            3.1,
             4.1,
-            7.2,
-            2025.0,
-            2026.0,
             1640000.0,
             2480000.0
           ],
           "answer_numbers_headline": [
-            1.0,
             2.7,
             3.0,
             3.1,
-            4.0,
             4.1,
-            6.0,
             7.2,
             10.0,
-            12.0,
-            13.0,
-            20.0,
-            26.0,
             29.0,
             30.0,
             2025.0,
