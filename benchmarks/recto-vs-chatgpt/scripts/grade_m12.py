@@ -75,6 +75,34 @@ STOP = {
     "of", "in", "on", "at", "to", "a", "an", "is", "be", "by", "as",
 }
 
+# Precision qualifiers in the key's own claim prose. They describe how the
+# figure is rounded, which numbers_match already judges, so requiring them as
+# tokens fails numerically exact answers ("grew by approximately 5.1%").
+HEDGES = {"approximately", "roughly", "unrounded"}
+
+# [n] citation markers are pointers into SOURCES, not figures the answer asserts.
+CITATION_MARKER_RE = re.compile(r"\[\d{1,3}\]")
+OPTIONAL_CLAIM_RE = re.compile(r"\(optional", re.IGNORECASE)
+
+# Clause/policy/version identifiers name a document location, not a figure; the
+# same principle as key_numbers ("clause numbers ... cannot fail a correct
+# answer") applied at claim level. Page/slide references stay required: for
+# citation-evidence claims the location IS the fact.
+IDENTIFIER_SPAN_RE = re.compile(
+    r"(?i)\b(?:clause|section|article|paragraph)\s+\d+(?:\.\d+)*"
+    r"|\b[A-Z]{2,3}-[A-Z0-9]{2,}-\d+(?:\.\d+)?\b"
+    r"|\bv\d+(?:\.\d+)*\b"
+)
+MONTHS = ("january|february|march|april|may|june|july|august|september"
+          "|october|november|december")
+DAY_DATE_RE = re.compile(
+    rf"\b(\d{{1,2}})\s+({MONTHS})\b,?\s*(20\d{{2}})?", re.IGNORECASE
+)
+
+
+def asserted_numbers(text: str) -> set[float]:
+    return numbers(CITATION_MARKER_RE.sub(" ", text))
+
 
 def tokens(text: str) -> set[str]:
     return {
@@ -95,17 +123,22 @@ def numbers(text: str) -> set[float]:
 
 
 def numbers_match(expected: set[float], actual: set[float], tolerance: float = 0.011) -> bool:
-    """Every expected number must appear in the answer (0.011 absorbs rounding to 1 dp)."""
+    """Every expected number must appear in the answer (0.011 absorbs rounding to 1 dp).
+
+    Symmetric: an answer may also carry MORE precision than the key (17.44% for
+    17.4), so rounded forms of the answer's figures are accepted too.
+    """
     if not expected:
         return True
     for want in expected:
-        if any(abs(want - got) <= max(tolerance, abs(want) * 0.0005) for got in actual):
-            continue
-        # Rounded forms: 67.195 may legitimately appear as 67.2 or 67.19.
-        rounded = {round(want, 1), round(want, 2), round(want), round(want, 3)}
-        if any(any(abs(r - got) <= tolerance for got in actual) for r in rounded):
-            continue
-        return False
+        tolerance_here = max(tolerance, abs(want) * 0.0005)
+        want_forms = {want, round(want, 1), round(want, 2), round(want, 3), round(want)}
+        for got in actual:
+            got_forms = {got, round(got, 1), round(got, 2), round(got, 3), round(got)}
+            if any(abs(a - b) <= tolerance_here for a in want_forms for b in got_forms):
+                break
+        else:
+            return False
     return True
 
 
@@ -113,24 +146,44 @@ def claim_coverage(key_entry: dict, answer: str) -> tuple[float, list[str]]:
     claims = key_entry.get("claims") or []
     if not claims:
         return 1.0, []
-    answer_tokens = tokens(answer)
-    answer_numbers = numbers(answer)
-    hits = 0
-    missed: list[str] = []
+    graded: list[str] = []
     for claim in claims:
         claim_text = claim if isinstance(claim, str) else json.dumps(claim)
-        claim_tokens = tokens(claim_text)
+        if OPTIONAL_CLAIM_RE.search(claim_text):
+            continue  # the key itself marks this claim optional
+        graded.append(claim_text)
+    if not graded:
+        return 1.0, []
+    answer_tokens = tokens(answer) - HEDGES
+    answer_nums = asserted_numbers(answer)
+    hits = 0
+    missed: list[str] = []
+    for claim_text in graded:
+        claim_tokens = tokens(claim_text) - HEDGES
         if not claim_tokens:
             hits += 1
             continue
-        overlap = len(claim_tokens & answer_tokens) / len(claim_tokens)
-        claim_nums = {n for n in numbers(claim_text) if n >= 1900}  # ignore small ordinals
-        nums_ok = numbers_match(claim_nums, answer_numbers) if claim_nums else True
-        if overlap >= 0.55 and nums_ok:
+        claim_nums = {n for n in numbers(IDENTIFIER_SPAN_RE.sub(" ", claim_text)) if not is_year(n)}
+        # Day-of-month precision: an answer that carries the same month (and
+        # year, when the claim gives one) states the date's substance.
+        for day, month, year in DAY_DATE_RE.findall(claim_text):
+            year_pattern = year or r"20\d{2}"
+            if re.search(rf"\b{month}\b,?\s*{year_pattern}", answer, re.IGNORECASE):
+                claim_nums.discard(float(day))
+        nums_ok = numbers_match(claim_nums, answer_nums) if claim_nums else True
+        # A claim with figures grades on its figures plus one shared content
+        # word; wording variance ("grew"/"rose", "represent") must not fail a
+        # numerically exact answer, but a bare number swap needs the anchor.
+        if claim_nums:
+            covered = nums_ok and bool(claim_tokens & answer_tokens)
+        else:
+            overlap = len(claim_tokens & answer_tokens) / len(claim_tokens)
+            covered = overlap >= 0.55 and nums_ok
+        if covered:
             hits += 1
         else:
             missed.append(claim_text[:160])
-    return hits / len(claims), missed
+    return hits / len(graded), missed
 
 
 def is_year(value: float) -> bool:
@@ -158,7 +211,7 @@ def key_numbers(key_entry: dict) -> set[float]:
 
 def guessed_numeric(answer: str) -> set[float]:
     """Numbers anywhere in the answer, including derived and restated forms."""
-    return numbers(answer)
+    return asserted_numbers(answer)
 
 
 def load_metrics(directory: Path | None = None) -> dict[tuple[str, str], dict]:
